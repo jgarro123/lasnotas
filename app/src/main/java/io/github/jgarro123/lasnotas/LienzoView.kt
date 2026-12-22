@@ -135,16 +135,22 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     /**
-     * androidx.ink estima cuándo llega cada punto a la pantalla, pero marca esa API como interna.
-     * Se usa solo para el medidor: si desaparece en otra versión, el lienzo sigue funcionando.
+     * androidx.ink anota cuándo entrega a la pantalla el dibujo de cada punto, pero marca esa API como interna.
+     * Se usa solo para el medidor: si desaparece en otra versión, el lienzo sigue funcionando. Falta lo que
+     * tarda después la pantalla: ink tiene un campo para eso (estimatedPixelPresentationTime), pero la 1.0.0
+     * nunca lo rellena.
      */
     @SuppressLint("RestrictedApi")
     @OptIn(ExperimentalLatencyDataApi::class)
     private fun medirRetraso() {
         trazoEnCurso.setLatencyDataCallback { dato ->
-            val visible = dato.estimatedPixelPresentationTime
-            if (dato.strokeAction == LatencyData.StrokeAction.ADD && dato.isOsDetectsEventSet && visible != Long.MIN_VALUE) {
-                pagina.medidor.retraso((visible - dato.osDetectsEvent) / 1_000_000f)
+            val dibujo = dato.canvasFrontBufferStrokesRenderHelperData
+            if (dato.isOsDetectsEventSet && dibujo.isFinishesDrawCallsSet) {
+                val ms = (dibujo.finishesDrawCalls - dato.osDetectsEvent) / 1_000_000f
+                when (dato.strokeAction) {
+                    LatencyData.StrokeAction.START -> pagina.medidor.arranque(ms)
+                    LatencyData.StrokeAction.ADD -> pagina.medidor.retraso(ms)
+                }
             }
         }
     }
@@ -465,6 +471,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** El trazo pasa de una capa a la otra en el mismo fotograma, así no parpadea. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
+        val desde = System.nanoTime()
         strokes.entries.groupBy({ origenes.remove(it.key) }, { it.value }).forEach { (origen, tintas) ->
             val hoja = if (origen == null) pagina.hoja else origen.hoja
             val nuevos = tintas.map { Trazo(it, origen?.pincel ?: pincel) }
@@ -472,6 +479,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             pagina.enderezar(nuevos, hoja, mesa.dp)
         }
         trazoEnCurso.removeFinishedStrokes(strokes.keys)
+        pagina.medidor.cierre((System.nanoTime() - desde) / 1_000_000f)
     }
 
     private fun tiempoMs(evento: MotionEvent) =

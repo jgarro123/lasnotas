@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.jgarro123.lasnotas.almacen.esEnlazado
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -236,6 +237,9 @@ fun Avisos(libreta: Libreta) {
     }
 }
 
+private fun MedidorLapiz.Resumen?.enMs() =
+    if (this == null) "—" else String.format(Locale.ROOT, "%.1f ms, peores %.1f", mitad, peor)
+
 @Composable
 fun PanelMedidor(pagina: Pagina) {
     val vista = LocalView.current
@@ -243,24 +247,32 @@ fun PanelMedidor(pagina: Pagina) {
     val alcance = rememberCoroutineScope()
     var lectura by remember { mutableStateOf(pagina.medidor.leer()) }
     var hercios by remember { mutableIntStateOf(0) }
+    val herciosEscribiendo = remember { IntArray(1) } // no es estado: cambiarlo no redibuja nada
+    var trazos by remember { mutableIntStateOf(0) }
     var llenando by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
-            lectura = pagina.medidor.leer()
-            // Se lee cada vez: la pantalla puede cambiar de frecuencia mientras se escribe.
-            hercios = vista.display?.refreshRate?.roundToInt() ?: 0
+            // La frecuencia se mira siempre, porque la pantalla puede bajarla al dejar de escribir. Lo demás
+            // espera a la pausa: hacer cuentas y redibujar este panel estropearía lo que se está midiendo.
+            if (!Escritura.quieta) {
+                herciosEscribiendo[0] = vista.display?.refreshRate?.roundToInt() ?: 0
+            } else {
+                lectura = pagina.medidor.leer()
+                trazos = pagina.trazos.size
+                hercios = herciosEscribiendo[0]
+            }
             delay(500)
         }
     }
 
-    val trazos = key(pagina.revision) { pagina.trazos.size }
     val lineas = listOf(
         "Puntos por segundo: ${lectura.puntosPorSegundo ?: "—"} (al inicio ${lectura.puntosAlInicio ?: "—"})",
-        "Retraso estimado: ${lectura.retrasoMs ?: "—"} ms (al inicio ${lectura.retrasoAlInicioMs ?: "—"})",
-        "Peores momentos: ${lectura.retrasoPeorMs ?: "—"} ms",
-        "Pantalla: $hercios Hz · Trazos: $trazos",
-        "Escribiendo: ${lectura.segundosEscribiendo / 60} min ${lectura.segundosEscribiendo % 60} s",
+        "Retraso: ${lectura.retraso.enMs()} (al inicio ${lectura.retrasoAlInicioMs ?: "—"}, ahora ${lectura.retrasoMs ?: "—"})",
+        "Al apoyar: ${lectura.arranque.enMs()}",
+        "Al pasar a la hoja: ${lectura.cierre.enMs()}",
+        "Pantalla: ${if (hercios > 0) hercios else "—"} Hz · Trazos en la hoja: $trazos",
+        "Escrito: ${lectura.trazos} trazos, ${lectura.segundosEscribiendo / 60} min ${lectura.segundosEscribiendo % 60} s",
     )
 
     Surface(
@@ -272,7 +284,8 @@ fun PanelMedidor(pagina: Pagina) {
         Column(Modifier.padding(12.dp)) {
             lineas.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             Text(
-                if (lectura.empeoro) "El lápiz responde peor que al inicio" else "Los trazos de prueba no se guardan",
+                if (lectura.empeoro) "El lápiz responde peor que al inicio"
+                else "Levanta el lápiz tres segundos para ver las medidas. Los trazos de prueba no se guardan",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (lectura.empeoro) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
             )
