@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Caveat:wght@500&display=swap">
 <style>
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:#dddcd6;color:#000;font:400 16px/1.5 Inter,system-ui,sans-serif}
+body{margin:0;background:#ececec;color:#000;font:400 16px/1.5 Inter,system-ui,sans-serif}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 button:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
@@ -22,8 +22,8 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 #notas b{font-weight:500}
 
 /* La tablet */
-#t{--f:#000;--x:#fff;--g:#9c9c9c;--r:#3b3b3b;--mesa:#1c1c1a;position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--f);color:var(--x)}
-#t.claro{--f:#fff;--x:#000;--g:#666;--r:#c9c8c2;--mesa:#dddcd6}
+#t{--f:#000;--x:#fff;--g:#808080;--r:#3b3b3b;--mesa:#0c544c;position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--f);color:var(--x)}
+#t.claro{--f:#fff;--x:#000;--g:#757575;--r:#d9d9d9;--mesa:#d9d9d9}
 .pant{position:absolute;inset:0;overflow-y:auto;padding:0 40px 64px;scrollbar-width:none;background:var(--f)}
 .cab{display:flex;align-items:center;justify-content:space-between;height:76px;font-size:20px;font-weight:300}
 .cab nav{display:flex;gap:28px}.cab button{height:48px}
@@ -33,10 +33,6 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .acc{display:flex;gap:8px;flex-wrap:wrap}
 .p{height:48px;padding:0 24px;border:1px solid currentColor;border-radius:99px;font-size:17px;font-weight:400;white-space:nowrap;transition:background .3s,color .3s;display:inline-flex;align-items:center;gap:10px}
 .p:hover,.p[aria-pressed=true]{background:var(--x);color:var(--f);border-color:var(--x)}
-.car{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--r);margin-bottom:16px}
-.car button{padding:18px 16px 20px;font-size:22px;font-weight:300;letter-spacing:-.02em;line-height:1.3;border-left:1px solid var(--r)}
-.car button:first-child{border:0;padding-left:0}
-.car span{display:block;color:var(--g)}
 .cua{display:grid;grid-template-columns:repeat(3,1fr);gap:48px 16px}
 .cua .o{display:block;width:100%;aspect-ratio:1;overflow:hidden}
 .o svg{width:100%;height:100%;display:block;transition:transform .5s cubic-bezier(.4,0,.2,1)}
@@ -45,6 +41,22 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .pie span{display:block;color:var(--g)}
 .ic{width:48px;height:48px;display:grid;place-items:center;flex:none}
 .pie .ic{margin:-8px -12px 0 0}
+
+.tt{font-size:20px;font-weight:300;margin:64px 0 12px;color:var(--g)}
+.lis{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.lis>div{display:flex;align-items:center;border-top:1px solid var(--r)}
+.lis .ab{flex:1;padding:18px 0 20px;font-size:26px;font-weight:300;letter-spacing:-.02em;line-height:1.3}
+.lis span{display:block;color:var(--g)}
+.lis .ic{margin-right:-12px}
+.ban{margin:0 -40px;padding:0 40px;display:flex;justify-content:space-between;gap:24px;overflow:hidden}
+.ban .iz{display:flex;flex-direction:column;flex:1;padding-bottom:36px}
+.ban .d{margin-top:28px}.ban .su{font-size:28px;font-weight:300;letter-spacing:-.02em}
+.ban>svg{width:420px;height:420px;flex:none;margin-right:-40px}
+.ban .acc{margin-top:auto;padding-top:20px}
+.col{width:14px;height:14px;display:inline-block;margin-right:10px}
+
+.ban path[fill^=url]{display:none}
+#t:not(.v) .cua .o{aspect-ratio:4/3}
 
 /* Hoja */
 .hoja{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--f)}
@@ -70,11 +82,11 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:22px;b
 input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:99px;background:var(--x)}
 
 /* Vacío, papelera y diálogo */
-.vac{position:absolute;inset:0;background:#ff4d12;color:#000}
+.vac{position:absolute;inset:0;background:#0c544c;color:#fff}
 .vac>svg{position:absolute;inset:0;width:100%;height:100%}
 .vac .s{position:absolute;inset:0;padding:0 40px 48px;display:flex;flex-direction:column}
-.vac .p:hover{background:#000;color:#ff4d12}
-.pap{--f:#a9a498;--x:#000;--r:#000;--g:#000;background:#a9a498;color:#000}
+.vac .p{background:#fff;color:#000;border-color:#fff}
+.pap{--f:#d9d9d9;--x:#000;--r:#000;--g:#000;background:#d9d9d9;color:#000}
 .fil{display:flex;justify-content:space-between;align-items:center;gap:24px;border-top:1px solid #000;padding:20px 0;font-size:28px;font-weight:300;letter-spacing:-.02em;line-height:1.25}
 .velo{position:absolute;inset:0;background:#000a;display:grid;place-items:center}
 .dia{width:640px;max-width:calc(100% - 48px);background:var(--f);border:1px solid var(--r);padding:36px}
@@ -85,49 +97,55 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radiu
 .dia .fin{display:flex;justify-content:flex-end;gap:8px}
 
 .v .ini{display:block}.v .ini .d{width:auto;margin-bottom:32px}.v .d{font-size:60px}
-.v .cua,.v .car{grid-template-columns:repeat(2,1fr)}
-.v .car button:nth-child(odd){border-left:0;padding-left:0}.v .car button:nth-child(n+3){border-top:1px solid var(--r)}
+.v .cua{grid-template-columns:repeat(2,1fr)}
+.v .ban>svg{width:360px;height:auto}.e .lis{grid-template-columns:1fr}.e .ban{margin:0 -24px;padding:0 24px}.e .ban>svg{width:210px;margin-right:-24px;align-self:flex-end}.e .ban .su{font-size:22px}
 .v .bar .n{display:none}
 .e .pant{padding-inline:24px}.e .d{font-size:44px}.e .cua{gap:32px 16px}.e .pie{font-size:22px}.e .fav,.e .pg{display:none}
 .e .cab nav{gap:18px}
 @media(max-width:600px){#notas p{grid-template-columns:1fr;gap:4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="luz" cx=".75" cy=".8" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs></svg>
 <div id="mandos"></div>
 <div id="marco"><div id="t"></div></div>
 <section id="notas">
-<h2>Qué tomé de tu guía y qué ajusté</h2>
-<p><b>El color lo ponen las notas</b><span>La app es blanco y negro. El color vivo está en las portadas, que la app dibujaría sola para cada cuaderno, y en tu tinta.</span></p>
+<h2>Qué tomé de tus guías y qué ajusté</h2>
+<p><b>El color lo ponen las notas</b><span>La app es blanco y negro. El color vivo está en las carpetas, con un dibujo que la app haría sola para cada una, y en tu tinta. Los cuadernos son una lista sencilla.</span></p>
 <p><b>Letra grande y delgada</b><span>En títulos, igual que la guía. En textos pequeños la hice un poco más gruesa para que se lea bien. La fuente es Inter, de licencia libre.</span></p>
-<p><b>Espacios más cortos</b><span>La guía deja casi media pantalla vacía al abrir. Aquí se conserva la pausa, pero los cuadernos asoman desde el principio.</span></p>
-<p><b>Grises y tono piedra</b><span>El gris sobre negro es más claro que en la guía y sobre el tono piedra la letra es negra. Con los colores originales costaba leer.</span></p>
+<p><b>Espacios más cortos</b><span>La guía deja casi media pantalla vacía al abrir. Aquí se conserva la pausa, pero las carpetas asoman desde el principio.</span></p>
+<p><b>Los colores de la segunda guía</b><span>Esmeralda y verde profundo en las carpetas y alrededor de la hoja. El vino queda solo para MI lector, que viene de otra app. La papelera va en gris claro. El gris de los textos es un poco más oscuro sobre blanco, para que se lea.</span></p>
 <p><b>La hoja, quieta</b><span>Al escribir no hay animaciones ni efectos, para cuidar la rapidez del lápiz. La hoja sigue siendo blanca también en oscuro.</span></p>
 </section>
 <script>{
 const ico={atras:'M15 5L8 12L15 19',sig:'M9 5L16 12L9 19',lapiz:'M4 20L5 15L16 4L20 8L9 19Z M13.5 6.5L17.5 10.5',borr:'M8 19L3.5 14.5L13.5 4.5L20 11L12 19Z M8.5 9.5L15 16M12 19H20',lazo:'M12 4C17 4 21 6.5 21 10C21 13.5 17 16 12 16C7 16 3 13.5 3 10C3 6.5 7 4 12 4Z M7 15.5C5 17.5 7 19 9 18C11 17 10.5 20 8 21',img:'M4 5H20V19H4Z M4 16L9 11L13 15L16 12L20 16M15.5 8.5V8.51',des:'M9 5L4 10L9 15M4 10H14C17.5 10 20 12 20 14.5C20 17 17.5 19 14.5 19H11',reh:'M15 5L20 10L15 15M20 10H10C6.5 10 4 12 4 14.5C4 17 6.5 19 9.5 19H13',nueva:'M12 4H5V20H18V13M18 3V9M15 6H21',mas:'M12 5V5.01M12 12V12.01M12 19V19.01'};
 const I=n=>`<svg class="i" viewBox="0 0 24 24" ${n=='mas'?'style="stroke-width:3"':''}><path d="${ico[n]}"/></svg>`;
+const luz='<path fill="url(#luz)" d="M0 0H400V400H0Z"/>';
 const arte=[
- ['#ff4d12','<path d="M-20 300C80 40 170 40 170 190S260 360 300 190 400 60 430 120" stroke="#ffb3d9" stroke-width="74"/><path d="M-20 300C80 40 170 40 170 190S260 360 300 190 400 60 430 120" stroke="#000" stroke-width="5"/>'],
- ['#c9f23c','<circle cx="150" cy="235" r="118" fill="#000"/><path d="M60 330L350 60" stroke="#ff4d12" stroke-width="46"/><path d="M250 330H360M250 300H360M250 270H360" stroke="#000" stroke-width="7"/>'],
- ['#2b3bff','<path d="M40 90C360 20 380 120 200 140S20 220 190 220 390 260 220 300 60 340 330 360" stroke="#f4f5ef" stroke-width="26"/><circle cx="318" cy="88" r="34" fill="#ff8fc7"/>'],
- ['#ff9ccb','<path d="M0 400V210L110 120L200 220L290 90L400 230V400Z" fill="#d81e2c"/><circle cx="96" cy="84" r="42" fill="#fff"/><path d="M0 300C100 250 160 340 240 300S360 260 400 300" stroke="#000" stroke-width="8"/>'],
- ['#f4f5ef','<path d="M90 60H270L320 110V350H90Z" fill="#fff" stroke="#000" stroke-width="5"/><path d="M125 130H240M125 165H285M125 200H285M125 235H210" stroke="#a9a498" stroke-width="9"/><path d="M110 290C160 240 180 330 220 280S290 270 350 220" stroke="#2b3bff" stroke-width="20"/>'],
- ['#0f4a36','<path d="M60 400C60 200 200 200 200 60M200 400C200 260 330 260 330 90M130 400C130 300 60 280 40 190" stroke="#c9f23c" stroke-width="30"/><circle cx="200" cy="60" r="38" fill="#ffd21f"/><circle cx="330" cy="90" r="30" fill="#ff4d12"/><circle cx="40" cy="190" r="26" fill="#ff9ccb"/>']];
+ ['#048464',luz+'<path d="M-20 300C80 40 170 40 170 190S260 360 300 190 400 60 430 120" stroke="#0c544c" stroke-width="74"/><path d="M-20 300C80 40 170 40 170 190S260 360 300 190 400 60 430 120" stroke="#fff" stroke-width="5"/>'],
+ ['#0c544c','<circle cx="150" cy="235" r="118" fill="#fff"/><path d="M60 330L350 60" stroke="#048464" stroke-width="46"/><path d="M290 330H360M290 300H360M290 270H360" stroke="#fff" stroke-width="7"/>'],
+ ['#4c042c','<path d="M40 90C360 20 380 120 200 140S20 220 190 220 390 260 220 300 60 340 330 360" stroke="#fff" stroke-width="26"/><circle cx="318" cy="88" r="34" fill="#808080"/>'],
+ ['#d9d9d9','<path d="M0 400V210L110 120L200 220L290 90L400 230V400Z" fill="#0c544c"/><path d="M0 400V300L150 210L260 310L400 250V400Z" fill="#048464"/><circle cx="110" cy="76" r="40" fill="#000"/>'],
+ ['#0c544c','<path d="M70 210H330A130 130 0 0 1 70 210Z" fill="#fff"/><path d="M140 170C110 130 170 110 140 62M200 170C170 130 230 110 200 62M260 170C230 130 290 110 260 62" stroke="#048464" stroke-width="18"/>'],
+ ['#048464',luz+'<path d="M60 400C60 200 200 200 200 60M200 400C200 260 330 260 330 90M130 400C130 300 60 280 40 190" stroke="#0c544c" stroke-width="30"/><circle cx="200" cy="60" r="38" fill="#fff"/><circle cx="330" cy="90" r="30" fill="#000"/><circle cx="40" cy="190" r="26" fill="#d9d9d9"/>']];
 const A=i=>`<svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="${arte[i][0]}" d="M0 0H400V400H0Z"/>${arte[i][1]}</svg>`;
-const cuad=[['Ideas sueltas',24],['Matemáticas',41],['Diario',12],['Viaje a Nuquí',9],['Contrato de arriendo',36],['Huerta',26]];
+const carp=[['Universidad',0,'#fff',['Cálculo',41,'Historia del arte',28,'Seminario',17]],['Trabajo',1,'#fff',['Reuniones',36,'Propuesta de marzo',12]],['MI lector',2,'#fff',['Cien años de soledad',9,'El infinito en un junco',14,'Pedro Páramo',6,'La vorágine',3]],['Viajes',3,'#000',['Nuquí',9]],['Huerta',5,'#fff',['Siembra',26,'Semillas',8]],['Recetas',4,'#fff',[]]];
+const suel=['Ideas sueltas',24,'Diario',12,'Contrato de arriendo',36];
+const cant=n=>n==0?'Vacía':n==1?'1 cuaderno':n+' cuadernos';
+const lista=(l,c)=>{let h='';for(let i=0;i<l.length;i+=2)h+=`<div><button class="ab" data-abrir="${l[i]}" data-c="${c}">${l[i]}<span>${l[i+1]} páginas</span></button><button class="ic" aria-label="Opciones de ${l[i]}">${I('mas')}</button></div>`;return `<div class="lis">${h}</div>`};
 const tipos=['Pluma','Marcador','Resaltador','Discontinua','Caligráfica','Bolígrafo','Grafito'];
 const tintas=['#1B2440','#000000','#757575','#1E66D0','#2E8B57','#D32F2F','#F57C00','#FFD600','#EC5FA0','#7E57C2'];
-const E={pan:'cuadernos',tono:'oscuro',pos:'h',her:'lapiz',abierto:true,tipo:0,col:'#1E66D0',gr:3.5,papel:2,tit:'Huerta',trazos:[]};
-const op={pan:[['cuadernos','Cuadernos'],['hoja','Hoja'],['vacia','Carpeta vacía'],['nuevo','Nuevo cuaderno'],['papelera','Papelera']],tono:[['oscuro','Oscuro'],['claro','Claro']],pos:[['h','Horizontal'],['v','Vertical'],['e','Pantalla dividida']]};
+const E={pan:'cuadernos',tono:'oscuro',pos:'h',her:'lapiz',abierto:true,tipo:0,col:'#1E66D0',gr:3.5,papel:2,tit:'Siembra',carp:4,trazos:[]};
+const op={pan:[['cuadernos','Inicio'],['carpeta','Dentro de una carpeta'],['hoja','Hoja'],['vacia','Carpeta vacía'],['nuevo','Nuevo cuaderno'],['papelera','Papelera']],tono:[['oscuro','Oscuro'],['claro','Claro']],pos:[['h','Horizontal'],['v','Vertical'],['e','Pantalla dividida']]};
 const tam={h:[1280,800],v:[800,1280],e:[600,800]};
 const t=document.getElementById('t'),marco=document.getElementById('marco'),mandos=document.getElementById('mandos');
 const pil=(txt,on,extra='')=>`<button class="p" ${on===undefined?'':`aria-pressed="${on}"`} ${extra}>${txt}</button>`;
 const ir=p=>`data-e="pan:${p}"`;
 
 const inicio=()=>`<div class="pant"><header class="cab"><span>Las notas</span><nav><button>Drive</button><button ${ir('papelera')}>Papelera</button></nav></header>
-<div class="ini"><h1 class="d">Once cuadernos, 212&nbsp;páginas, una sola mano.</h1><div class="acc">${pil('Nuevo cuaderno',undefined,ir('nuevo'))}${pil('Importar PDF')}${pil('Nueva carpeta')}</div></div>
-<div class="car">${[['Universidad','3 cuadernos'],['Trabajo','2 cuadernos'],['MI lector','Notas de libros'],['Recetas','Vacía']].map(c=>`<button ${ir('vacia')}>${c[0]}<span>${c[1]}</span></button>`).join('')}</div>
-<div class="cua">${cuad.map((c,i)=>`<article><button class="o" data-abrir="${c[0]}" aria-label="Abrir ${c[0]}">${A(i)}</button><div class="pie"><div>${c[0]}<span>${c[1]} páginas</span></div><button class="ic" aria-label="Opciones de ${c[0]}">${I('mas')}</button></div></article>`).join('')}</div></div>`;
+<div class="ini"><h1 class="d">Seis carpetas, quince cuadernos, una sola mano.</h1><div class="acc">${pil('Nueva carpeta')}${pil('Nuevo cuaderno',undefined,ir('nuevo'))}${pil('Importar PDF')}</div></div>
+<div class="cua">${carp.map((c,i)=>`<article><button class="o" data-carp="${i}" aria-label="Abrir la carpeta ${c[0]}">${A(c[1])}</button><div class="pie"><div>${c[0]}<span>${cant(c[3].length/2)}</span></div><button class="ic" aria-label="Opciones de ${c[0]}">${I('mas')}</button></div></article>`).join('')}</div>
+<h2 class="tt">Cuadernos sin carpeta</h2>${lista(suel,-1)}</div>`;
+const carpeta=()=>{const c=carp[E.carp];return `<div class="pant"><div class="ban" style="background:${arte[c[1]][0]};color:${c[2]}"><div class="iz"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Inicio</button></header><h1 class="d">${c[0]}</h1><div class="su">${cant(c[3].length/2)}</div><div class="acc" style="--x:${c[2]};--f:${arte[c[1]][0]}">${pil('Nuevo cuaderno',undefined,ir('nuevo'))}${E.pos=='e'?'':pil('Importar PDF')+(E.pos=='h'?pil('Nueva carpeta'):'')}</div></div>${A(c[1])}</div><div style="height:32px"></div>${lista(c[3],E.carp)}</div>`};
 
 const escrito=`<g fill="#1B2440" font-family="Caveat,cursive"><text x="90" y="150" font-size="84">La huerta en enero</text><g font-size="50"><text x="90" y="262">Sembrar después de la luna nueva:</text><text x="130" y="330">tomate, cilantro y albahaca</text><text x="130" y="398">fríjol junto al maíz, así trepa</text><text x="90" y="990">El riego va temprano, nunca al mediodía.</text><text x="90" y="1060">Preguntarle a Marta por las semillas.</text></g></g>
 <path d="M140 384H610" stroke="#FFD600" stroke-opacity=".45" stroke-width="34"/>
@@ -138,7 +156,7 @@ const escrito=`<g fill="#1B2440" font-family="Caveat,cursive"><text x="90" y="15
 const puntos=`<pattern id="pt" width="33.3" height="33.3" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2" fill="#c3c7cd"/></pattern>`;
 
 const hoja=()=>{const [W,H]=tam[E.pos],w=E.pos=='h'?820:W-24,her=(n,ic,nom)=>`<button class="ic h" data-her="${n}" aria-pressed="${E.her==n}" aria-label="${nom}"><i>${I(ic)}${n=='lapiz'?`<u style="background:${E.col}"></u>`:''}</i></button>`;
-return `<div class="hoja"><div class="bar"><button class="ic" ${ir('cuadernos')} aria-label="Volver a los cuadernos">${I('atras')}</button><span class="n">${E.tit}</span>
+return `<div class="hoja"><div class="bar"><button class="ic" ${ir('cuadernos')} aria-label="Volver a los cuadernos">${I('atras')}</button><span class="n">${E.carp<0?"":`<i class="col" style="background:${arte[carp[E.carp][1]][0]}"></i>`}${E.tit}</span>
 <div class="c">${her('lapiz','lapiz','Pluma')}${her('borr','borr','Borrador')}${her('lazo','lazo','Lazo')}${her('img','img','Imagen y texto')}<button class="ic" data-des aria-label="Deshacer">${I('des')}</button><button class="ic" aria-label="Rehacer">${I('reh')}</button>
 ${[['#1B2440',14],['#D32F2F',18],['#FFD600',26]].map(f=>`<button class="ic fav" data-col="${f[0]}" aria-label="Pincel favorito"><b style="width:${f[1]}px;height:${f[1]}px;background:${f[0]}"></b></button>`).join('')}</div>
 <div class="pg" style="display:${E.pos=='e'?'none':'flex'};align-items:center"><button class="ic" aria-label="Página anterior">${I('atras')}</button><span class="num">3 de 26</span><button class="ic" aria-label="Página siguiente">${I('sig')}</button><button class="ic" aria-label="Nueva página">${I('nueva')}</button></div><button class="ic" aria-label="Más opciones">${I('mas')}</button></div>
@@ -146,14 +164,14 @@ ${[['#1B2440',14],['#D32F2F',18],['#FFD600',26]].map(f=>`<button class="ic fav" 
 ${E.abierto?`<div class="pan">${E.her=='lapiz'?`<div>${tipos.map((x,i)=>pil(x,i==E.tipo,`data-e="tipo:${i}"`)).join('')}</div><div>${tintas.map(c=>`<button class="m" data-col="${c}" aria-pressed="${c==E.col}" aria-label="Color ${c}"><b style="background:${c}"></b></button>`).join('')}<input id="gr" type="range" min="1" max="15" step=".5" value="${E.gr}" aria-label="Grosor"><span id="gl" style="width:32px;flex:none">${E.gr}</span><button class="tx">Otro color</button><button class="tx">Guardar favorito</button><button class="tx">Crear pincel</button></div>`
 :E.her=='lazo'?'<div style="height:48px">Rodea lo que quieras seleccionar</div>':E.her=='img'?`<div>${pil('Añadir imagen')}${pil('Añadir texto')}</div>`:'<div style="height:48px">Las opciones del borrador se hacen en otro chat</div>'}</div>`:''}</div></div>`};
 
-const vacia=()=>`<div class="vac"><svg viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" fill="none" stroke-linecap="round"><path id="tz" d="M-60 700C260 160 520 180 520 420S760 780 880 460 1160 120 1360 260" stroke="#ffb3d9" stroke-width="150"/><path d="M-60 700C260 160 520 180 520 420S760 780 880 460 1160 120 1360 260" stroke="#000" stroke-width="6"/></svg>
-<div class="s"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Cuadernos</button></header><h1 class="d" style="margin-top:32px">Recetas</h1><div style="margin-top:auto;display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap"><span class="d" style="font-size:36px;line-height:1.2">Aquí no hay nada<br>todavía.</span>${pil('Nuevo cuaderno',undefined,ir('nuevo')+' style="background:#000;color:#fff;border-color:#000"')}</div></div></div>`;
+const vacia=()=>`<div class="vac"><svg viewBox="${E.pos=='h'?'0 0 1280 800':'480 0 800 800'}" preserveAspectRatio="xMaxYMid meet" fill="none" stroke-linecap="round"><path d="M560 400H1200A320 320 0 0 1 560 400Z" fill="#fff"/><path d="M740 320C670 230 810 190 740 90M880 320C810 230 950 190 880 90M1020 320C950 230 1090 190 1020 90" stroke="#048464" stroke-width="42"/></svg>
+<div class="s"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Inicio</button></header><h1 class="d" style="margin-top:32px">Recetas</h1><div style="margin-top:auto;display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap"><span class="d" style="font-size:36px;line-height:1.2">Aquí no hay nada<br>todavía.</span>${pil('Nuevo cuaderno',undefined,ir('nuevo')+'')}</div></div></div>`;
 
-const papelera=()=>`<div class="pant pap"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Cuadernos</button></header><div class="ini"><h1 class="d">Nada se borra solo.</h1></div>${['Lista de mercado','Página de «Diario»','Borrador de carta','Página de «Matemáticas»'].map(x=>`<div class="fil">${x}${pil('Restaurar')}</div>`).join('')}<div style="border-top:1px solid"></div></div>`;
+const papelera=()=>`<div class="pant pap"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Inicio</button></header><div class="ini"><h1 class="d">Nada se borra solo.</h1></div>${['Lista de mercado','Página de «Diario»','Borrador de carta','Página de «Matemáticas»'].map(x=>`<div class="fil">${x}${pil('Restaurar')}</div>`).join('')}<div style="border-top:1px solid"></div></div>`;
 
 const papeles=[['Blanca','none'],['Líneas','repeating-linear-gradient(#0000 0 27px,#b9cfe8 27px 28px)'],['Cuadrícula','repeating-linear-gradient(#0000 0 27px,#c3c7cd 27px 28px),repeating-linear-gradient(90deg,#0000 0 27px,#c3c7cd 27px 28px)'],['Puntos','radial-gradient(circle,#a9adb3 1.6px,#0000 2px) 0 0/28px 28px']];
 const nuevo=()=>inicio()+`<div class="velo"><div class="dia" role="dialog" aria-label="Nuevo cuaderno"><h2>Nuevo cuaderno</h2><label for="nom">Nombre</label><input id="nom" value="Apuntes de cocina"><label>Tipo de hoja</label><div class="acc" style="margin-top:10px">${papeles.map((p,i)=>pil(p[0],i==E.papel,`data-e="papel:${i}"`)).join('')}</div><div class="mu" style="background-image:${''};background:${papeles[E.papel][1]=='none'?'#fff':papeles[E.papel][1]+',#fff'}"></div><div class="fin"><button class="p" style="border-color:transparent" ${ir('cuadernos')}>Cancelar</button>${pil('Crear',undefined,ir('hoja'))}</div></div></div>`;
-const pant={cuadernos:inicio,hoja,vacia,papelera,nuevo};
+const pant={cuadernos:inicio,carpeta,hoja,vacia,papelera,nuevo};
 
 function pintar(){
  const y=t.querySelector('.pant')?.scrollTop||0,[W,H]=tam[E.pos];
@@ -166,8 +184,9 @@ function pintar(){
  const p=t.querySelector('.pant');if(p&&E.igual)p.scrollTop=y;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,antes=E.pan;
- if(d.e){const [k,v]=d.e.split(':');E[k]=isNaN(v)?v:+v}
- else if(d.abrir){E.tit=d.abrir;E.pan='hoja'}
+ if(d.e){const [k,v]=d.e.split(':');if(v=='carpeta'&&!(carp[E.carp]?.[3].length))E.carp=4;E[k]=isNaN(v)?v:+v}
+ else if(d.carp){E.carp=+d.carp;E.pan=carp[E.carp][3].length?'carpeta':'vacia'}
+ else if(d.abrir){E.tit=d.abrir;E.carp=+d.c;E.pan='hoja'}
  else if(d.her){if(E.her==d.her)E.abierto=!E.abierto;else{E.her=d.her;E.abierto=true}}
  else if(d.col){E.col=d.col;E.her='lapiz'}
  else if('des' in d)E.trazos.pop();
