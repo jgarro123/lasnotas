@@ -56,7 +56,7 @@ Revisado en el código, de la 0.7.0 a la 0.9.0. **Visto en el código** signific
 | Todas | Al pasar la tinta a la hoja se recorrían todos los trazos | Corregido |
 | 0.8.0 | Con un pincel con grano, el color del cursor se calculaba al acercar el lápiz por primera vez | Corregido |
 | Todas | El medidor creaba objetos por cada punto, y su panel hacía cuentas mientras se escribía | Corregido |
-| Todas | Tras instalar o actualizar, el código del lápiz va sin compilar hasta que Android ve qué se usa. **Sospecha:** actualizar a menudo puede notarse como una bajada | Se añade la lista `baseline-prof.txt`; falta comprobar su efecto |
+| Todas | Tras instalar o actualizar, el código del lápiz va sin compilar hasta que Android ve qué se usa. **Sospecha:** actualizar a menudo puede notarse como una bajada | Se añade la lista `baseline-prof.txt`. Comprobado que entra en la app; falta ver su efecto en la tablet |
 
 Queda como está: con un trazo de más de medio segundo, enderezar copia sus puntos al terminar. Es poco, y ocurre con el lápiz levantado.
 
@@ -90,7 +90,7 @@ Se compilan como la publicada, se instalan aparte («Notas antes» y «Notas des
 .\gradlew.bat "-Pmedicion=despues" assembleMedicion
 ```
 
-El APK queda en `app/build/outputs/apk/medicion/`. Para «antes» se compila igual el código anterior; desde la 0.9.0 hacia atrás hay que añadirle primero el medidor nuevo (commit `3a47235`).
+El APK queda en `app/build/outputs/apk/medicion/`. Para «antes» se compila igual el código anterior; desde la 0.9.0 hacia atrás hay que añadirle primero el medidor nuevo (commit `3a47235`). «Antes» va sin la lista `baseline-prof.txt`, así que la comparación junta los dos arreglos: por eso se escribe un rato antes de medir.
 
 ### La prueba (unos 15 minutos)
 
