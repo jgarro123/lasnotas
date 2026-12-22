@@ -22,7 +22,29 @@ Y tres datos: cuántas imágenes por segundo (8 a 12 va bien), si se repite o se
 
 El repositorio es público: antes de incluir un dibujo hay que saber que se puede usar ahí.
 
-## Preparar
+## La biblioteca
+
+`biblioteca/<nombre>/` guarda cada animación en su tamaño original, con `animacion.json`: título, de dónde salió, imágenes por segundo y cuál es la quieta. Se ven todas en `docs/diseno/biblioteca.html`.
+
+**Meter una nueva.** Las imágenes van en el orden en que se ven, aunque vengan ampliadas y con márgenes:
+
+```
+node secuencias/traer.mjs gato 1.png 2.png 3.png
+```
+
+Las reduce, iguala la altura del suelo y se salta las vacías. Después se completa su `animacion.json`.
+
+**Decidir dónde sale.** `apps/las-notas.json` dice qué animación va en cada sitio, con `medida`, `unaVez`, `descanso` en segundos y, si hace falta, `fondo` (`"#dbe7ee"`) y otra velocidad (`porSegundo`). Se cambia ahí y se ejecuta:
+
+```
+node secuencias/montar.mjs
+```
+
+Otra app lleva su propio archivo en `apps/`. No es un ajuste para quien usa la app. Si algún día lo es, la app ya elige la animación por su nombre: bastaría con incluir varias y guardar cuál se prefiere.
+
+## Preparar a mano
+
+Lo que hace `montar.mjs` por dentro, para imágenes que no pasan por la biblioteca:
 
 ```
 node secuencias/preparar.mjs <carpeta con los PNG> <destino> --fps 12 --medida 400x80

@@ -6,35 +6,10 @@
 //   MI lector:  destino = app/public/secuencias/<nombre>
 //
 // No cambia los originales. Si algo está mal lo dice todo junto y no toca el destino.
-import { crc32, inflateSync } from "node:zlib";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-
-const CANALES = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
-
-/** Medida y dibujo de un PNG. Falla si está cortado o dañado. */
-export function leerPng(b) {
-  if (b.length < 8 || b.readUInt32BE(0) !== 0x89504e47 || b.readUInt32BE(4) !== 0x0d0a1a0a) throw new Error("no es un PNG de verdad");
-  let cabeza, fin = false;
-  const datos = [];
-  for (let i = 8; i + 12 <= b.length && !fin;) {
-    const largo = b.readUInt32BE(i), tipo = b.toString("latin1", i + 4, i + 8), hasta = i + 8 + largo;
-    if (hasta + 4 > b.length || crc32(b.subarray(i + 4, hasta)) !== b.readUInt32BE(hasta)) throw new Error("está dañado");
-    const d = b.subarray(i + 8, hasta);
-    if (tipo === "IHDR") cabeza = { ancho: d.readUInt32BE(0), alto: d.readUInt32BE(4), bits: d[8], color: d[9], entrelazado: d[12] };
-    else if (tipo === "acTL") throw new Error("es un PNG animado: hay que separarlo en imágenes");
-    else if (tipo === "IDAT") datos.push(d);
-    else if (tipo === "IEND") fin = true;
-    i = hasta + 4;
-  }
-  if (!cabeza || !fin) throw new Error("está cortado");
-  let dibujo;
-  try { dibujo = inflateSync(Buffer.concat(datos), { maxOutputLength: 64 << 20 }); } catch { throw new Error("está dañado"); }
-  const { ancho, alto, bits, color, entrelazado } = cabeza;
-  if (!entrelazado && dibujo.length !== alto * (1 + Math.ceil(ancho * bits * CANALES[color] / 8))) throw new Error("está dañado");
-  return { ancho, alto, dibujo };
-}
+import { leerPng } from "./png.mjs";
 
 /** Todo lo que hay que arreglar, lo que conviene mirar y la ficha si está bien. */
 export function revisar(archivos, { fps = 12, bucle = true, quieto = 1, medida } = {}) {

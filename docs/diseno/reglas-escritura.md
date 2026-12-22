@@ -49,10 +49,11 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 
 ### Las animaciones del inicio
 
-- `Entrada.kt` pone dos, con la pieza de `secuencias/`: «entrada», una vez al abrir, y «inicio», la franja de arriba. Las dos miden 400 × 80, para que la primera suba hasta el sitio de la segunda sin cambiar de tamaño.
+- `Entrada.kt` pone dos, con la pieza de `secuencias/`: «entrada», una vez al abrir, y «inicio», la franja de arriba. Las dos ocupan 400 × 80, para que la primera suba hasta el sitio de la segunda sin cambiar de tamaño.
 - La entrada sale solo si la app arranca desde cero y desde su icono. No sale al girar, al volver de una hoja ni desde MI lector, y se quita con un toque o si hay un aviso, un error o una versión nueva.
 - Con una hoja abierta no queda ninguna: ni temporizador ni imágenes.
 - Sin los PNG en `app/src/main/assets/secuencias`, el inicio muestra la frase grande de siempre. Un dibujo nuevo no se añade hasta saber que se puede publicar.
+- Qué animación sale en cada sitio, a qué velocidad y con qué descanso está en `secuencias/apps/las-notas.json`; los dibujos, en `secuencias/biblioteca`. No se tocan a mano los de `assets`: se ejecuta `node secuencias/montar.mjs`.
 - La orca la hizo Juan con Codex (OpenAI), como los pinceles, y valen las mismas condiciones. Aquí solo se redujo a su tamaño original y se igualó la altura del agua.
 - El descanso entre saltos son imágenes vacías al principio de «inicio»: así, al terminar la entrada, no salta dos veces seguidas.
 

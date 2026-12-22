@@ -6,6 +6,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { escala, leerFicha } from "../web/secuencia.ts";
 import { preparar, revisar } from "../preparar.mjs";
+import { montar } from "../montar.mjs";
+import { escribirPng, pixeles } from "../png.mjs";
+import { ajustar } from "../traer.mjs";
 import { pelota, png } from "./fotogramas.mjs";
 
 const buenas = pelota(40, 20, 4);
@@ -63,4 +66,33 @@ test("la web escala igual que Android", () => {
   assert.equal(escala(f, true, 2399, 1000), 5);
   assert.equal(escala(f, true, 100, 20), 1);
   for (const mala of [{}, null, { ancho: 4000, alto: 4000, fotogramas: 1, porSegundo: 12 }]) assert.throws(() => leerFicha(mala));
+});
+
+test("al traer un dibujo lo reduce, iguala el suelo y se salta las vacías", () => {
+  const dibujo = { ancho: 6, alto: 4, px: Uint32Array.from({ length: 24 }, (_, i) => i % 5 ? 0x10203ff + i * 256 : 0) };
+  const ampliar = (veces, dx, dy) => {
+    const px = new Uint32Array(100 * 100);
+    dibujo.px.forEach((v, i) => { for (let y = 0; y < veces; y++) for (let x = 0; x < veces; x++) px[(dy + Math.floor(i / 6) * veces + y) * 100 + dx + i % 6 * veces + x] = v; });
+    return pixeles(escribirPng({ ancho: 100, alto: 100, px }));
+  };
+  const r = ajustar([ampliar(6, 8, 20), { ancho: 100, alto: 100, px: new Uint32Array(10000) }, ampliar(6, 8, 38)]);
+  assert.equal(r.lado, 6);
+  assert.equal(r.vacias, 1);
+  assert.deepEqual(r.listas, [dibujo, dibujo]);
+});
+
+test("Las notas lleva lo que dice su configuración", () => {
+  const raiz = path.join(import.meta.dirname, "..", ".."), d = mkdtempSync(path.join(tmpdir(), "montada-"));
+  try {
+    const app = JSON.parse(readFileSync(path.join(raiz, "secuencias/apps/las-notas.json"), "utf8"));
+    montar(app, d);
+    for (const sitio of Object.keys(app.sitios)) {
+      const puesta = path.join(raiz, app.destino, sitio);
+      assert.deepEqual(readdirSync(puesta), readdirSync(path.join(d, sitio)));
+      for (const n of readdirSync(puesta)) {
+        const [a, b] = [puesta, path.join(d, sitio)].map(x => readFileSync(path.join(x, n)));
+        n.endsWith(".png") ? assert.deepEqual(pixeles(a), pixeles(b)) : assert.deepEqual(JSON.parse(a), JSON.parse(b));
+      }
+    }
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });
