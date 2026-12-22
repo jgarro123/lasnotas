@@ -96,6 +96,7 @@ class Pagina : ViewModel() {
             alCambiarAjustes?.invoke()
         }
     val seleccion = Seleccion(this)
+    var borrador by mutableStateOf(AjusteBorrador())
 
     private var estucheCargado = false
 
@@ -138,6 +139,7 @@ class Pagina : ViewModel() {
     /** [en]: la hoja donde se escribió, que puede no ser ya la abierta. */
     fun agregar(nuevos: List<Trazo>, en: Hoja<Trazo>?) = cambiar(en) { agregar(nuevos) }
     fun borrar(quitar: Set<Trazo>) = cambiar { borrar(quitar) }
+    fun vaciar() = borrar(trazos.toSet())
 
     /** Cambia cada trazo por los de su lista, en su lugar y en un solo paso de deshacer. */
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }

@@ -639,7 +639,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         private fun dibujarBloques(canvas: Canvas, bloques: MutableList<Bloque>, trazos: List<Trazo>) {
             // Se agrupa antes de ocultar lo que tiene una herramienta: así solo cambia el bloque afectado.
             val ocultos = utensilioVisible?.ocultos.orEmpty()
-            val grupos = trazos.chunked(TRAZOS_POR_BLOQUE) { grupo -> grupo.filter { it !in ocultos } }
+            val sustitutos = utensilioVisible?.sustitutos.orEmpty()
+            val grupos = trazos.chunked(TRAZOS_POR_BLOQUE) { grupo ->
+                if (sustitutos.isEmpty()) grupo.filter { it !in ocultos }
+                else grupo.flatMap { sustitutos[it] ?: if (it in ocultos) emptyList() else listOf(it) }
+            }
             if (!canvas.isHardwareAccelerated) return grupos.forEach { dibujar(canvas, it, aVista) }
 
             grupos.forEachIndexed { i, grupo ->

@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
         Drive.iniciar(this)
         pagina.cargarEstuche { preferencias.getString(CLAVE_ESTUCHE, null) }
         pagina.ajustes = Ajustes.deTexto(comodidad.getString(CLAVE_AJUSTES, null)) // se guardan con cada cambio
+        pagina.borrador = AjusteBorrador.leer(this)
 
         lienzo = LienzoView(this, pagina)
         lienzo.hayPagina = { paso -> vecina(paso) != null }
