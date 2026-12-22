@@ -12,7 +12,8 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 - Deshacer y rehacer, ampliar con dos dedos, escribir con el dedo.
 - Mover la hoja con un dedo, deshacer con un toque de dos dedos y rehacer con tres, pasar de página deslizando, botón del lápiz a elegir, barra compacta arriba o a un lado, pantalla completa, zoom bloqueado y cursor al acercar el lápiz (ver sección 4).
 - Lazo: mover, cambiar tamaño y color, girar, duplicar, borrar, y copiar o cortar para pegar en otra página o cuaderno. Enderezar al sostener. Ver la sección 2.
-- En desarrollo aparte: pinceles propios con editor, importar PDF y exportar a PDF.
+- Pinceles propios con editor, importar PDF y exportar a PDF.
+- Barra flotante de favoritos, con una figurita por instrumento (ver sección 4).
 
 ## 1. Borradores
 
@@ -70,7 +71,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 
 | Función | Qué hace | Esfuerzo | Prioridad |
 |---|---|---|---|
-| **Tipo de hoja** | Blanca, líneas, cuadrícula o puntos, con color y separación | Medio | 1 |
+| **Tipo de hoja** | Blanca, líneas, cuadrícula o puntos; separación, grosor, opacidad y color de las guías, y color de la hoja | Medio | 1 |
 | **Imagen o foto** | Desde la galería o la cámara; se mueve, se recorta y se escribe encima | Grande | 2 |
 | Cuadro de texto | Texto con teclado, tamaño y color | Grande | 2 |
 | Enlace | A una web, a otra página o, en el futuro, a un libro de MI lector | Medio | 3 |
@@ -91,6 +92,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 | Deshacer con dos dedos | Toque con dos dedos deshace; con tres, rehace | Pequeño | Hecho |
 | Botón del lápiz a tu gusto | Borrador, lazo o último pincel | Pequeño | Hecho |
 | Barra compacta y movible | Menos filas y más hoja; lado izquierdo o derecho | Medio | Hecho |
+| Barra flotante de favoritos | Los instrumentos guardados a un toque, sobre la hoja | Medio | Hecho |
 | Ver dónde caerá el lápiz | Punto con el color y grosor al acercar el lápiz | Pequeño | Hecho |
 | Pasar de página deslizando | Sin buscar los botones; se puede desactivar | Medio | Hecho |
 | Páginas seguidas u hoja larga | Escribir sin saltar de página | Grande | 2 |
@@ -101,6 +103,12 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 El «acercar el lápiz» depende de que la tablet lo informe, y cambia según el fabricante.
 
 **Cómo se reconocen los gestos.** `Gestos.kt` decide sin conocer Android y tiene sus pruebas; `LienzoView.kt` solo le pasa los toques. El lápiz siempre gana: mientras escribe, y durante 0,4 s después de alejarse, los dedos no cuentan. Si la mano movió la hoja justo antes de llegar el lápiz, la hoja vuelve a su sitio. Se pasa de página solo si la hoja ya está en ese borde y el movimiento es claramente horizontal.
+
+**Cómo funciona la barra de favoritos.** Guarda pinceles con su color y grosor, también los propios. «+» añade el que se está usando; en «⋮» se ordenan, se quitan, se pone en horizontal o se oculta. Tocar el asa la pliega y arrastrarla la mueve. Sustituye a los círculos de la barra de herramientas, que vuelven si se oculta (menú de la hoja, «Mostrar barra de favoritos»).
+
+- `VistaFavoritos.kt` es una vista de Android pequeña, al lado del lienzo: lo que ocurre fuera de ella no pasa por ahí, y mientras se escribe no se recompone.
+- `SitioFavoritos.kt` calcula el lugar sin conocer Android y tiene sus pruebas. Guarda la posición como parte del espacio libre: al girar la tablet, lo pegado a un borde sigue pegado. Si las opciones de la herramienta, la franja de MI lector o el botón de salir de pantalla completa la alcanzan, se aparta y después vuelve.
+- La mano no elige nada: se descartan los contactos grandes y los de dedos mientras el lápiz escribe o acaba de estar cerca. Si ya se sabe al bajar, el toque pasa al lienzo como si la barra no existiera.
 
 **Páginas seguidas u hoja larga: qué haría falta.**
 

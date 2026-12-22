@@ -1,17 +1,23 @@
 package io.github.jgarro123.lasnotas
 
+import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.TipoPapel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AjustesTest {
     @Test fun seGuardanYSeRecuperanIguales() {
-        val ajustes = Ajustes(LadoBarra.DERECHA, BotonLapiz.ULTIMO_PINCEL, zoomFijo = true, pasarDeslizando = false, opciones = false)
+        val ajustes = Ajustes(LadoBarra.DERECHA, BotonLapiz.ULTIMO_PINCEL, zoomFijo = true, pasarDeslizando = false, opciones = false,
+            hojaNueva = Papel(TipoPapel.PUNTOS, 50f, 0x80112233.toInt(), 2f, 0xFFFFFAEE.toInt()),
+            favoritos = AjustesFavoritos(visible = false, plegada = true, horizontal = true, x = 0.3f, y = 0.123f))
         assertEquals(ajustes, Ajustes.deTexto(ajustes.aTexto()))
     }
 
     @Test fun loQueNoSeEntiendeQuedaComoDeFabrica() {
         assertEquals(Ajustes(), Ajustes.deTexto(null))
         assertEquals(Ajustes(), Ajustes.deTexto("{roto"))
+        val raros = """{"hojaNueva":"x","favoritos":{"x":7,"y":"abajo","visible":3}}"""
+        assertEquals(Ajustes(favoritos = AjustesFavoritos(x = 1f, y = 0.5f)), Ajustes.deTexto(raros))
         assertEquals(Ajustes(zoomFijo = true), Ajustes.deTexto("""{"lado":"ABAJO","zoomFijo":true}"""))
     }
 

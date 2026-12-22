@@ -50,7 +50,7 @@ class EscaparateLector(private val almacen: AlmacenNotas) {
 
     private fun marca(p: PaginaGuardada) = resumir(
         listOf(
-            DIBUJO, almacen.huellaPagina(p.id), almacen.biblioteca.papelDe(p), p.ancho, p.alto, p.fondo,
+            DIBUJO, almacen.huellaPagina(p.id), almacen.biblioteca.papelDe(p).visible, p.ancho, p.alto, p.fondo,
             // Un original que faltaba puede llegar después.
             p.fondo?.let { almacen.documento(it.documentoId) != null }, p.imagenes.map { almacen.imagen(it) != null },
         ),

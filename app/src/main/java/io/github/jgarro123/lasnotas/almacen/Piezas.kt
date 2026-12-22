@@ -49,12 +49,12 @@ fun hueco(marco: Recuadro): Pieza.Lineas {
     return Pieza.Lineas(COLOR_HUECO, 2f, e.indices.flatMap { i -> listOf(e[i], e[(i + 1) % 4]) }.flatMap { listOf(it.x, it.y) }.toFloatArray())
 }
 
-/** Las piezas de una página, de abajo arriba. El blanco y la página del PDF van antes y no están aquí. */
+/** Las piezas de una página, de abajo arriba. El color de la hoja y la página del PDF van antes y no están aquí. */
 fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Pieza> = buildList {
     if (pagina.fondo == null) {
         val papel = pagina.papel
-        papel.lineas(pagina.ancho, pagina.alto).let { if (it.isNotEmpty()) add(Pieza.Lineas(papel.color, Papel.GROSOR, it)) }
-        papel.puntos(pagina.ancho, pagina.alto).let { if (it.isNotEmpty()) add(Pieza.Puntos(papel.color, Papel.RADIO_PUNTO, it)) }
+        papel.lineas(pagina.ancho, pagina.alto).let { if (it.isNotEmpty()) add(Pieza.Lineas(papel.colorGuias, papel.grosorLinea, it)) }
+        papel.puntos(pagina.ancho, pagina.alto).let { if (it.isNotEmpty()) add(Pieza.Puntos(papel.colorGuias, papel.radioPunto, it)) }
     }
     for (objeto in pagina.objetos.sortedBy { it.orden }) {
         val marco = objeto.marco ?: continue
