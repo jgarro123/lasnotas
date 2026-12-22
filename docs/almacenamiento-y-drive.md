@@ -71,7 +71,15 @@ Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuc
 
 - **Nunca se pierde un trazo por su pincel.** Se guarda el JSON original y se devuelve sin cambios, incluidos los campos o valores que esta versión no entienda. Un tipo desconocido se dibuja como una pluma de ese color y grosor, y al actualizar la app se verá bien.
 - **`color` es `#AARRGGBB`**, como en Android. No sirve tal cual en una página web, donde el alfa va al final.
-- **Resaltador:** el color guardado es opaco. Se dibuja **debajo** de toda la tinta y con opacidad 0,45 (`0x73`), sin importar su `orden`. El SVG ya cumple ambas cosas, así que un visor que lo use no tiene que hacer nada; uno que dibuje desde los puntos debe repetirlo.
+- **Rasgos:** los pinceles nuevos o personalizados añaden todos sus parámetros. Si faltan en `PLUMA`, `MARCADOR`, `RESALTADOR` o `DISCONTINUA`, es el pincel original. Al leer, un valor fuera de rango se corrige y uno ausente toma el habitual del tipo; el JSON guardado no se toca.
+
+  ```json
+  { "tipo": "GRAFITO", "color": "#FF3A3A3C", "grosor": 4,
+    "rasgos": { "presion": 0.6, "aplanado": 0, "redondez": 1, "angulo": 0, "opacidad": 0.9, "suavizado": 0.33, "textura": 0.6 } }
+  ```
+
+  Una versión anterior de la app dibuja `CALIGRAFICA`, `BOLIGRAFO` y `GRAFITO` como pluma, y los clásicos personalizados sin sus rasgos, pero no pierde ninguno. Cómo se dibujan: [pinceles.md](pinceles.md).
+- **Resaltador:** el color guardado es opaco. Se dibuja **debajo** de toda la tinta y con opacidad 0,45 (`0x73`) si no lleva rasgos, sin importar su `orden`. El SVG ya cumple ambas cosas, así que un visor que lo use no tiene que hacer nada; uno que dibuje desde los puntos debe repetirlo.
 - Si cambia el comportamiento de un tipo, conviene crear otro tipo o añadir un campo, para que los trazos viejos no cambien de aspecto.
 
 ### Cambiar el formato
@@ -99,7 +107,7 @@ Quien no importe PDF puede volver a una versión anterior. Quien sí lo haga ver
 
 En una página de PDF, el SVG no lleva el rectángulo blanco: es transparente, para que el visor lo ponga encima de la página original.
 
-El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aproximada (`ContornoSimple`); al conectar el lienzo, el contorno saldrá de la forma que ya calcula `androidx.ink` (`Contornos`). Hasta entonces, la discontinua sale como línea continua. Las texturas que no sean un relleno liso se verán simplificadas.
+El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aproximada (`ContornoSimple`); al conectar el lienzo, el contorno saldrá de la forma que ya calcula `androidx.ink` (`Contornos`). Hasta entonces, la discontinua sale como línea continua. Las texturas se ven como un relleno liso con su opacidad media ([detalles](pinceles.md#svg-y-pdf)).
 
 ## 5. Google Drive
 

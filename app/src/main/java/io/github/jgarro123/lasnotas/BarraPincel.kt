@@ -22,10 +22,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +37,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-private val colores = listOf(
+internal val coloresPincel = listOf(
     "Azul oscuro" to 0xFF1B2440,
     "Negro" to 0xFF000000,
     "Gris" to 0xFF757575,
@@ -49,21 +53,25 @@ private val colores = listOf(
     "Morado" to 0xFF7E57C2,
 ).map { (nombre, color) -> nombre to color.toInt() }
 
-/** Color, grosor y favoritos del pincel elegido. */
+/** Color y grosor del pincel elegido, los pinceles propios y los favoritos. */
 @Composable
 fun BarraPincel(estuche: Estuche, alCambiar: (Estuche) -> Unit) {
     val actual = estuche.actual
     var eligiendoColor by remember { mutableStateOf(false) }
+    var editando by rememberSaveable(stateSaver = guardaPropio) { mutableStateOf<PincelPropio?>(null) }
+
+    // Se prepara al elegirlo, fuera del hilo de la interfaz: el primer trazo no espera.
+    LaunchedEffect(actual.tipo, actual.rasgos) { withContext(Dispatchers.Default) { actual.aBrush() } }
 
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        colores.forEach { (nombre, color) ->
-            Muestra(nombre, color, elegida = color == actual.color) { alCambiar(estuche.usar(actual.copy(color = color))) }
+        coloresPincel.forEach { (nombre, color) ->
+            Muestra(nombre, color, elegida = color == actual.color) { alCambiar(estuche.retocar(color = color)) }
         }
-        if (colores.none { it.second == actual.color }) {
+        if (coloresPincel.none { it.second == actual.color }) {
             Muestra("Color propio", actual.color, elegida = true) { eligiendoColor = true }
         }
         TextButton({ eligiendoColor = true }) { Text("Otro color") }
@@ -71,20 +79,31 @@ fun BarraPincel(estuche: Estuche, alCambiar: (Estuche) -> Unit) {
         Text("Grosor %.1f".format(actual.grosor), Modifier.width(88.dp), style = MaterialTheme.typography.bodySmall)
         Slider(
             value = actual.grosor,
-            onValueChange = { alCambiar(estuche.usar(actual.copy(grosor = it))) },
+            onValueChange = { alCambiar(estuche.retocar(grosor = it)) },
             modifier = Modifier.width(180.dp).semantics { contentDescription = "Grosor" },
             valueRange = actual.tipo.grosores,
         )
         TextButton({ alCambiar(estuche.alternarFavorito()) }) {
             Text(if (estuche.actualEsFavorito) "Quitar favorito" else "Guardar favorito")
         }
-        if (estuche.favoritos.isNotEmpty()) VerticalDivider(Modifier.height(28.dp))
+        estuche.propioElegido?.let { propio -> TextButton({ editando = propio }) { Text("Editar pincel") } }
+        TextButton({ editando = PincelPropio(PincelPropio.nuevoId(), "", actual) }) { Text("Crear pincel") }
+
+        if (estuche.propios.isNotEmpty() || estuche.favoritos.isNotEmpty()) VerticalDivider(Modifier.height(28.dp))
+        estuche.propios.forEach { propio ->
+            FilterChip(
+                selected = propio.id == estuche.propioElegido?.id,
+                onClick = { alCambiar(estuche.usarPropio(propio)) },
+                label = { Text(propio.nombre) },
+                leadingIcon = { Punto(propio.ajuste.color) },
+            )
+        }
         estuche.favoritos.forEach { favorito ->
             FilterChip(
                 selected = favorito == actual,
                 onClick = { alCambiar(estuche.usar(favorito)) },
                 label = { Text("${favorito.tipo.nombre} %.1f".format(favorito.grosor)) },
-                leadingIcon = { Box(Modifier.size(16.dp).background(Color(favorito.color), CircleShape)) },
+                leadingIcon = { Punto(favorito.color) },
             )
         }
     }
@@ -92,13 +111,26 @@ fun BarraPincel(estuche: Estuche, alCambiar: (Estuche) -> Unit) {
     if (eligiendoColor) {
         SelectorColor(actual.color, { eligiendoColor = false }) {
             eligiendoColor = false
-            alCambiar(estuche.usar(actual.copy(color = it)))
+            alCambiar(estuche.retocar(color = it))
         }
+    }
+    editando?.let { propio ->
+        EditorPincel(
+            inicial = propio,
+            existe = estuche.propios.any { it.id == propio.id },
+            cerrar = { editando = null },
+            guardar = { alCambiar(estuche.guardarPropio(it)) },
+            duplicar = { alCambiar(estuche.guardarPropio(it).duplicarPropio(it.id)) },
+            borrar = { alCambiar(estuche.borrarPropio(propio.id)) },
+        )
     }
 }
 
 @Composable
-private fun Muestra(nombre: String, color: Int, elegida: Boolean, alTocar: () -> Unit) {
+private fun Punto(color: Int) = Box(Modifier.size(16.dp).background(Color(color), CircleShape))
+
+@Composable
+internal fun Muestra(nombre: String, color: Int, elegida: Boolean, alTocar: () -> Unit) {
     Box(
         Modifier
             .size(44.dp)
@@ -114,7 +146,7 @@ private fun Muestra(nombre: String, color: Int, elegida: Boolean, alTocar: () ->
 }
 
 @Composable
-private fun SelectorColor(inicial: Int, cerrar: () -> Unit, elegir: (Int) -> Unit) {
+internal fun SelectorColor(inicial: Int, cerrar: () -> Unit, elegir: (Int) -> Unit) {
     val partes = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(inicial, it) } }
     var tono by remember { mutableFloatStateOf(partes[0]) }
     var intensidad by remember { mutableFloatStateOf(partes[1]) }

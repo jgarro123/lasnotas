@@ -81,7 +81,7 @@ fun Barra(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TipoPincel.entries.forEach { tipo ->
-                    Opcion(tipo.nombre, pagina.herramienta == Herramienta.LAPIZ && pagina.estuche.elegido == tipo) {
+                    Opcion(tipo.nombre, pagina.herramienta == Herramienta.LAPIZ && pagina.estuche.esDeFabrica(tipo)) {
                         pagina.estuche = pagina.estuche.elegir(tipo)
                         pagina.herramienta = Herramienta.LAPIZ
                     }
@@ -265,7 +265,8 @@ fun PanelMedidor(pagina: Pagina) {
                         llenando = true
                         alcance.launch {
                             val hoja = pagina.hoja
-                            pagina.agregar(withContext(Dispatchers.Default) { trazosDePrueba() }, hoja)
+                            val pincel = pagina.estuche.actual
+                            pagina.agregar(withContext(Dispatchers.Default) { trazosDePrueba().con(pincel) }, hoja)
                             llenando = false
                         }
                     },
