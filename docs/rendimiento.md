@@ -77,10 +77,12 @@ Hasta la 0.9.0 el medidor **no podía mostrar el retraso**: leía un dato que in
 
 | Fecha | Versión | Hoja | Retraso (normal / peores) | Al apoyar (normal / peores) | Al pasar a la hoja | Hz |
 |---|---|---|---|---|---|---|
-| — | 0.9.0 (`antes`) | vacía | sin medir | sin medir | sin medir | |
+| 22-12-2026 | 0.9.0 (`antes`) | casi vacía (91 trazos) | 3,9 / 11,4 ms | 10,1 / 15,4 ms | 0,6 / 0,9 ms | 120 |
 | — | 0.9.0 (`antes`) | llena | sin medir | sin medir | sin medir | |
-| — | `despues` | vacía | sin medir | sin medir | sin medir | |
+| 22-12-2026 | `despues` (`49aae4a`) | casi vacía (175 trazos) | 3,9 / 8,1 ms | 10,4 / 12,6 ms | 0,6 / 1,1 ms | 120 |
 | — | `despues` | llena | sin medir | sin medir | sin medir | |
+
+La primera medida, con Android 14 y una sola pasada de un minuto por app: lo normal queda igual y los peores momentos bajan unos 3 ms. Falta repetirla y medir la hoja llena.
 
 ### Preparar las dos apps
 
