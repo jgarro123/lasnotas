@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Las notas: escribir y elegir colores</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Caveat:wght@500&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#ececec;color:#000;font:400 16px/1.5 Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #048464;outline-offset:-2px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+#mandos{display:flex;flex-wrap:wrap;gap:4px 24px;padding:12px 20px}
+#mandos div{display:flex;flex-wrap:wrap}
+#mandos button{height:44px;padding:0 13px;border-radius:99px}
+#mandos [aria-pressed=true]{background:#000;color:#fff}
+#marco{margin:0 auto;overflow:hidden;border-radius:14px;position:relative}
+#notas{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
+#notas h2{font-weight:300;font-size:32px;letter-spacing:-.03em;margin:0 0 20px}
+#notas p{border-top:1px solid #000;margin:0;padding:14px 0 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px}
+#notas b{font-weight:500}
+@media(max-width:600px){#notas p{grid-template-columns:1fr;gap:4px}}
+
+#t{--f:#000;--x:#fff;--g:#8c8c8c;--r:#3b3b3b;--mesa:#0c544c;position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--mesa);color:var(--x)}
+#t.claro{--f:#fff;--x:#000;--g:#6b6b6b;--r:#d0d0d0;--mesa:#d9d9d9}
+.papel{position:absolute;background:#fff;touch-action:none}
+.isla{position:absolute;background:var(--f);outline:1px solid var(--r);display:flex;align-items:center}
+.c{width:48px;height:48px;display:grid;place-items:center;flex:none;position:relative}
+.c[aria-pressed=true]{background:var(--x);color:var(--f)}
+.raya{width:1px;height:24px;background:var(--r);margin:0 4px}
+.nom{font-size:18px;font-weight:300;padding-right:16px;white-space:nowrap}
+.nom i{width:12px;height:12px;display:inline-block;background:#048464;margin-right:9px}
+.num{font-size:15px;white-space:nowrap}
+
+/* El estuche: siempre dos casillas de ancho, de pie o acostado */
+.est{position:absolute;background:var(--f);outline:1px solid var(--r);display:flex;flex-direction:column;gap:9px;padding:4px}
+.blo{display:grid;grid-template-columns:48px 48px}
+.est.aco{flex-direction:row}.aco .blo{grid-template-columns:none;grid-template-rows:48px 48px;grid-auto-flow:column}
+.lap{background:#fff;color:#000}
+.lap .c svg.f,.tip svg.f{width:42px;height:42px}
+.lap .c[aria-pressed=true]{background:#e4efec;box-shadow:inset 0 0 0 3px #048464;color:#000}
+.m b{width:28px;height:28px;border-radius:99px;box-shadow:0 0 0 1px var(--r);display:block}
+.m[aria-pressed=true]{background:none}.m[aria-pressed=true] b{box-shadow:0 0 0 3px var(--f),0 0 0 5px var(--x)}
+.rueda{background:conic-gradient(#d32f2f,#ffd600,#2e8b57,#1e66d0,#7e57c2,#ec5fa0,#d32f2f)}
+.tx{height:48px;grid-column:span 2;font-size:15px;width:96px}
+.tx[aria-pressed=true]{background:var(--x);color:var(--f)}
+
+.glo{position:absolute;background:var(--f);outline:1px solid var(--r);width:344px;padding:16px;overflow-y:auto;scrollbar-width:none}
+.glo h2{font-weight:300;font-size:28px;letter-spacing:-.02em;line-height:1.2;margin:0}
+.glo h3{font-weight:500;font-size:14px;margin:10px 0 0}
+.fil{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lin{width:100%;height:52px;border-top:1px solid var(--r);text-align:left;display:flex;justify-content:space-between;align-items:center}
+.tip{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;color:#000;margin:12px 0}
+.tip button{height:70px;font-size:12px;display:grid;place-items:center;align-content:center}
+.tip [aria-pressed=true]{background:#e4efec;box-shadow:inset 0 0 0 3px #048464}
+.seis{display:grid;grid-template-columns:repeat(6,1fr);justify-items:center}
+.pes{display:flex;gap:4px;margin:0 -4px 6px}
+.pes button{height:48px;padding:0 12px;font-size:15px;border-bottom:2px solid transparent;color:var(--g);white-space:nowrap}
+.pes [aria-pressed=true]{color:var(--x);border-color:var(--x)}
+.sv{height:150px;position:relative;touch-action:none;margin-top:8px;cursor:crosshair}
+.sv u,.to u{position:absolute;width:24px;height:24px;border-radius:99px;border:3px solid #fff;box-shadow:0 0 0 1px #000;transform:translate(-50%,-50%);pointer-events:none}
+.to{height:48px;position:relative;touch-action:none;margin-top:4px;cursor:pointer}
+.to:before{content:"";position:absolute;inset:16px 0;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+.cod input{font:400 16px Inter,sans-serif;width:104px;height:48px;color:inherit;background:none;border:0;border-bottom:1px solid var(--x);border-radius:0}
+.ant{display:flex}.ant b{width:44px;height:32px;display:block}
+.p{height:48px;padding:0 18px;border:1px solid currentColor;border-radius:99px;white-space:nowrap;font-size:15px}
+input[type=range]{appearance:none;flex:1;height:48px;background:linear-gradient(var(--x),var(--x)) center/100% 1px no-repeat}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:24px;height:24px;border-radius:99px;background:var(--x)}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:99px;background:var(--x)}
+.int{width:44px;height:26px;border-radius:99px;border:1px solid var(--x);position:relative;flex:none}
+.int:after{content:"";position:absolute;width:18px;height:18px;border-radius:99px;background:var(--x);top:3px;left:3px}
+[aria-checked=true] .int{background:#048464;border-color:#048464}[aria-checked=true] .int:after{left:21px;background:#fff}
+
+.ctx{position:absolute;background:var(--f);outline:1px solid var(--r);display:flex;transform:translate(-50%,-100%)}
+.ctx button{min-width:62px;height:60px;font-size:12px;display:grid;place-items:center;align-content:center;gap:3px;padding:0 6px}
+.lec{position:absolute;background:#4c042c;color:#fff;display:flex;align-items:center;height:48px;max-width:720px}
+.lec button{height:48px;padding:0 14px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.lec span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:16px;font-weight:300}
+</style></head><body>
+<div id="mandos"></div><div id="marco"><div id="t"></div></div>
+<section id="notas">
+<h2>Cómo funciona</h2>
+<p><b>La hoja manda</b><span>Las barras anchas desaparecen. Quedan piezas pequeñas sobre la hoja: a la izquierda, dónde estás; al centro, deshacer y añadir; a la derecha, las páginas.</span></p>
+<p><b>Un solo estuche</b><span>Tus lápices favoritos, el borrador, seis colores y tres grosores, todo a un toque y sin menús. Reemplaza la barra de favoritos y la fila larga de botones. Va del lado contrario a tu mano.</span></p>
+<p><b>Cada lápiz recuerda lo suyo</b><span>El resaltador trae sus colores suaves y la pluma los suyos. Al cambiar de lápiz, cambian los colores y los grosores.</span></p>
+<p><b>Lo demás, cuando hace falta</b><span>Tocar otra vez el lápiz elegido abre sus ajustes al lado. Con el lazo, una imagen o un texto, las opciones salen junto a lo que seleccionaste.</span></p>
+<p><b>Colores</b><span>El círculo de colores abre tus paletas, los últimos que usaste y un cuadro para mezclar el tuyo, con su código. Se aplica al tocarlo, sin botón de aceptar. El mismo selector serviría para el lápiz, el lazo, los textos y las hojas.</span></p>
+</section>
+<script>{
+const FIG={"Pluma": "<path d=\"M17 43 C23 36 26 36 27 40 C28 45 33 44 43 39\" fill=\"none\" stroke=\"{c}\" stroke-opacity=\"1\" stroke-width=\"2.79\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><g transform=\"rotate(45 24 24)\" stroke=\"#6B7380\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M18 -1 H30 V20 L28.5 25 H19.5 L18 20 Z\" fill=\"{c}\"/><path d=\"M18 14 H30 V18 H18 Z\" fill=\"#C3C9D2\"/><path d=\"M19.5 25 H28.5 L31 34 L24 50 L17 34 Z\" fill=\"#F1F3F6\"/><path d=\"M24 36 V47 M22.6 34.5 A1.4 1.4 0 1 0 25.4 34.5 A1.4 1.4 0 1 0 22.6 34.5\" fill=\"none\"/></g>", "Marcador": "<path d=\"M20 43 H42\" fill=\"none\" stroke=\"{c}\" stroke-opacity=\"1\" stroke-width=\"4.75\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><g transform=\"rotate(45 24 24)\" stroke=\"#6B7380\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M16 0 H32 V25 H16 Z\" fill=\"#F1F3F6\"/><path d=\"M16 5 H32 V18 H16 Z\" fill=\"{c}\"/><path d=\"M16 25 H32 L28.5 35 H19.5 Z\" fill=\"{c}\"/><path d=\"M20.5 35 H27.5 V44 C27.5 49.5 20.5 49.5 20.5 44 Z\" fill=\"{c}\"/></g>", "Resaltador": "<path d=\"M17 42 H45\" fill=\"none\" stroke=\"{c}\" stroke-opacity=\"0.45\" stroke-width=\"8.4\" stroke-linejoin=\"round\" stroke-linecap=\"butt\"/><g transform=\"rotate(45 24 24)\" stroke=\"#6B7380\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M14 3 H34 V24 L30.5 31 H17.5 L14 24 Z\" fill=\"{c}\"/><path d=\"M14 9 H34 V18 H14 Z\" fill=\"#F1F3F6\"/><path d=\"M17.5 31 H30.5 V37 H17.5 Z\" fill=\"#C3C9D2\"/><path d=\"M19 37 H29 V44 L19 50 Z\" fill=\"{c}\"/></g>", "Discontinua": "<path d=\"M16 43 H20.5 M27 43 H31.5 M38 43 H42.5\" fill=\"none\" stroke=\"{c}\" stroke-opacity=\"1\" stroke-width=\"3.05\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><g transform=\"rotate(45 24 24)\" stroke=\"#6B7380\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M19 -2 H29 V29 H19 Z\" fill=\"#F1F3F6\"/><path d=\"M19 2 H29 V7 H19 Z\" fill=\"{c}\"/><path d=\"M19 11 H29 V16 H19 Z\" fill=\"{c}\"/><path d=\"M19 20 H29 V25 H19 Z\" fill=\"{c}\"/><path d=\"M19 29 H29 L26 39 H22 Z\" fill=\"#C3C9D2\"/><path d=\"M22.8 39 H25.2 V49 H22.8 Z\" fill=\"{c}\"/></g>", "Caligráfica": "<path d=\"M18 43 C23 34 27 33 29 38 C30 41 32 41 44 33 C36 45 28 48 26 43 C25 40 23 40 18 43 Z\" fill=\"{c}\"/><g transform=\"rotate(45 24 24)\" stroke=\"#6B7380\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M22 -3 H26 L29 22 H19 Z\" fill=\"{c}\"/><path d=\"M19 22 H29 V27 H19 Z\" fill=\"#C3C9D2\"/><path d=\"M20 27 H28 L31.5 43 L16.5 50 Z\" fill=\"#F1F3F6\"/><path d=\"M24 33 V46 M20.5 40 L28.5 36.5\" fill=\"none\"/></g>", "Bolígrafo": "<path d=\"M16 43 C18 36 22 36 21 41 C20 45 25 44 26 40 C27 36 31 37 30 41 C29 45 35 43 43 41\" fill=\"none\" stroke=\"{c}\" stroke-opacity=\"1\" stroke-width=\"1.895\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><g transform=\"rotate(45 24 24)\" stroke=\"#6B7380\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M22 -4 H26 V2 H22 Z\" fill=\"#C3C9D2\"/><path d=\"M19 2 H29 V24 H19 Z\" fill=\"{c}\"/><path d=\"M27.5 4 H31.5 V18 H27.5 Z\" fill=\"#C3C9D2\"/><path d=\"M19 24 H29 V35 H19 Z\" fill=\"#F1F3F6\"/><path d=\"M19 28 H29 M19 31.5 H29\" fill=\"none\"/><path d=\"M19 35 H29 L25.2 46 H22.8 Z\" fill=\"#C3C9D2\"/><path d=\"M22.8 46 H25.2 V49 H22.8 Z\" fill=\"{c}\"/></g>", "Grafito": "<path d=\"M17 45 L23 37 L24 45 L30 36 L31 44 L37 35 L38 42 L43 35\" fill=\"none\" stroke=\"{c}\" stroke-opacity=\"0.6\" stroke-width=\"2.3099999999999996\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><g transform=\"rotate(45 24 24)\" stroke=\"#6B7380\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M18 -1 H30 V4 H18 Z\" fill=\"#F1F3F6\"/><path d=\"M18 4 H30 V8 H18 Z\" fill=\"#C3C9D2\"/><path d=\"M18 8 H30 V31 H18 Z\" fill=\"{c}\"/><path d=\"M22 8 V31 M26 8 V31\" fill=\"none\"/><path d=\"M18 31 L20 33 L22 31 L24 33 L26 31 L28 33 L30 31 L24 50 Z\" fill=\"#EBCFA3\"/><path d=\"M21.8 43 H26.2 L24 50 Z\" fill=\"{c}\"/></g>"};
+const ico={atras:'M15 5L8 12L15 19',sig:'M9 5L16 12L9 19',borr:'M8 19L3.5 14.5L13.5 4.5L20 11L12 19Z M8.5 9.5L15 16M12 19H20',lazo:'M12 4C17 4 21 6.5 21 10C21 13.5 17 16 12 16C7 16 3 13.5 3 10C3 6.5 7 4 12 4Z M7 15.5C5 17.5 7 19 9 18C11 17 10.5 20 8 21',img:'M4 5H20V19H4Z M4 16L9 11L13 15L16 12L20 16M15.5 8.5V8.51',txt:'M5 7V4H19V7M12 4V20M9 20H15',des:'M9 5L4 10L9 15M4 10H14C17.5 10 20 12 20 14.5C20 17 17.5 19 14.5 19H11',reh:'M15 5L20 10L15 15M20 10H10C6.5 10 4 12 4 14.5C4 17 6.5 19 9.5 19H13',nueva:'M12 4H5V20H18V13M18 3V9M15 6H21',mas:'M12 5V5.01M12 12V12.01M12 19V19.01',dup:'M8 8H20V20H8Z M16 8V4H4V16H8M14 11V17M11 14H17',cop:'M8 8H20V20H8Z M16 8V4H4V16H8',cor:'M8 16L18 4M16 16L6 4M9 18.5A2.5 2.5 0 1 1 4 18.5A2.5 2.5 0 1 1 9 18.5M20 18.5A2.5 2.5 0 1 1 15 18.5A2.5 2.5 0 1 1 20 18.5',bas:'M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6',fre:'M4 4H14V14H4Z M10 17V20H20V10H17',edi:'M4 20L5 15L16 4L20 8L9 19Z',sal:'M9 4V9H4M15 4V9H20M9 20V15H4M15 20V15H20',men:'M5 19L10 6L15 19M7 14H13M17 9H22',may:'M3 19L8 6L13 19M5 14H11M15 9H21M18 6V12'};
+const I=n=>`<svg class="i" viewBox="0 0 24 24" ${n=='mas'?'style="stroke-width:3"':''}><path d="${ico[n]}"/></svg>`;
+const F=(tipo,c)=>`<svg class="f" viewBox="0 0 48 48" aria-hidden="true">${FIG[tipo].replaceAll('{c}',c)}</svg>`;
+const lap=[
+ {t:'Pluma',cs:['#1B2440','#1E66D0','#D32F2F','#2E8B57','#757575'],gs:[2,3.5,6],c:1,g:1,r:[1,15]},
+ {t:'Bolígrafo',cs:['#000000','#1E66D0','#D32F2F','#7E57C2','#2E8B57'],gs:[1.5,2.2,4],c:0,g:1,r:[1,8]},
+ {t:'Resaltador',cs:['#FFD600','#EC5FA0','#7ED957','#6EC6FF','#F57C00'],gs:[16,24,40],c:0,g:1,r:[8,60]},
+ {t:'Grafito',cs:['#3A3A3C','#757575','#1B2440','#8D5A3B','#0C544C'],gs:[2,4,10],c:0,g:1,r:[1,30]},
+ {t:'Caligráfica',cs:['#4C042C','#1B2440','#048464','#D32F2F','#000000'],gs:[5,10,20],c:0,g:1,r:[2,40]}];
+const pal={'Mis tintas':['#1B2440','#000000','#757575','#1E66D0','#2E8B57','#D32F2F','#F57C00','#FFD600','#EC5FA0','#7E57C2','#8D5A3B','#048464'],'Huerta':['#0C544C','#048464','#5B8C3A','#A9B665','#C9A227','#B5651D','#8D5A3B','#7A2E1D','#D9572B','#E8A0A0','#6B7F94','#2F3B2A'],'Suaves':['#FFF3A3','#FFD9A8','#FFC2C7','#F3C4E8','#D9C8F5','#BFD8FF','#BDEBF0','#BFEBD0','#DDEFB2','#E8E1D3','#D5D9DE','#C9BBB0']};
+let rec=['#1E66D0','#D32F2F','#FFD600','#0C544C','#EC5FA0','#1B2440'];
+const E={v:'escribir',tono:'oscuro',pos:'h',mano:'d',l:0,her:'lapiz',glo:'',p:'Mis tintas',tam:1,par:1,res:0,vol:1,hsv:[212,.86,.82],ant:'#1E66D0',trazos:[]};
+const L=()=>lap[E.l],col=()=>L().cs[L().c],gro=()=>L().gs[L().g];
+const hex=([h,s,v])=>'#'+[5,3,1].map(n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0')}).join('').toUpperCase();
+const hsv=x=>{const [r,g,b]=[1,3,5].map(i=>parseInt(x.substr(i,2),16)/255),M=Math.max(r,g,b),d=M-Math.min(r,g,b);let h=!d?E.hsv[0]:M==r?((g-b)/d)%6*60:M==g?((b-r)/d+2)*60:((r-g)/d+4)*60;return [(h+360)%360,M?d/M:0,M]};
+const op={v:[['escribir','Escribir'],['ajustes','Ajustes del lápiz'],['color','Elegir color'],['borrador','Borrador'],['lazo','Lazo'],['imagen','Imagen'],['texto','Texto'],['completa','Pantalla completa'],['lector','Desde MI lector']],tono:[['oscuro','Oscuro'],['claro','Claro']],pos:[['h','Horizontal'],['v','Vertical'],['e','Pantalla dividida']],mano:[['d','Escribo con la derecha'],['i','Con la izquierda']]};
+const vista=v=>{E.v=v;E.glo={ajustes:'lapiz',color:'color'}[v]||'';E.her={borrador:'borr',lazo:'lazo',imagen:'img',texto:'txt'}[v]||'lapiz';if(v=='color')abrir()};
+const abrir=()=>{E.ant=col();E.hsv=hsv(col())};
+const usar=c=>{L().cs[L().c]=c;E.hsv=hsv(c)};
+const reciente=c=>{rec=[c,...rec.filter(x=>x!=c)].slice(0,6)};
+const tam={h:[1280,800],v:[800,1280],e:[600,800]};
+const t=document.getElementById('t'),marco=document.getElementById('marco'),mandos=document.getElementById('mandos');
+const c=(ic,nom,at='',on)=>`<button class="c" aria-label="${nom}" title="${nom}" ${on===undefined?'':`aria-pressed="${!!on}"`} ${at}>${I(ic)}</button>`;
+const mu=(x,at,on)=>`<button class="c m" aria-label="Color ${x}" ${on===undefined?'':`aria-pressed="${!!on}"`} ${at}><b style="background:${x}"></b></button>`;
+
+const letra=`<g fill="#1B2440" font-family="Caveat,cursive"><text x="90" y="150" font-size="84">La huerta en enero</text><g font-size="50"><text x="90" y="262">Sembrar después de la luna nueva:</text><text x="130" y="330">tomate, cilantro y albahaca</text><text x="130" y="398">fríjol junto al maíz, así trepa</text><text x="90" y="990">El riego va temprano, nunca al mediodía.</text><text x="90" y="1060">Preguntarle a Marta por las semillas.</text></g></g><path d="M140 384H610" stroke="#FFD600" stroke-opacity=".45" stroke-width="34"/><path d="M110 830C300 815 640 842 880 824" stroke="#1B2440" stroke-width="5"/><g stroke="#1B2440" stroke-width="5"><path d="M250 828C245 740 262 640 252 520M252 700C190 690 160 640 150 600C215 600 250 640 252 700M254 620C320 610 350 570 358 520C300 525 258 560 254 620"/></g><g stroke="#D32F2F" stroke-width="6"><circle cx="196" cy="560" r="24"/><circle cx="330" cy="478" r="28"/></g>`;
+const mata=`<path d="M640 828C636 700 650 600 642 480" stroke="#1B2440" stroke-width="5"/><g stroke="#2E8B57" stroke-width="7"><path d="M640 760C560 720 540 650 500 640M642 680C720 650 750 590 800 590M644 600C580 570 560 520 530 510M642 480C660 440 690 430 700 400M642 480C630 440 600 430 590 400"/></g>`;
+const foto='<path fill="#048464" d="M520 500H880V770H520Z"/><circle cx="790" cy="570" r="34" fill="#fff"/><path d="M520 770V660L620 590L720 690L790 640L880 710V770Z" fill="#0c544c"/>';
+const tecla='<g fill="#1B2440" font-family="Inter,sans-serif" font-size="32"><text x="520" y="570">Comprar abono</text><text x="520" y="614">antes del sábado.</text></g>';
+const caja=(x,y,X,Y,k=1)=>`<path d="M${x} ${y}H${X}V${Y}H${x}Z" stroke="#048464" stroke-width="3" ${k?'':'stroke-dasharray="12 9"'}/>${[[x,y],[X,y],[X,Y],[x,Y]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="11" fill="#fff" stroke="#048464" stroke-width="3"/>`).join('')}`;
+
+function pintar(){
+ const [W,H]=tam[E.pos],h=E.pos=='h',e=E.pos=='e',izq=E.mano=='d',comp=E.v=='completa',lado=izq?'left':'right';
+ mandos.innerHTML=Object.keys(op).map(k=>`<div>${op[k].map(o=>`<button data-e="${k}:${o[0]}" aria-pressed="${E[k]==o[0]}">${o[1]}</button>`).join('')}</div>`).join('');
+ t.className=E.tono=='claro'?'claro':'';t.style.width=W+'px';t.style.height=H+'px';
+ const s=Math.min((document.documentElement.clientWidth-32)/W,Math.max(520,innerHeight-mandos.offsetHeight-16)/H);
+ marco.style.width=W*s+'px';marco.style.height=H*s+'px';t.style.transform=`scale(${s})`;
+ const w=comp&&h?1000:h?900:W-(e?0:24),x=(W-w)/2,y=comp?12:h?76:E.v=='lector'?132:76,k=w/1000;
+ const obj=E.v=='imagen'?foto+caja(520,500,880,770):E.v=='texto'?tecla+caja(500,525,810,635):mata;
+ const sel=E.v=='lazo'?caja(130,440,385,850):'';
+ let r=`<svg class="papel" viewBox="0 0 1000 1414" style="width:${w}px;height:${w*1.414}px;left:${x}px;top:${y}px" fill="none" stroke-linecap="round" stroke-linejoin="round"><defs><pattern id="pt" width="33.3" height="33.3" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2" fill="#c3c7cd"/></pattern></defs><path fill="url(#pt)" d="M0 0H1000V1414H0Z"/>${letra}${obj}${E.trazos.join('')}${sel}</svg>`;
+ if(comp){
+  r+=`<div class="isla lap" style="${lado}:12px;top:${H/2-26}px;background:#fff"><button class="c" data-v="escribir" aria-label="Mostrar el estuche" style="width:52px;height:52px">${F(L().t,col())}</button></div><div class="isla" style="right:12px;top:12px">${c('sal','Salir de pantalla completa','data-v="escribir"')}</div>`;
+ }else{
+  r+=`<div class="isla" style="left:12px;top:12px">${c('atras','Volver a la carpeta')}${e?'':'<span class="nom"><i></i>Siembra</span>'}</div>
+  <div class="isla" style="left:50%;top:12px;transform:translateX(-50%)">${c('des','Deshacer','data-des')}${c('reh','Rehacer')}<span class="raya"></span>${c('lazo','Lazo','data-v="lazo"',E.her=='lazo')}${c('img','Imagen','data-v="imagen"',E.her=='img')}${c('txt','Texto','data-v="texto"',E.her=='txt')}</div>
+  <div class="isla" style="right:12px;top:12px">${e?'<span class="num" style="padding-left:12px">3 de 26</span>':c('atras','Página anterior')+'<span class="num">3 de 26</span>'+c('sig','Página siguiente')+c('nueva','Nueva página')}${c('mas','Más opciones')}</div>`;
+  if(E.v=='lector')r+=`<div class="lec" style="top:72px;left:50%;transform:translateX(-50%);width:${Math.min(720,W-(h?300:24))}px"><button>${I('atras')}Volver al libro</button><span>«Muchos años después, frente al pelotón…»</span></div>`;
+  const borr=E.her=='borr';
+  const P=`<div class="blo lap">${lap.map((l,i)=>`<button class="c" data-l="${i}" aria-label="${l.t}" title="${l.t}" aria-pressed="${E.her=='lapiz'&&i==E.l}">${F(l.t,l.cs[l.c])}</button>`).join('')}${c('borr','Borrador','data-borr',borr)}</div>`;
+  const C=borr?`<div class="blo"><button class="tx" data-par="0" aria-pressed="${!E.par}">Entero</button><button class="tx" data-par="1" aria-pressed="${!!E.par}">Por partes</button></div>`
+   :`<div class="blo">${L().cs.map((q,i)=>mu(q,`data-c="${i}"`,i==L().c)).join('')}<button class="c m" data-glo="color" aria-label="Más colores" title="Más colores"><b class="rueda"></b></button></div>`;
+  const G=borr?`<div class="blo">${[8,16,28].map((d,i)=>`<button class="c" data-tam="${i}" aria-label="Borrador ${['pequeño','mediano','grande'][i]}" aria-pressed="${i==E.tam}"><i style="width:${d}px;height:${d}px;border:1.5px solid;border-radius:99px"></i></button>`).join('')}${c('mas','Más opciones del borrador','data-glo="borr"')}</div>`
+   :`<div class="blo">${L().gs.map((g,i)=>`<button class="c" data-g="${i}" aria-label="Grosor ${g}" aria-pressed="${i==L().g}"><svg class="i" viewBox="0 0 24 24" style="stroke-width:${[1.5,3.5,7][i]}"><path d="M5 19L19 5"/></svg></button>`).join('')}<button class="c" data-glo="lapiz" aria-label="Grosor exacto y más ajustes" style="font-size:15px">${gro()}</button></div>`;
+  r+=`<div class="est ${h?'':'aco'}" style="${h?`${lado}:12px;top:${(H-76)/2+76-208}px`:'left:50%;transform:translateX(-50%);bottom:12px'}">${P}${C}${G}</div>`;
+  if(E.glo){
+   const pos=h?`${lado}:128px;top:76px;max-height:${H-92}px`:`left:50%;transform:translateX(-50%);bottom:124px;max-height:${H-210}px`;
+   const inte=(n,k)=>`<button class="lin" role="switch" aria-checked="${!!E[k]}" data-int="${k}">${n}<span class="int"></span></button>`;
+   r+=`<div class="glo" style="${pos}">`+(E.glo=='color'?`<div class="pes">${Object.keys(pal).map(p=>`<button data-p="${p}" aria-pressed="${p==E.p}">${p}</button>`).join('')}<button aria-label="Nueva paleta" title="Nueva paleta" data-nueva>+</button></div>
+    <div class="seis">${pal[E.p].map(q=>mu(q,`data-q="${q}"`,q==col())).join('')}</div><h3>Recientes</h3><div class="seis">${rec.map(q=>mu(q,`data-q="${q}"`)).join('')}</div>
+    <h3>A tu gusto</h3><div class="sv"><u></u></div><div class="to"><u style="top:50%"></u></div><div class="fil cod"><input id="cod" aria-label="Código del color" maxlength="7"><span class="ant" title="Antes y ahora"><b style="background:${E.ant}"></b><b id="aho"></b></span><button class="p" data-guardar>Guardar</button></div>`
+   :E.glo=='borr'?`<h2 style="margin-bottom:12px">Borrador</h2>${inte('Borrar solo el resaltador','res')}${inte('Volver al lápiz al levantar','vol')}<button class="lin">Vaciar la página</button>`
+   :`<h2>${L().t}</h2><div class="tip">${Object.keys(FIG).map(n=>`<button data-tipo="${n}" aria-pressed="${n==L().t}">${F(n,col())}${n}</button>`).join('')}</div>
+    <div class="fil"><span>Grosor</span><input id="gr" type="range" min="${L().r[0]}" max="${L().r[1]}" step=".5" value="${gro()}" aria-label="Grosor"><span id="gl" style="width:30px;text-align:right">${gro()}</span></div>
+    <button class="lin">Presión, forma y textura${I('sig')}</button><button class="lin">Guardar como lápiz nuevo</button><button class="lin">Quitar del estuche</button>`)+'</div>';
+  }
+  const ctx=(X,Y,l)=>{const a=l.length*31+14;return `<div class="ctx" style="left:${Math.max(a,Math.min(W-a,x+X*k))}px;top:${y+Y*k-14}px">${l.map(o=>`<button aria-label="${o[1]}">${o[0][0]=='#'?`<b style="width:24px;height:24px;border-radius:99px;background:${o[0]};box-shadow:0 0 0 1px var(--r)"></b>`:I(o[0])}${o[1]}</button>`).join('')}</div>`};
+  if(E.v=='lazo')r+=ctx(h?330:257,440,[['dup','Duplicar'],['cop','Copiar'],['cor','Cortar'],['#1B2440','Color'],['bas','Borrar']]);
+  if(E.v=='imagen')r+=ctx(700,500,[['fre','Al frente'],['bas','Borrar']]);
+  if(E.v=='texto')r+=ctx(655,525,[['edi','Editar'],['men','Menor'],['may','Mayor'],['#1B2440','Color'],['fre','Al frente'],['bas','Borrar']]);
+ }
+ t.innerHTML=r;marca();
+}
+function marca(){const v=t.querySelector('.sv');if(!v)return;const [h,s,b]=E.hsv;
+ v.style.background=`linear-gradient(#0000,#000),linear-gradient(90deg,#fff,#0000),hsl(${h} 100% 50%)`;
+ const u=v.firstChild;u.style.left=s*100+'%';u.style.top=(1-b)*100+'%';t.querySelector('.to u').style.left=h/3.6+'%';
+ t.querySelector('#cod').value=col();t.querySelector('#aho').style.background=col()}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.e){const [k,v]=d.e.split(':');if(k=='v')vista(v);else E[k]=v}
+ else if(d.v)vista(E.v==d.v?'escribir':d.v)
+ else if(d.l){const i=+d.l;if(E.her=='lapiz'&&E.l==i){E.glo=E.glo=='lapiz'?'':'lapiz'}else{E.l=i;if(E.her!='lapiz')vista('escribir');E.glo=''}E.v=E.glo?'ajustes':'escribir'}
+ else if('borr' in d){if(E.her=='borr')E.glo=E.glo?'':'borr';else vista('borrador')}
+ else if(d.c){L().c=+d.c;reciente(col());if(E.glo=='color')abrir()}
+ else if(d.g)L().g=+d.g
+ else if(d.glo){E.glo=E.glo==d.glo?'':d.glo;if(E.her=='lapiz')E.v=E.glo=='color'?'color':E.glo?'ajustes':'escribir';if(E.glo=='color')abrir()}
+ else if(d.p)E.p=d.p
+ else if(d.q){usar(d.q);reciente(d.q)}
+ else if('guardar' in d){const a=pal[E.p];if(!a.includes(col())){a.pop();a.unshift(col())}reciente(col())}
+ else if(d.tipo){L().t=d.tipo}
+ else if(d.tam)E.tam=+d.tam
+ else if(d.par)E.par=+d.par
+ else if(d.int)E[d.int]=!E[d.int]
+ else if('des' in d)E.trazos.pop()
+ else return;pintar()});
+t.addEventListener('input',e=>{if(e.target.id=='gr'){L().gs[L().g]=+e.target.value;t.querySelector('#gl').textContent=gro()}});
+t.addEventListener('change',e=>{if(e.target.id=='gr')pintar();if(e.target.id=='cod'){const v='#'+e.target.value.replace('#','').toUpperCase();if(/^#[0-9A-F]{6}$/.test(v)){usar(v);reciente(v)}pintar()}});
+let vivo=null,ruta='',arr=null;const lim=n=>Math.max(0,Math.min(1,n));
+const mover=e=>{const r=arr.getBoundingClientRect(),a=lim((e.clientX-r.left)/r.width);if(arr.className=='to')E.hsv[0]=a*359.9;else{E.hsv[1]=a;E.hsv[2]=1-lim((e.clientY-r.top)/r.height)}L().cs[L().c]=hex(E.hsv);marca()};
+const pto=e=>{const s=t.querySelector('.papel').getBoundingClientRect(),k=1000/s.width;return ((e.clientX-s.left)*k).toFixed(1)+' '+((e.clientY-s.top)*k).toFixed(1)};
+t.addEventListener('pointerdown',e=>{arr=e.target.closest('.sv,.to');if(arr)return mover(e);const s=e.target.closest('.papel');if(!s||E.her!='lapiz')return;ruta='M'+pto(e);vivo=document.createElementNS('http://www.w3.org/2000/svg','path');vivo.setAttribute('stroke',col());vivo.setAttribute('stroke-width',gro()*1.5);if(L().t=='Resaltador')vivo.setAttribute('stroke-opacity','.45');s.append(vivo)});
+addEventListener('pointermove',e=>{if(arr)mover(e);else if(vivo){ruta+='L'+pto(e);vivo.setAttribute('d',ruta)}});
+const fin=()=>{if(arr){arr=null;reciente(col());pintar()}if(vivo){E.trazos.push(vivo.outerHTML);vivo=null}};
+addEventListener('pointerup',fin);addEventListener('pointercancel',fin);addEventListener('resize',pintar);
+const [a,b,o,m]=location.hash.slice(1).split('-');if(op.v.some(x=>x[0]==a))vista(a);if(b)E.tono=b;if(tam[o])E.pos=o;if(m)E.mano=m;
+pintar();
+}</script></body></html>
