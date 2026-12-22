@@ -22,12 +22,14 @@ import androidx.compose.ui.platform.ComposeView
 class MainActivity : ComponentActivity() {
     private val pagina: Pagina by viewModels()
     private lateinit var lienzo: LienzoView
+    private val preferencias by lazy { getSharedPreferences("pinceles", MODE_PRIVATE) }
     private var verMedidor by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pedirPantallaRapida()
+        pagina.cargarEstuche { preferencias.getString(CLAVE_ESTUCHE, null) }
 
         lienzo = LienzoView(this, pagina)
         val barra = compose { Barra(pagina, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar) }
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         lienzo.pausar()
+        preferencias.edit().putString(CLAVE_ESTUCHE, pagina.estuche.aTexto()).apply()
         super.onPause()
     }
 
@@ -61,6 +64,10 @@ class MainActivity : ComponentActivity() {
             .filter { it.physicalWidth == actual.physicalWidth && it.physicalHeight == actual.physicalHeight }
             .maxByOrNull { it.refreshRate } ?: return
         window.attributes = window.attributes.apply { preferredDisplayModeId = mejor.modeId }
+    }
+
+    private companion object {
+        const val CLAVE_ESTUCHE = "estuche"
     }
 
     private fun compose(contenido: @Composable () -> Unit) = ComposeView(this).apply {
