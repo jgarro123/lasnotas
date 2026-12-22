@@ -52,8 +52,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private var escribeElLapiz = false
     private var trazo: InProgressStrokeId? = null
 
-    /** Con qué pincel se hizo cada trazo que aún no ha pasado a la página. */
-    private val pinceles = HashMap<InProgressStrokeId, AjustePincel>()
+    /** Con qué pincel y en qué hoja se hizo cada trazo que aún no ha pasado a la página. */
+    private class Origen(val pincel: AjustePincel, val hoja: Hoja<Trazo>?)
+    private val origenes = HashMap<InProgressStrokeId, Origen>()
     private var pincel = pagina.estuche.actual
     private var brush = pincel.aBrush()
 
@@ -204,7 +205,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
                 pincel = pagina.estuche.actual
                 brush = pincel.aBrush()
             }
-            trazo = trazoEnCurso.startStroke(evento, puntero, brush, aPagina).also { pinceles[it] = pincel }
+            trazo = trazoEnCurso.startStroke(evento, puntero, brush, aPagina).also { origenes[it] = Origen(pincel, pagina.hoja) }
         }
     }
 
@@ -249,7 +250,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun cancelar(evento: MotionEvent?) {
         trazo?.let {
             trazoEnCurso.cancelStroke(it, evento)
-            pinceles.remove(it)
+            origenes.remove(it)
         }
         soltar()
         terminarGesto()
@@ -275,7 +276,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** El trazo pasa de una capa a la otra en el mismo fotograma, así no parpadea. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
-        pagina.agregar(strokes.map { (id, tinta) -> Trazo(tinta, pinceles.remove(id) ?: pincel) })
+        strokes.entries.groupBy({ origenes.remove(it.key) }, { it.value }).forEach { (origen, tintas) ->
+            val hoja = if (origen == null) pagina.hoja else origen.hoja
+            pagina.agregar(tintas.map { Trazo(it, origen?.pincel ?: pincel) }, hoja)
+        }
         trazoEnCurso.removeFinishedStrokes(strokes.keys)
     }
 

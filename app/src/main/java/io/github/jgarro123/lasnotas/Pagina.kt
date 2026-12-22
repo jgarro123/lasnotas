@@ -10,6 +10,10 @@ import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.lifecycle.ViewModel
+import io.github.jgarro123.lasnotas.almacen.PincelGuardado
+import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
+import java.time.Instant
+import java.util.UUID
 import kotlin.math.sin
 
 /** La página mide 1000 unidades de ancho con la proporción de una hoja A4. */
@@ -19,13 +23,35 @@ const val ALTO_PAGINA = 1414f
 enum class Herramienta { LAPIZ, BORRADOR }
 
 /** Un trazo terminado y el pincel con que se hizo. El contorno ya calculado hace que borrar sea rápido. */
-class Trazo(val tinta: Stroke, val pincel: AjustePincel) {
+class Trazo(
+    val tinta: Stroke,
+    val pincel: AjustePincel,
+    /** Tal como estaba en el disco. Se vuelve a guardar igual: [pincel] puede ser una aproximación. */
+    private val original: TrazoGuardado? = null,
+    override val seGuarda: Boolean = true,
+) : Guardable {
+    override val id: String = original?.id ?: UUID.randomUUID().toString()
+    private val creadoEn = original?.creadoEn ?: Instant.now().toString()
+
+    override fun aGuardado(orden: Long) = original ?: TrazoGuardado(
+        id = id,
+        orden = orden,
+        creadoEn = creadoEn,
+        pincel = PincelGuardado(pincel),
+        puntos = tinta.aPuntos(),
+        entrada = tinta.entrada(),
+        semilla = tinta.semilla(),
+        cmPorUnidad = tinta.inputs.getStrokeUnitLengthCm().takeIf { tinta.inputs.hasStrokeUnitLength() },
+    )
+
     val contorno: RectF? = tinta.shape.computeBoundingBox()?.let { RectF(it.xMin, it.yMin, it.xMax, it.yMax) }
 }
 
-/** Vive más que la pantalla: girar la tableta no borra lo escrito. Todavía no se guarda en disco. */
+/** Lo que hay sobre la mesa: la hoja abierta y las herramientas. Vive más que la pantalla: resiste los giros. */
 class Pagina : ViewModel() {
-    private val historial = Historial<Trazo>()
+    /** Null cuando se están viendo los cuadernos. */
+    var hoja by mutableStateOf<Hoja<Trazo>?>(null)
+        private set
     val medidor = MedidorLapiz()
 
     /** Cambia con cada modificación, para que la interfaz se entere. */
@@ -47,20 +73,32 @@ class Pagina : ViewModel() {
         estucheCargado = true
     }
 
-    val trazos: List<Trazo> get() = historial.elementos
-    val puedeDeshacer get() = historial.puedeDeshacer
-    val puedeRehacer get() = historial.puedeRehacer
+    val trazos: List<Trazo> get() = hoja?.trazos.orEmpty()
+    val puedeDeshacer get() = hoja?.puedeDeshacer == true
+    val puedeRehacer get() = hoja?.puedeRehacer == true
 
     /** El lienzo se suscribe aquí para redibujarse. */
     var alCambiar: (() -> Unit)? = null
 
-    fun agregar(nuevos: List<Trazo>) = cambiar { historial.agregar(nuevos) }
-    fun borrar(quitar: Set<Trazo>) = cambiar { historial.borrar(quitar) }
-    fun deshacer() = cambiar { historial.deshacer() }
-    fun rehacer() = cambiar { historial.rehacer() }
+    /** La pantalla se suscribe aquí para pasar de los cuadernos a la hoja y al revés. */
+    var alCambiarHoja: (() -> Unit)? = null
 
-    private fun cambiar(accion: () -> Unit) {
-        accion()
+    fun mostrar(nueva: Hoja<Trazo>?) {
+        hoja?.consolidar() // por si se escribió algo mientras se abría la otra
+        hoja = nueva
+        revision++
+        alCambiarHoja?.invoke()
+        alCambiar?.invoke()
+    }
+
+    /** [en]: la hoja donde se escribió, que puede no ser ya la abierta. */
+    fun agregar(nuevos: List<Trazo>, en: Hoja<Trazo>?) = cambiar(en) { agregar(nuevos) }
+    fun borrar(quitar: Set<Trazo>) = cambiar { borrar(quitar) }
+    fun deshacer() = cambiar { deshacer() }
+    fun rehacer() = cambiar { rehacer() }
+
+    private fun cambiar(en: Hoja<Trazo>? = hoja, accion: Hoja<Trazo>.() -> Unit) {
+        en?.accion()
         revision++
         alCambiar?.invoke()
     }
@@ -86,5 +124,5 @@ private fun garabato(n: Int, pincel: AjustePincel, brush: Brush): Trazo {
             pressure = 0.5f,
         )
     }
-    return Trazo(Stroke(brush, puntos), pincel)
+    return Trazo(Stroke(brush, puntos), pincel, seGuarda = false)
 }

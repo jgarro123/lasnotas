@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -21,9 +22,10 @@ import androidx.compose.ui.platform.ComposeView
 
 class MainActivity : ComponentActivity() {
     private val pagina: Pagina by viewModels()
+    private val libreta: Libreta by viewModels()
     private lateinit var lienzo: LienzoView
     private val preferencias by lazy { getSharedPreferences("pinceles", MODE_PRIVATE) }
-    private var verMedidor by mutableStateOf(true)
+    private var verMedidor by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,7 +34,7 @@ class MainActivity : ComponentActivity() {
         pagina.cargarEstuche { preferencias.getString(CLAVE_ESTUCHE, null) }
 
         lienzo = LienzoView(this, pagina)
-        val barra = compose { Barra(pagina, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar) }
+        val barra = compose { Barra(pagina, libreta, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar) }
         val medidor = compose { if (verMedidor) PanelMedidor(pagina) }
 
         // Vistas de Android, no Compose: así el lápiz llega al lienzo sin intermediarios.
@@ -40,13 +42,43 @@ class MainActivity : ComponentActivity() {
             addView(lienzo, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(medidor, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
         }
+        val editor = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(barra, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(zona, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        // Los cuadernos tapan el editor en vez de reemplazarlo: así el lápiz ya está listo al abrir una hoja.
+        val cuadernos = compose { PantallaCuadernos(libreta, pagina) }.apply { isClickable = true }
         setContentView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(barra, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(zona, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            FrameLayout(this).apply {
+                addView(editor, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                addView(cuadernos, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             },
         )
+
+        fun acomodar() {
+            val escribiendo = pagina.hoja != null
+            cuadernos.visibility = if (escribiendo) View.GONE else View.VISIBLE
+            editor.importantForAccessibility =
+                if (escribiendo) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        acomodar()
+        pagina.alCambiarHoja = {
+            lienzo.pausar()
+            lienzo.ajustar()
+            acomodar()
+        }
+    }
+
+    override fun onStop() {
+        pagina.hoja?.consolidar()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        pagina.alCambiarHoja = null
+        super.onDestroy()
     }
 
     override fun onPause() {

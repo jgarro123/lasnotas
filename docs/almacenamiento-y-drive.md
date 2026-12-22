@@ -1,6 +1,6 @@
 # Carpetas, guardado y Google Drive
 
-Diseño del guardado de Las notas (21-12-2026). El guardado local y la lógica de sincronización ya están construidos y probados, pero **todavía no están conectados al lienzo ni a Google**: ver [§9](#9-qué-falta).
+Diseño del guardado de Las notas (21-12-2026). El guardado local ya está conectado al lienzo. La lógica de sincronización está construida y probada, pero **todavía no está conectada a Google**: ver [§9](#9-qué-falta).
 
 ## 1. Decisiones principales
 
@@ -200,33 +200,14 @@ Si algún día cambia la clave de firma, hay que crear otro cliente con la huell
 
 ## 9. Qué falta
 
-### Conectar el lienzo
+### Cómo está conectado el lienzo
 
-Paquetes nuevos: `almacen` (modelo, formato, disco) y `sincronizacion` (lógica contra Drive). Ningún archivo del lápiz se ha modificado.
+- `Libreta` abre un único `AlmacenNotas` por proceso y hace todo el trabajo de disco en el hilo de guardado.
+- `Hoja` es la página abierta: cada trazo, borrado, deshacer o rehacer pasa a `SesionPagina`. Un trazo leído del disco se vuelve a guardar con su `TrazoGuardado` original.
+- `Tinta.kt` convierte entre `androidx.ink` y `Puntos`. Al leer corrige lo que el redondeo pudo sacar de rango, porque la biblioteca rechazaría el trazo entero.
+- Se consolida al cambiar de página y al salir de la app. Si algo no se pudo guardar, la barra lo muestra y la app pregunta antes de salir de la página.
 
-| Archivo | Cambio |
-|---|---|
-| `Trazo` (`Pagina.kt`) | Ya lleva su `AjustePincel`. Añadir `id`, `orden` creciente y `creadoEn`, asignados una sola vez al terminar el trazo. Los que vienen del disco conservan su `TrazoGuardado` y se vuelven a guardar con él, nunca con el pincel aproximado |
-| `Pagina.kt` | Recibir una `SesionPagina`. Lo que aparece va a `agregar { … }` y lo que desaparece a `quitar(ids)`, también en deshacer y rehacer. `trazosDePrueba` no se guarda |
-| `Historial.kt` | Informar qué elementos entraron y salieron en cada paso |
-| `LienzoView.kt` | Solo avisar cuándo hay un trazo en curso, para `puedeSeguir` |
-| `MainActivity.kt` | Crear `AlmacenNotas` fuera del hilo principal; `sesion.consolidar()` en `onStop` |
-| `Interfaz.kt` | Carpetas, cuadernos, papelera y avisos. `almacen.biblioteca` está en memoria; las operaciones que la cambian van en el hilo de fondo |
-
-```kotlin
-// Una sola vez, en segundo plano
-val almacen = AlmacenNotas(File(filesDir, "notas"), leerOCrearDispositivoId(File(noBackupFilesDir, "dispositivo")))
-val hilo = hiloDeGuardado()
-
-// Al abrir una página
-val sesion = SesionPagina(almacen, paginaId, hilo) { error -> /* mostrar «sin guardar» */ }
-sesion.agregar { nuevos.map(::aTrazoGuardado) } // la conversión también ocurre en el hilo de fondo
-```
-
-- **Adaptador de tinta**, por escribir: de `Stroke.inputs` a `Puntos`; de `Puntos` y `PincelGuardado.ajuste.aBrush()` a `Stroke`; y de `Stroke.shape` a `Contornos`. Los canales ausentes van como `null`, no como −1.
-- `SesionPagina` conserva en memoria lo que no se pudo guardar y lo reintenta con el siguiente cambio. La interfaz debe mostrar ese error.
-- `AlmacenNotas` puede lanzar `VersionMasNueva` al abrir: hay que mostrar el aviso de actualizar, no crear otro almacén.
-- **Copia automática de Android:** `allowBackup` está activo. El estado de sincronización y el identificador van en `noBackupFilesDir` para que otra tablet no se haga pasar por esta.
+Falta: que el SVG tome el contorno de `Stroke.shape` (`Contornos`), avisar a `puedeSeguir` cuando haya un trazo en curso, reordenar páginas y mostrar miniaturas.
 
 ### Conectar Drive
 

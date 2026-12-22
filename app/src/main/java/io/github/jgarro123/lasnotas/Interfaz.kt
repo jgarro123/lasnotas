@@ -4,8 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,7 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -45,14 +51,23 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 
 @Composable
-fun Barra(pagina: Pagina, verMedidor: Boolean, alternarMedidor: () -> Unit, ajustar: () -> Unit) {
+fun Barra(pagina: Pagina, libreta: Libreta, verMedidor: Boolean, alternarMedidor: () -> Unit, ajustar: () -> Unit) {
+    BackHandler(enabled = pagina.hoja != null) { libreta.cerrarCuaderno(pagina) }
     Surface(tonalElevation = 3.dp) {
         Column(
             Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 12.dp),
         ) {
-            AvisoActualizacion()
+            pagina.hoja?.let { hoja ->
+                hoja.error.value?.let { error ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Sin guardar: $error", Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
+                        TextButton(hoja::reintentar) { Text("Reintentar") }
+                    }
+                }
+                BarraHoja(hoja.paginaId, pagina, libreta, verMedidor, alternarMedidor, ajustar)
+            }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -71,9 +86,6 @@ fun Barra(pagina: Pagina, verMedidor: Boolean, alternarMedidor: () -> Unit, ajus
                     TextButton(pagina::deshacer, enabled = pagina.puedeDeshacer) { Text("Deshacer") }
                     TextButton(pagina::rehacer, enabled = pagina.puedeRehacer) { Text("Rehacer") }
                 }
-                TextButton(ajustar) { Text("Ajustar zoom") }
-                Opcion("Escribir con el dedo", pagina.conDedo) { pagina.conDedo = !pagina.conDedo }
-                Opcion("Medidor", verMedidor, alternarMedidor)
             }
             BarraPincel(pagina.estuche) {
                 pagina.estuche = it
@@ -81,17 +93,101 @@ fun Barra(pagina: Pagina, verMedidor: Boolean, alternarMedidor: () -> Unit, ajus
             }
         }
     }
+    if (pagina.hoja != null) Avisos(libreta)
+}
+
+/** Dónde estamos: el cuaderno, la página y las opciones menos usadas. */
+@Composable
+private fun BarraHoja(
+    paginaId: String,
+    pagina: Pagina,
+    libreta: Libreta,
+    verMedidor: Boolean,
+    alternarMedidor: () -> Unit,
+    ajustar: () -> Unit,
+) {
+    val biblioteca = libreta.biblioteca ?: return
+    val cuaderno = biblioteca.cuadernos[biblioteca.paginas[paginaId]?.cuadernoId] ?: return
+    val paginas = remember(biblioteca, cuaderno.id) { biblioteca.paginasDe(cuaderno.id) }
+    val i = paginas.indexOfFirst { it.id == paginaId }
+    var menu by remember { mutableStateOf(false) }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton({ libreta.cerrarCuaderno(pagina) }) { Text("‹ Cuadernos") }
+        Text(
+            cuaderno.nombre,
+            Modifier.weight(1f).padding(horizontal = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        TextButton({ libreta.irA(paginas[i - 1].id, pagina) }, enabled = i > 0) { Text("Anterior") }
+        Text("${i + 1} de ${paginas.size}", style = MaterialTheme.typography.bodyMedium)
+        TextButton({ libreta.irA(paginas[i + 1].id, pagina) }, enabled = i < paginas.lastIndex) { Text("Siguiente") }
+        TextButton({ libreta.nuevaPagina(cuaderno.id, i + 1, pagina) }) { Text("Nueva página") }
+        Box {
+            TextButton({ menu = true }) { Text("Más") }
+            DropdownMenu(menu, { menu = false }) {
+                @Composable
+                fun opcion(texto: String, accion: () -> Unit) = DropdownMenuItem({ Text(texto) }, {
+                    menu = false
+                    accion()
+                })
+                opcion("Ajustar zoom", ajustar)
+                opcion(if (pagina.conDedo) "Dejar de escribir con el dedo" else "Escribir con el dedo") {
+                    pagina.conDedo = !pagina.conDedo
+                }
+                opcion(if (verMedidor) "Ocultar medidor" else "Mostrar medidor", alternarMedidor)
+                opcion("Mandar página a la papelera") {
+                    val vecina = paginas.getOrNull(i + 1) ?: paginas.getOrNull(i - 1)
+                    libreta.borrarPagina(paginaId, vecina?.id, pagina)
+                }
+            }
+        }
+    }
+}
+
+/** Los mensajes de la libreta, se esté escribiendo o viendo los cuadernos. */
+@Composable
+fun Avisos(libreta: Libreta) {
+    libreta.aviso?.let { texto ->
+        AlertDialog(
+            onDismissRequest = { libreta.aviso = null },
+            text = { Text(texto) },
+            confirmButton = { TextButton({ libreta.aviso = null }) { Text("Entendido") } },
+        )
+    }
+    libreta.salidaPendiente?.let { salir ->
+        AlertDialog(
+            onDismissRequest = { libreta.salidaPendiente = null },
+            title = { Text("Lo último no se ha guardado") },
+            text = { Text("Quédate en la página y toca Reintentar. Si sales ahora, puedes perder lo último que escribiste.") },
+            confirmButton = { TextButton({ libreta.salidaPendiente = null }) { Text("Quedarme") } },
+            dismissButton = {
+                TextButton({
+                    libreta.salidaPendiente = null
+                    salir()
+                }) { Text("Salir de todos modos") }
+            },
+        )
+    }
 }
 
 @Composable
 private fun Opcion(texto: String, elegida: Boolean, alTocar: () -> Unit) =
     FilterChip(elegida, alTocar, { Text(texto) })
 
+/** Se consulta una vez por pantalla, no cada vez que se vuelve a los cuadernos. */
 @Composable
-private fun AvisoActualizacion() {
+fun buscarVersionNueva(): Actualizacion? {
     var nueva by remember { mutableStateOf<Actualizacion?>(null) }
-    val navegador = LocalUriHandler.current
     LaunchedEffect(Unit) { nueva = withContext(Dispatchers.IO) { comprobar() } }
+    return nueva
+}
+
+@Composable
+fun AvisoActualizacion(nueva: Actualizacion?) {
+    val navegador = LocalUriHandler.current
     nueva?.let {
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,7 +246,7 @@ fun PanelMedidor(pagina: Pagina) {
         Column(Modifier.padding(12.dp)) {
             lineas.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             Text(
-                if (lectura.empeoro) "El lápiz responde peor que al inicio" else "Prototipo: lo escrito no se guarda",
+                if (lectura.empeoro) "El lápiz responde peor que al inicio" else "Los trazos de prueba no se guardan",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (lectura.empeoro) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
             )
@@ -159,7 +255,8 @@ fun PanelMedidor(pagina: Pagina) {
                     {
                         llenando = true
                         alcance.launch {
-                            pagina.agregar(withContext(Dispatchers.Default) { trazosDePrueba() })
+                            val hoja = pagina.hoja
+                            pagina.agregar(withContext(Dispatchers.Default) { trazosDePrueba() }, hoja)
                             llenando = false
                         }
                     },

@@ -1,0 +1,56 @@
+package io.github.jgarro123.lasnotas
+
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import io.github.jgarro123.lasnotas.almacen.SesionPagina
+import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
+
+/** Algo que se puede guardar en una página. */
+interface Guardable {
+    val id: String
+
+    /** false en los trazos de prueba: se ven, pero no llegan al disco. */
+    val seGuarda: Boolean
+
+    /** Se llama en el hilo de guardado. */
+    fun aGuardado(orden: Long): TrazoGuardado
+}
+
+/** La página abierta: lo que se ve, su historial y la conexión con el disco. Todo cambio se guarda. */
+class Hoja<T : Guardable>(
+    val paginaId: String,
+    iniciales: List<T>,
+    private val sesion: SesionPagina,
+    private var siguienteOrden: Long,
+    /** Por qué no se está guardando, o null si todo va bien. */
+    val error: MutableState<String?> = mutableStateOf(null),
+) {
+    private val historial = Historial(iniciales)
+
+    /** Orden de cada trazo nuevo. Si se borra y se deshace, vuelve a su mismo lugar. */
+    private val ordenes = HashMap<String, Long>()
+
+    val trazos: List<T> get() = historial.elementos
+    val puedeDeshacer get() = historial.puedeDeshacer
+    val puedeRehacer get() = historial.puedeRehacer
+
+    fun agregar(nuevos: List<T>) {
+        nuevos.forEach { ordenes[it.id] = siguienteOrden++ }
+        guardar(historial.agregar(nuevos))
+    }
+
+    fun borrar(quitar: Set<T>) = guardar(historial.borrar(quitar))
+    fun deshacer() = guardar(historial.deshacer())
+    fun rehacer() = guardar(historial.rehacer())
+    fun consolidar() = sesion.consolidar()
+    fun reintentar() = sesion.reintentar()
+
+    private fun guardar(cambio: Cambio<T>?) {
+        if (cambio == null) return
+        val salen = cambio.salieron.filter { it.seGuarda }.map { it.id }
+        // Los leídos del disco ya conocen su orden; 0 solo es un relleno para ellos.
+        val entran = cambio.entraron.filter { it.seGuarda }.map { it to (ordenes[it.id] ?: 0L) }
+        if (salen.isNotEmpty()) sesion.quitar(salen)
+        if (entran.isNotEmpty()) sesion.agregar { entran.map { (trazo, orden) -> trazo.aGuardado(orden) } }
+    }
+}
