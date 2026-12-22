@@ -1,6 +1,6 @@
 # Mapa de la experiencia de escribir
 
-Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué orden conviene hacerlas (21-12-2026). Es una propuesta: nada de lo marcado como «falta» está construido.
+Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué orden conviene hacerlas (21-12-2026). Es una propuesta: solo está construido lo que se marca como hecho.
 
 **Esfuerzo:** pequeño (un ajuste), medio (una función completa), grande (cambia cómo se guarda o cómo funciona el lienzo).
 **Prioridad:** 1 = primero, 2 = después, 3 = más adelante, — = no lo recomiendo por ahora.
@@ -10,6 +10,7 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 - Pluma, marcador, resaltador y línea discontinua, con color, grosor y favoritos.
 - Borrador de trazos enteros, de tamaño fijo. También se activa con el botón del lápiz o con su punta de borrador.
 - Deshacer y rehacer, ampliar y mover con dos dedos, escribir con el dedo.
+- Lazo: mover, cambiar tamaño y color, girar, duplicar, borrar, y copiar o cortar para pegar en otra página o cuaderno. Enderezar al sostener. Ver la sección 2.
 - En desarrollo aparte: pinceles propios con editor, importar PDF y exportar a PDF.
 
 ## 1. Borradores
@@ -30,9 +31,9 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 
 | Función | Qué hace | Esfuerzo | Prioridad |
 |---|---|---|---|
-| **Lazo** | Rodea algo para moverlo, copiarlo, cambiarle el tamaño o el color, o borrarlo | Grande | 1 |
-| Copiar y pegar entre páginas | Lo seleccionado se lleva a otra página o cuaderno | Medio, después del lazo | 1 |
-| **Formas rectas al sostener** | Dibuja y mantén quieto: se endereza en línea, círculo, rectángulo o triángulo | Medio | 2 |
+| **Lazo** | Rodea algo para moverlo, copiarlo, cambiarle el tamaño o el color, o borrarlo | Hecho | 1 |
+| Copiar y pegar entre páginas | Lo seleccionado se lleva a otra página o cuaderno | Hecho | 1 |
+| **Formas rectas al sostener** | Dibuja y mantén quieto: se endereza en línea, círculo, rectángulo o triángulo | Hecho; falta la vista previa | 2 |
 | Resaltador recto | El resaltador sale recto siempre que quieras | Pequeño | 2 |
 | Regla | Una regla en pantalla para apoyar el lápiz | Medio | 3 |
 | Puntero láser | Marca que se desvanece y no se guarda, para explicar algo | Medio | 3 |
@@ -41,7 +42,28 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 | Convertir letra en texto | Pasa lo escrito a texto y permite buscarlo | Grande | 3 |
 | Capas | Separa dibujo y texto en niveles | Grande | — |
 
-Para reconocer escritura y formas existe ML Kit de Google: funciona sin internet, incluye español y descarga unos 20 MB por idioma. Las formas básicas se pueden calcular sin él.
+Para reconocer escritura y formas existe ML Kit de Google: funciona sin internet, incluye español y descarga unos 20 MB por idioma. Las formas básicas se calculan sin él.
+
+### Cómo funciona el lazo
+
+- **Qué selecciona:** un trazo entra si al menos la mitad de su longitud queda dentro (`Cerco.kt`). El lazo se cierra solo. Un toque fuera quita la selección; tocar encima no la mueve.
+- **Al arrastrar** se mueve un dibujo grabado una sola vez. Los trazos se rehacen al soltar, desde sus puntos originales y en otro hilo (`Seleccion.kt`). Cualquier otro cambio de la página espera a que estén, así que «Deshacer» siempre revierte lo último.
+- **El tamaño** cambia sin deformar, y el grosor con él. Se guarda el grosor exacto, pero cada pincel dibuja dentro de sus límites: algo muy ampliado puede verse más fino de lo esperado.
+- **Al girar** no gira la punta de los pinceles con ángulo fijo, como el resaltador: el trazo puede cambiar un poco de ancho.
+- **Lo copiado** dura mientras la app siga abierta. Se pega en el mismo sitio si está a la vista y, si no, en el centro de lo que se ve.
+- `Recuadro.kt` es solo geometría y sirve también para imágenes y textos.
+
+### Cómo funciona enderezar
+
+Se decide al levantar el lápiz, con los puntos ya escritos: si al final estuvo quieto medio segundo y el trazo se parece a una figura, se reemplaza (`Enderezar.kt`). No añade trabajo mientras el lápiz se mueve. «Deshacer» devuelve lo dibujado.
+
+A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, en `LienzoView`, un aviso programado que se aplace con cada movimiento; al cumplirse, terminar el trazo en curso y dibujar la figura. Conviene hacerlo solo después de probar en la tablet que lo actual reconoce bien.
+
+### Cómo encajarían la regla, el láser y la cinta
+
+- **Regla:** un `Recuadro` girable con dos dedos, dibujado encima de la hoja. Lo difícil es que el trazo se pegue al borde: hay que proyectar cada punto antes de dárselo a `androidx.ink`, en el camino del lápiz. Alternativa sin riesgo: corregirlo al levantar, como al enderezar.
+- **Puntero láser:** un `Utensilio` que guarda los últimos puntos con su hora y los dibuja desvaneciéndose en `dibujar`. No toca la página ni el historial. Solo debe pedir fotogramas mientras quede algo por borrar.
+- **Cinta para estudiar:** no es tinta, es un objeto de la página: necesita el lugar propio que prepara `hoja-objetos`, con un `Recuadro` y un color. Si está destapada es algo de la pantalla y no se guarda. Se mueve y se cambia de tamaño como lo seleccionado, con `Control.LADOS`.
 
 ## 3. Añadir cosas a la página
 

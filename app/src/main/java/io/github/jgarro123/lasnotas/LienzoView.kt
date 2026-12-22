@@ -313,7 +313,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
         strokes.entries.groupBy({ origenes.remove(it.key) }, { it.value }).forEach { (origen, tintas) ->
             val hoja = if (origen == null) pagina.hoja else origen.hoja
-            pagina.agregar(tintas.map { Trazo(it, origen?.pincel ?: pincel) }, hoja)
+            val nuevos = tintas.map { Trazo(it, origen?.pincel ?: pincel) }
+            pagina.agregar(nuevos, hoja)
+            pagina.enderezar(nuevos, hoja, mesa.dp)
         }
         trazoEnCurso.removeFinishedStrokes(strokes.keys)
     }
