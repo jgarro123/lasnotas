@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         pedirPantallaRapida()
         Drive.iniciar(this)
+        // Solo desde su icono: si la abre MI lector, se va directo a la hoja.
+        Arranque.alCrear(savedInstanceState == null && intent?.action == Intent.ACTION_MAIN)
         pagina.cargarEstuche({ preferencias.getString(CLAVE_PALETAS, null) }) { preferencias.getString(CLAVE_ESTUCHE, null) }
         pagina.ajustes = Ajustes.deTexto(comodidad.getString(CLAVE_AJUSTES, null)) // se guardan con cada cambio
         pagina.borrador = AjusteBorrador.leer(this)

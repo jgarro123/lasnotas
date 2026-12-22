@@ -92,9 +92,18 @@ private sealed interface Dialogo {
 @Composable
 fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion, actualizador: Actualizador) {
     val escribiendo = pagina.hoja != null
-    LaunchedEffect(escribiendo) { if (escribiendo) actualizador.alEscribir() }
+    LaunchedEffect(escribiendo) {
+        if (escribiendo) {
+            actualizador.alEscribir()
+            Arranque.terminar()
+        }
+    }
     if (escribiendo) return
     val biblioteca = libreta.biblioteca
+    val entrada = entradaDelInicio(
+        hayAviso = biblioteca == null && !libreta.ocupada || actualizador.nueva != null || Drive.pideRecuperar ||
+            libreta.aviso != null || libreta.pregunta != null,
+    )
     BackHandler(enabled = libreta.enPapelera || libreta.carpeta != null) {
         if (libreta.enPapelera) libreta.enPapelera = false
         else libreta.carpeta = biblioteca?.carpetas?.get(libreta.carpeta)?.carpetaId
@@ -102,7 +111,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     Surface(Modifier.fillMaxSize(), color = if (isSystemInDarkTheme()) Color.Black else Color.White, contentColor = MaterialTheme.colorScheme.onSurface) {
         when {
             biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
-            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador)
+            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador, entrada)
             else -> Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp)) {
                 if (libreta.ocupada) Text("Abriendo tus notas…")
                 else {
@@ -114,13 +123,14 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
                 BuscarActualizaciones(actualizador)
             }
         }
+        if (entrada != null) EntradaInicio(entrada, if (isSystemInDarkTheme()) Color.Black else Color.White)
     }
     Avisos(libreta)
     ProcesoActualizacion(actualizador, libreta, pagina)
 }
 
 /** Cuántas columnas de doce ocupa cada cosa, y los márgenes, según el ancho. */
-private class Medidas(ancho: Dp) {
+internal class Medidas(ancho: Dp) {
     val margen = if (ancho < 700.dp) 24.dp else 40.dp
     val carpeta = if (ancho < 1000.dp) 6 else 4
     val cuaderno = if (ancho < 700.dp) 6 else if (ancho < 1000.dp) 4 else 3
@@ -134,7 +144,14 @@ private val nombre = TextStyle(fontSize = 22.sp, lineHeight = 1.25.em, fontWeigh
 
 /** El inicio o una carpeta abierta: primero las carpetas, con su dibujo; después los cuadernos, con su primera página. */
 @Composable
-private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, exportacion: Exportacion, actualizador: Actualizador) {
+private fun Contenido(
+    biblioteca: Biblioteca,
+    libreta: Libreta,
+    pagina: Pagina,
+    exportacion: Exportacion,
+    actualizador: Actualizador,
+    entrada: Entrada?,
+) {
     var verDrive by remember { mutableStateOf(false) }
     var dialogo by remember { mutableStateOf<Dialogo?>(null) }
     val aqui = biblioteca.carpetas[libreta.carpeta]
@@ -160,7 +177,7 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, 
                 fun ancho(clave: String, contenido: @Composable () -> Unit) = item(clave, { GridItemSpan(maxLineSpan) }) { contenido() }
                 ancho("cabecera") {
                     if (aqui == null) {
-                        CabeceraInicio(tituloInicio(biblioteca), medidas, actualizador, { verDrive = true }, { libreta.enPapelera = true }) {
+                        CabeceraInicio(biblioteca, medidas, actualizador, entrada, { verDrive = true }, { libreta.enPapelera = true }) {
                             Pildora("Nueva carpeta", nuevaCarpeta)
                             Pildora("Nuevo cuaderno", nuevoCuaderno)
                             Pildora("Importar PDF", importar)
@@ -237,9 +254,10 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, 
 
 @Composable
 private fun CabeceraInicio(
-    titulo: String,
+    biblioteca: Biblioteca,
     medidas: Medidas,
     actualizador: Actualizador,
+    entrada: Entrada?,
     verDrive: () -> Unit,
     verPapelera: () -> Unit,
     acciones: @Composable FlowRowScope.() -> Unit,
@@ -250,6 +268,23 @@ private fun CabeceraInicio(
         TextButton(verPapelera) { Text("Papelera") }
     }
     AvisoActualizacion(actualizador)
+    if (hayFranja()) {
+        FranjaInicio(entrada)
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                resumenInicio(biblioteca), Modifier.padding(end = 24.dp).semantics { heading() },
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = nombre,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = acciones)
+        }
+        return@Column
+    }
+    val titulo = tituloInicio(biblioteca)
     val letrero = @Composable { modifier: Modifier -> Text(titulo, modifier.widthIn(max = 640.dp).semantics { heading() }, style = medidas.titulo) }
     val botones = @Composable { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = acciones) }
     if (medidas.carpeta == 4) {

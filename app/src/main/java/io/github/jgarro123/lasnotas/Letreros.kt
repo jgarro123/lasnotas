@@ -25,6 +25,17 @@ internal fun tituloInicio(biblioteca: Biblioteca): String {
     return partes.joinToString(", ").replaceFirstChar { it.uppercase() }
 }
 
+/** «6 carpetas, 15 cuadernos»: lo mismo en pequeño, para cuando arriba va la animación. */
+internal fun resumenInicio(biblioteca: Biblioteca): String {
+    val carpetas = biblioteca.carpetas.keys.count(biblioteca::carpetaVisible)
+    val cuadernos = biblioteca.cuadernos.values.count(biblioteca::visible)
+    if (carpetas + cuadernos == 0) return tituloInicio(biblioteca)
+    return listOfNotNull(
+        (if (carpetas == 1) "1 carpeta" else "$carpetas carpetas").takeIf { carpetas > 0 },
+        (if (cuadernos == 1) "1 cuaderno" else "$cuadernos cuadernos").takeIf { cuadernos > 0 },
+    ).joinToString(", ")
+}
+
 internal fun paginasEnLetras(n: Int) = if (n == 1) "1 página" else "$n páginas"
 
 /** Lo que hay dentro de cada carpeta, contando también sus subcarpetas. */

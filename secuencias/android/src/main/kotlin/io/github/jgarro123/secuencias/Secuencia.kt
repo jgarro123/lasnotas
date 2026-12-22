@@ -95,12 +95,13 @@ fun Secuencia(
         ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val puede = { moverse && animacionesPermitidas(contexto) }
             try {
-                val desde = if (terminada) ficha.fotogramas else if (puede()) numero else ficha.quieto
+                val enMarcha = puede()
+                val desde = if (terminada) ficha.fotogramas else if (enMarcha) numero else ficha.quieto
                 val llego = reproducir(
                     ficha, desde, puede,
                     cargar = { n, sobre: ImageBitmap? -> withContext(Dispatchers.IO) { leerImagen(contexto.assets, nombre, ficha, n, sobre?.asAndroidBitmap()) } },
                     mostrar = { n, imagen ->
-                        numero = n
+                        if (enMarcha) numero = n // la quieta no cuenta: al volver sigue por donde iba
                         cuadro = imagen
                     },
                     ahora = SystemClock::uptimeMillis,
@@ -130,13 +131,7 @@ fun Secuencia(
                 role = Role.Image
             })
             .clipToBounds()
-            .layout { medible, limites ->
-                val ancho = if (limites.hasBoundedWidth) limites.maxWidth else limites.constrainWidth(ficha.ancho)
-                val alto = if (limites.hasFixedHeight) limites.maxHeight
-                else limites.constrainHeight(ficha.alto * escala(ficha, ajuste, ancho, null))
-                val puesto = medible.measure(limites.copy(ancho, ancho, alto, alto))
-                layout(ancho, alto) { puesto.place(0, 0) }
-            }
+            .espacio(ficha, ajuste)
             .drawBehind {
                 val imagen = cuadro ?: return@drawBehind
                 val espacio = IntSize(size.width.toInt(), size.height.toInt())
@@ -145,6 +140,22 @@ fun Secuencia(
                 drawImage(imagen, dstOffset = enfoque.align(medida, espacio, LayoutDirection.Ltr), dstSize = medida, filterQuality = FilterQuality.None)
             },
     )
+}
+
+/** Ocupa lo mismo que ocuparía [Secuencia], sin mostrar nada ni cargar imágenes. */
+@Composable
+fun EspacioSecuencia(nombre: String, modifier: Modifier = Modifier, ajuste: Ajuste = Ajuste.LLENAR) {
+    val contexto = LocalContext.current.applicationContext
+    val ficha = remember(nombre) { leerFicha(contexto.assets, nombre) } ?: return
+    Spacer(modifier.espacio(ficha, ajuste))
+}
+
+private fun Modifier.espacio(ficha: Ficha, ajuste: Ajuste) = layout { medible, limites ->
+    val ancho = if (limites.hasBoundedWidth) limites.maxWidth else limites.constrainWidth(ficha.ancho)
+    val alto = if (limites.hasFixedHeight) limites.maxHeight
+    else limites.constrainHeight(ficha.alto * escala(ficha, ajuste, ancho, null))
+    val puesto = medible.measure(limites.copy(ancho, ancho, alto, alto))
+    layout(ancho, alto) { puesto.place(0, 0) }
 }
 
 private fun ruta(nombre: String, archivo: String) = "secuencias/$nombre/$archivo"

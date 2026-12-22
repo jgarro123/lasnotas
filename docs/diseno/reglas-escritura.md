@@ -47,6 +47,14 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 - Dentro de una carpeta no hay franja de color: su dibujo en un recuadro, su nombre y los cuadernos con la imagen de su primera página.
 - Esas imágenes (`Portadas.kt`) se hacen de una en una, con prioridad baja, y se guardan en la caché. Al abrir una hoja se abandona la que esté a medias: nada trabaja mientras se escribe.
 
+### Las animaciones del inicio
+
+- `Entrada.kt` pone dos, con la pieza de `secuencias/`: «entrada», una vez al abrir, y «inicio», la franja de arriba. Las dos miden 400 × 80, para que la primera suba hasta el sitio de la segunda sin cambiar de tamaño.
+- La entrada sale solo si la app arranca desde cero y desde su icono. No sale al girar, al volver de una hoja ni desde MI lector, y se quita con un toque o si hay un aviso, un error o una versión nueva.
+- Con una hoja abierta no queda ninguna: ni temporizador ni imágenes.
+- Sin los PNG en `app/src/main/assets/secuencias`, el inicio muestra la frase grande de siempre. No se añaden hasta saber que se pueden publicar.
+- El descanso entre saltos son imágenes vacías al principio de «inicio»: así, al terminar la entrada, no salta dos veces seguidas.
+
 ## Los pinceles
 
 Cada uno son dos imágenes en `res/drawable-nodpi`: `pincel_x_tinta`, que toma el color, y encima `pincel_x`, el cuerpo. Los originales están en [pinceles/](pinceles/). Son imágenes creadas con Codex, de OpenAI. Sus [condiciones](https://openai.com/policies/row-terms-of-use/), consultadas el 22-12-2026, dejan lo generado en manos de quien lo pide; no se pueden presentar como hechas por una persona.

@@ -40,4 +40,19 @@ class InicioTest {
         val obras = obrasDe(b)
         assertEquals(setOf("libros", "novela"), obras.filterValues { it == Obra.LECTOR }.keys)
     }
+
+    @Test fun elResumenCabeEnUnaLinea() {
+        assertEquals("Tu primera hoja te espera.", resumenInicio(Biblioteca()))
+        assertEquals("1 cuaderno", resumenInicio(biblioteca(emptyList(), listOf(cuaderno("a")))))
+        assertEquals("1 carpeta, 2 cuadernos", resumenInicio(biblioteca(listOf(carpeta("c"), carpeta("d", borrada = true)), listOf(cuaderno("a", "c"), cuaderno("b"), cuaderno("e", "d")))))
+    }
+
+    @Test fun laEntradaSaleUnaVezPorArranque() {
+        Arranque.alCrear(limpio = true)
+        assertEquals(true, Arranque.conEntrada)
+        Arranque.alCrear(limpio = false) // al girar
+        assertEquals(false, Arranque.conEntrada)
+        Arranque.alCrear(limpio = true) // se cerró la pantalla, pero la app seguía viva
+        assertEquals(false, Arranque.conEntrada)
+    }
 }
