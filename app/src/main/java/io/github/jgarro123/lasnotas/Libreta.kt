@@ -217,6 +217,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     private fun dejar(pagina: Pagina, luego: () -> Unit) {
         if (ocupada) return
         val hoja = pagina.hoja ?: return luego()
+        pagina.seleccion.terminar() // lo último movido o pegado también se guarda
         ocupada = true
         hoja.consolidar()
         Disco.hilo.execute {

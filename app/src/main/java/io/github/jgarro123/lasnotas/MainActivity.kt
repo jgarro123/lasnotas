@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        pagina.seleccion.terminar() // lo último movido o pegado también se guarda
         pagina.hoja?.consolidar()
         Escritura.terminar()
         if (!isChangingConfigurations) Drive.programar(applicationContext)

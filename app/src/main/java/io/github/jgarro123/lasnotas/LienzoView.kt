@@ -76,6 +76,12 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val mesa = object : Mesa {
         override val pagina get() = this@LienzoView.pagina
         override val dp get() = resources.displayMetrics.density / escala
+        override val visible get() = Limites(
+            (-origenX / escala).coerceAtLeast(0f),
+            (-origenY / escala).coerceAtLeast(0f),
+            ((width - origenX) / escala).coerceAtMost(ancho),
+            ((height - origenY) / escala).coerceAtMost(alto),
+        )
         override fun redibujar() = this@LienzoView.invalidate()
         override fun redibujarTrazos() = trazosTerminados.invalidate()
     }
@@ -223,6 +229,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         aVista.postTranslate(origenX, origenY)
         aVista.invert(aPagina)
         trazosTerminados.invalidate()
+        invalidate() // lo que dibuja la herramienta se mueve con la hoja
     }
 
     private fun limitarX(origen: Float) = limitarOrigen(origen, ancho * escala, width.toFloat())
@@ -389,21 +396,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (eraPalma) return cancelar(evento)
 
         trazo?.let { trazoEnCurso.finishStroke(evento, puntero, it) }
-        val usado = enUso
-        usado?.levantar()
+        enUso?.levantar()
         if (escribeElLapiz) gestos.lapiz(evento.eventTime) else gestos.abandonar(evento.eventTime)
         soltar()
-        if (usado != null && usado === utensilios[Herramienta.LAZO]) quedarseConElLazo(usado)
     }
-
-    /** Lo rodeado con el botón del lápiz sigue elegido al soltar: el lazo pasa a ser la herramienta. */
-    private fun quedarseConElLazo(lazo: Utensilio) {
-        conservar = lazo
-        pagina.herramienta = Herramienta.LAZO
-        conservar = null
-    }
-
-    private var conservar: Utensilio? = null
 
     private fun cancelar(evento: MotionEvent?) {
         cancelarTrazo(evento)
@@ -433,14 +429,16 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     /** Se cambió de página o de herramienta. */
     private fun guardarUtensilios() {
         pausar()
-        utensilios.values.forEach { if (it !== conservar) it.guardar() }
+        utensilios.values.forEach { it.guardar() }
     }
 
     /** El trazo pasa de una capa a la otra en el mismo fotograma, así no parpadea. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
         strokes.entries.groupBy({ origenes.remove(it.key) }, { it.value }).forEach { (origen, tintas) ->
             val hoja = if (origen == null) pagina.hoja else origen.hoja
-            pagina.agregar(tintas.map { Trazo(it, origen?.pincel ?: pincel) }, hoja)
+            val nuevos = tintas.map { Trazo(it, origen?.pincel ?: pincel) }
+            pagina.agregar(nuevos, hoja)
+            pagina.enderezar(nuevos, hoja, mesa.dp)
         }
         trazoEnCurso.removeFinishedStrokes(strokes.keys)
     }

@@ -13,8 +13,8 @@ import androidx.lifecycle.ViewModel
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
-import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import io.github.jgarro123.lasnotas.almacen.Texto
+import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import java.time.Instant
 import java.util.UUID
 import kotlin.math.sin
@@ -37,7 +37,7 @@ class Trazo(
     override val ordenGuardado get() = original?.orden
     private val creadoEn = original?.creadoEn ?: Instant.now().toString()
 
-    override fun aGuardado(orden: Long) = original ?: TrazoGuardado(
+    override fun aGuardado(orden: Long) = original?.con(orden) ?: TrazoGuardado(
         id = id,
         orden = orden,
         creadoEn = creadoEn,
@@ -50,6 +50,10 @@ class Trazo(
 
     val contorno: RectF? = tinta.shape.computeBoundingBox()?.let { RectF(it.xMin, it.yMin, it.xMax, it.yMax) }
 }
+
+/** Un trazo que reemplaza a otro se crea antes de saber su orden: lo pone la hoja al guardarlo. */
+private fun TrazoGuardado.con(orden: Long) = if (orden == this.orden) this
+else TrazoGuardado(id, orden, creadoEn, pincel, puntos, entrada, semilla, cmPorUnidad)
 
 /** Lo que hay sobre la mesa: la hoja abierta y las herramientas. Vive más que la pantalla: resiste los giros. */
 class Pagina : ViewModel() {
@@ -66,6 +70,7 @@ class Pagina : ViewModel() {
         get() = elegida
         set(nueva) {
             if (nueva == elegida) return
+            seleccion.quitar()
             elegida = nueva
             alCambiarHerramienta?.invoke()
         }
@@ -90,6 +95,7 @@ class Pagina : ViewModel() {
             sinBarras = nueva
             alCambiarAjustes?.invoke()
         }
+    val seleccion = Seleccion(this)
 
     private var estucheCargado = false
 
@@ -120,10 +126,11 @@ class Pagina : ViewModel() {
     var alCambiarHoja: (() -> Unit)? = null
 
     fun mostrar(nueva: Hoja<Trazo>?) {
+        seleccion.quitar() // no pasa de una hoja a otra
         hoja?.consolidar() // por si se escribió algo mientras se abría la otra
         hoja = nueva
         revision++
-        alCambiarHerramienta?.invoke() // una selección no pasa de una hoja a otra
+        alCambiarHerramienta?.invoke()
         alCambiarHoja?.invoke()
         alCambiar?.invoke()
     }
@@ -165,7 +172,9 @@ class Pagina : ViewModel() {
     }
 
     private fun cambiar(en: Hoja<Trazo>? = hoja, accion: Hoja<Trazo>.() -> Unit) {
+        seleccion.terminar()
         en?.accion()
+        seleccion.revisar()
         revision++
         alCambiar?.invoke()
     }

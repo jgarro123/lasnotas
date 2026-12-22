@@ -10,6 +10,9 @@ interface Mesa {
     /** Cuántas unidades de página mide un dp con la ampliación actual: para tamaños fijos en pantalla. */
     val dp: Float
 
+    /** La parte de la hoja que se ve en la pantalla. */
+    val visible: Limites get() = Limites(0f, 0f, pagina.hoja?.ancho ?: ANCHO_PAGINA, pagina.hoja?.alto ?: ALTO_PAGINA)
+
     /** Vuelve a dibujar lo que pinta la herramienta. */
     fun redibujar()
 
