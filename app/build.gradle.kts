@@ -50,6 +50,17 @@ android {
         release {
             signingConfig = signingConfigs.findByName("release")
         }
+        // Para comparar dos versiones en la tablet (docs/rendimiento.md): `-Pmedicion=antes assembleMedicion`.
+        // Va igual de rápida que la publicada, pero se instala aparte y sin la clave de firma.
+        providers.gradleProperty("medicion").orNull?.let { nombre ->
+            create("medicion") {
+                initWith(getByName("release"))
+                matchingFallbacks += "release"
+                signingConfig = signingConfigs.getByName("debug")
+                applicationIdSuffix = ".medicion.$nombre"
+                resValue("string", "app_name", "Notas $nombre")
+            }
+        }
     }
 
     compileOptions {
@@ -60,6 +71,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 }
 

@@ -1,0 +1,109 @@
+# Que el lápiz siga rápido
+
+Qué ocurre desde que el lápiz toca la pantalla, qué reglas no se rompen y cómo se comprueba. Se revisa con **cada rama** que toque el lienzo, la barra, el guardado o las bibliotecas (22-12-2026).
+
+Dos reglas por encima de todas: **nada añade trabajo mientras el lápiz se mueve**, y **las notas nunca se pierden**. No se gana velocidad debilitando el guardado.
+
+## El camino del lápiz
+
+| Momento | Qué se hace | Dónde |
+|---|---|---|
+| Flota sobre la hoja | Mover el círculo del cursor, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
+| Se apoya | Detener lo que se movía, elegir pincel (ya preparado) y empezar el trazo | `alBajar` |
+| Cada punto | Anotarlo en el medidor, predecir el siguiente y entregarlo a `androidx.ink`. **Nada más** | `alMover` |
+| Se levanta | Cerrar el trazo | `alLevantar`, `soltar` |
+| Pasa a la hoja | Ink entrega juntos los trazos seguidos. Se añaden, se anotan en el historial, se encarga el guardado y se redibuja la hoja una vez | `onStrokesFinished`, `Pagina.agregar` |
+| Se guarda | En otro hilo, con la prioridad mínima | `SesionPagina` |
+
+La tinta reciente la dibuja ink por una vía directa a la pantalla, sin esperar al resto de la app. Pero la prepara el mismo hilo de Android que dibuja todo lo demás: **si algo hace redibujar la hoja o la barra, la tinta puede esperar su turno**. Esto es conocimiento general de Android, no una medida nuestra. Redibujar la hoja cuesta más cuanto más llena está, porque la tarjeta gráfica repite todos sus trazos.
+
+## Reglas
+
+Las marcadas con ✔ las vigila una prueba en el PC.
+
+1. ✔ Por cada punto solo se hace lo de la tabla: `ReglasLapizTest`.
+2. ✔ Anotar en el medidor no crea objetos: `MedidorLapizTest`.
+3. ✔ Añadir un trazo cuesta lo mismo con la hoja vacía que llena: `RepartoTest`.
+4. ✔ Lo que lee `pagina.revision` se rehace con cada trazo. Nada que esté a la vista al escribir puede leerla: `ReglasLapizTest`.
+5. ✔ Una vista que se mueve o cambia de transparencia mide lo que se ve. Android redibuja **todo lo que hay debajo de ella**, no solo su dibujo: `ReglasLapizTest`, para el cursor.
+6. Nada redibuja la hoja mientras se escribe ni mientras el lápiz flota. Si lo pide otro (carga de fondo o de imágenes), espera a la pausa.
+7. Lo que tarde (preparar un pincel, leer, calcular una textura) se hace antes de apoyar el lápiz y en otro hilo.
+8. Guardar, sincronizar y buscar actualizaciones, en otro hilo y con poca prioridad. `Escritura.quieta` dice si hay pausa.
+9. No se cambia de versión ninguna biblioteca del lápiz sin comparar antes y después en la tablet.
+
+## Lista para revisar una rama
+
+- [ ] ¿Toca `onTouchEvent`, `alBajar`, `alMover`, `alLevantar` u `onHoverEvent`? Leer cada línea nueva: ¿crea objetos, recorre listas, lee el disco, espera a otro hilo?
+- [ ] ¿Hay vistas nuevas sobre el lienzo? ¿Cuánto miden? ¿Se mueven o parpadean solas?
+- [ ] ¿Alguien nuevo lee `pagina.revision`, o un estado que cambia al escribir?
+- [ ] ¿Hay `invalidate()` nuevos? ¿Pueden ocurrir mientras se escribe?
+- [ ] ¿Algo recorre `pagina.trazos`? ¿Cuándo?
+- [ ] ¿Hay animaciones, temporizadores o bucles activos con la hoja abierta?
+- [ ] ¿Añade trabajo a `onStrokesFinished` o al guardado?
+- [ ] ¿Cambian las bibliotecas o `app/build.gradle.kts`? Si hay código nuevo en el camino del lápiz, ¿está en `app/src/main/baseline-prof.txt`?
+- [ ] Pruebas y lint pasados. Si algo de lo anterior es «sí», comparar en la tablet.
+
+## Qué cambió entre versiones
+
+Revisado en el código, de la 0.7.0 a la 0.9.0. **Visto en el código** significa que el trabajo de más existe; cuánto se nota solo lo dice la tablet.
+
+| Versión | Hallazgo | Estado |
+|---|---|---|
+| Todas | El trabajo por cada punto no ha cambiado desde la 0.7.0 | Visto en el código |
+| 0.8.0 | El cursor nuevo ocupaba todo el lienzo: se redibujaba la hoja entera en cada paso del lápiz en el aire, y justo al apoyarlo. **Principal sospechoso** | Corregido |
+| 0.8.0 y 0.9.0 | Deshacer y rehacer se rehacían con cada trazo. Ya pasaba antes, pero la barra creció y ahora comparte capa con muchas herramientas | Corregido |
+| Todas | Al levantar el lápiz se redibujaba el lienzo sin necesidad | Corregido |
+| Todas | Al pasar la tinta a la hoja se recorrían todos los trazos | Corregido |
+| 0.8.0 | Con un pincel con grano, el color del cursor se calculaba al acercar el lápiz por primera vez | Corregido |
+| Todas | El medidor creaba objetos por cada punto, y su panel hacía cuentas mientras se escribía | Corregido |
+| Todas | Tras instalar o actualizar, el código del lápiz va sin compilar hasta que Android ve qué se usa. **Sospecha:** actualizar a menudo puede notarse como una bajada | Se añade la lista `baseline-prof.txt`; falta comprobar su efecto |
+
+Queda como está: con un trazo de más de medio segundo, enderezar copia sus puntos al terminar. Es poco, y ocurre con el lápiz levantado.
+
+### Ideas que necesitan permiso
+
+- **Guardar como imagen los trazos terminados** en hojas muy llenas: redibujarlas costaría casi nada. A cambio usa más memoria y puede verse un instante borroso al ampliar.
+- **Compactar la app al publicar** (R8): menos código y algo más rápido. Puede romper cosas que solo se ven al usarla: necesita una revisión completa.
+- **Subir `androidx.ink`**, cuando haya una versión estable nueva.
+
+## Mediciones en la tablet
+
+Hasta la 0.9.0 el medidor **no podía mostrar el retraso**: leía un dato que ink 1.0.0 nunca rellena. No hay, por tanto, medidas antiguas con las que comparar.
+
+- **Retraso:** desde que Android detecta el punto hasta que ink entrega su dibujo a la pantalla. No incluye lo que tarda después la pantalla, igual para todas las versiones.
+- **Al apoyar:** lo mismo para el primer punto de cada trazo. Es donde más debería notarse el cursor.
+- **Al pasar a la hoja:** lo que ocupa a la app añadir lo escrito. No incluye redibujar.
+- El primer número es lo normal; «peores», lo que solo superan 5 de cada 100.
+
+| Fecha | Versión | Hoja | Retraso (normal / peores) | Al apoyar (normal / peores) | Al pasar a la hoja | Hz |
+|---|---|---|---|---|---|---|
+| — | 0.9.0 (`antes`) | vacía | sin medir | sin medir | sin medir | |
+| — | 0.9.0 (`antes`) | llena | sin medir | sin medir | sin medir | |
+| — | `despues` | vacía | sin medir | sin medir | sin medir | |
+| — | `despues` | llena | sin medir | sin medir | sin medir | |
+
+### Preparar las dos apps
+
+Se compilan como la publicada, se instalan aparte («Notas antes» y «Notas despues») y no ven ni tocan las notas de verdad. No necesitan la clave de firma. No se compara nunca con la versión de depuración, que es más lenta.
+
+```powershell
+.\gradlew.bat "-Pmedicion=despues" assembleMedicion
+```
+
+El APK queda en `app/build/outputs/apk/medicion/`. Para «antes» se compila igual el código anterior; desde la 0.9.0 hacia atrás hay que añadirle primero el medidor nuevo (commit `3a47235`).
+
+### La prueba (unos 15 minutos)
+
+Batería por encima del 30 %, sin ahorro de energía, sin cargar y con las demás apps cerradas.
+
+1. Instala las dos apps. En cada una crea un cuaderno, escribe un minuto cualquier cosa y ciérrala. Es para que entren en calor; no se mide.
+2. Abre **Notas antes**, en una página vacía. Elige la pluma, sin ampliar. En **Más opciones** activa el medidor.
+3. Toca **Reiniciar** y escribe texto normal durante **un minuto**, con letra pequeña y levantando el lápiz como siempre.
+4. Levanta el lápiz y espera **cinco segundos**. Toca **Copiar** y pega el resultado en un mensaje, con la palabra «vacía».
+5. En otra página, toca **+1000 trazos** cinco veces, esperando entre una y otra. Repite los pasos 3 y 4, con la palabra «llena».
+6. Haz lo mismo, del 2 al 5, en **Notas despues**.
+7. Si puedes, repite todo empezando por **Notas despues**: así no cuenta el calor de la tablet.
+
+Además de los números, di en cuál de las dos se siente mejor el lápiz, sobre todo **al empezar cada letra** en la hoja llena.
+
+**Cómo leerlo:** una diferencia menor de 1 ms, o que cambia de signo al repetir, no significa nada. Si «Hz» no coincide entre las dos, la prueba no vale: la pantalla iba a otra velocidad.
