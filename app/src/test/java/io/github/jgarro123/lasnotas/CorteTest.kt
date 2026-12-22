@@ -244,7 +244,7 @@ class CorteTest {
     }
 
     @Test fun lasPreferenciasVuelvenIguales() {
-        val ajuste = AjusteBorrador(TamanoBorrador.GRANDE, parcial = true, soloResaltador = true, volver = true)
+        val ajuste = AjusteBorrador(TamanoBorrador.GRANDE, rodear = true, parcial = true, soloResaltador = true, volver = true)
         assertEquals(ajuste, AjusteBorrador.deTexto(ajuste.aTexto()))
         assertEquals(AjusteBorrador(), AjusteBorrador.deTexto(null))
         assertEquals(AjusteBorrador(), AjusteBorrador.deTexto("dañado"))
