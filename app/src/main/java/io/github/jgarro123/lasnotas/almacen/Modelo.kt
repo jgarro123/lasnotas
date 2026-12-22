@@ -1,0 +1,171 @@
+package io.github.jgarro123.lasnotas.almacen
+
+import io.github.jgarro123.lasnotas.AjustePincel
+import io.github.jgarro123.lasnotas.TipoPincel
+import org.json.JSONObject
+
+/** Versión del formato guardado en disco y en Drive. Sube solo si cambia de forma incompatible. */
+const val FORMATO = 1
+
+/** Lo escribió una versión más nueva de la app: se deja intacto, nunca se sobrescribe. */
+class VersionMasNueva(que: String) : Exception("$que es de una versión más nueva de Las notas. Actualiza la app.")
+
+class ArchivoDanado(que: String, causa: Throwable? = null) : Exception("$que está dañado.", causa)
+
+/**
+ * Lo común a carpetas, cuadernos y páginas. El id nunca cambia, aunque se renombre o se mueva.
+ * [version] sube con cada edición; [borradoEn] indica que está en la papelera y desde cuándo.
+ * Las fechas son ISO 8601 en UTC, como en el lector EPUB.
+ */
+interface Ficha {
+    val id: String
+    val creadoEn: String
+    val actualizadoEn: String
+    val version: Int
+    val borradoEn: String?
+}
+
+data class Carpeta(
+    override val id: String,
+    val nombre: String,
+    /** null: está en la raíz. */
+    val carpetaId: String?,
+    override val creadoEn: String,
+    override val actualizadoEn: String = creadoEn,
+    override val version: Int = 1,
+    override val borradoEn: String? = null,
+) : Ficha
+
+data class Cuaderno(
+    override val id: String,
+    val nombre: String,
+    val carpetaId: String?,
+    override val creadoEn: String,
+    override val actualizadoEn: String = creadoEn,
+    override val version: Int = 1,
+    override val borradoEn: String? = null,
+) : Ficha
+
+/** La ficha de una página. Sus trazos van aparte, en [ContenidoPagina]. */
+data class PaginaGuardada(
+    override val id: String,
+    val cuadernoId: String,
+    val orden: Int,
+    /** Sube cada vez que cambian los trazos; 0 si nunca se ha escrito en ella. */
+    val versionContenido: Int = 0,
+    override val creadoEn: String,
+    override val actualizadoEn: String = creadoEn,
+    override val version: Int = 1,
+    override val borradoEn: String? = null,
+) : Ficha
+
+/** Todas las fichas. Es inmutable: la interfaz puede leerla sin bloqueos mientras se guarda otra. */
+data class Biblioteca(
+    /** Sube con cada guardado. Permite saber qué copia de la biblioteca es más nueva. */
+    val revision: Long = 0,
+    val carpetas: Map<String, Carpeta> = emptyMap(),
+    val cuadernos: Map<String, Cuaderno> = emptyMap(),
+    val paginas: Map<String, PaginaGuardada> = emptyMap(),
+) {
+    /** Los ancestros de una carpeta, empezando por ella. Se detiene si encuentra un ciclo. */
+    fun ruta(carpetaId: String?): List<Carpeta> {
+        val vistas = LinkedHashMap<String, Carpeta>()
+        var actual = carpetas[carpetaId]
+        while (actual != null && vistas.put(actual.id, actual) == null) actual = carpetas[actual.carpetaId]
+        return vistas.values.toList()
+    }
+
+    // Borrar una carpeta solo la marca a ella: su contenido se oculta con ella y vuelve con ella.
+    fun carpetaVisible(id: String?) = ruta(id).all { it.borradoEn == null }
+    fun visible(cuaderno: Cuaderno) = cuaderno.borradoEn == null && carpetaVisible(cuaderno.carpetaId)
+
+    fun carpetasEn(carpetaId: String?) = carpetas.values
+        .filter { it.carpetaId == carpetaId && it.borradoEn == null }.sortedBy { it.nombre.lowercase() }
+
+    fun cuadernosEn(carpetaId: String?) = cuadernos.values
+        .filter { it.carpetaId == carpetaId && it.borradoEn == null }.sortedBy { it.nombre.lowercase() }
+
+    fun paginasDe(cuadernoId: String) = paginas.values
+        .filter { it.cuadernoId == cuadernoId && it.borradoEn == null }.sortedWith(compareBy({ it.orden }, { it.id }))
+
+    /** Lo que se borró directamente, de lo más reciente a lo más antiguo. */
+    val papelera: List<Ficha>
+        get() = (carpetas.values + cuadernos.values + paginas.values)
+            .filter { it.borradoEn != null }.sortedByDescending { it.borradoEn }
+}
+
+/** Los trazos de una página, en unidades de página (1000 x 1414). */
+class ContenidoPagina(
+    val paginaId: String,
+    val cuadernoId: String,
+    val version: Int,
+    val escritoEn: String,
+    val trazos: List<TrazoGuardado>,
+    val ancho: Float = 1000f,
+    val alto: Float = 1414f,
+)
+
+/**
+ * Un trazo con sus puntos originales y su pincel. No depende de androidx.ink.
+ * [orden] decide qué trazo queda encima; así un trazo que se deshace y vuelve recupera su lugar.
+ */
+class TrazoGuardado(
+    val id: String,
+    val orden: Long,
+    val creadoEn: String,
+    val pincel: PincelGuardado,
+    val puntos: Puntos,
+    val entrada: Entrada = Entrada.LAPIZ,
+    /** Para que un pincel con textura al azar se vea siempre igual. */
+    val semilla: Int = 0,
+    /** Tamaño físico de una unidad de página al escribir; algunos pinceles lo usan. */
+    val cmPorUnidad: Float? = null,
+)
+
+enum class Entrada(val clave: String) { LAPIZ("lapiz"), DEDO("dedo"), RATON("raton"), OTRA("otra") }
+
+/**
+ * El pincel de un trazo, tal como lo escribió la app ([AjustePincel.aJson]). Se conserva el JSON
+ * original y se vuelve a guardar sin cambios: un pincel que esta versión no conozca no se pierde.
+ */
+class PincelGuardado(val json: String) {
+    constructor(ajuste: AjustePincel) : this(ajuste.aJson().toString())
+
+    /** El pincel para dibujar. Si no se conoce, una pluma con el color y el grosor que se entiendan. */
+    val ajuste: AjustePincel
+
+    /** false: [ajuste] es solo una aproximación. Nunca se debe guardar en lugar del original. */
+    val conocido: Boolean
+
+    init {
+        val datos = JSONObject(json)
+        val leido = AjustePincel.deJson(datos)
+        conocido = leido != null
+        ajuste = leido ?: AjustePincel(
+            TipoPincel.PLUMA,
+            datos.optString("color").removePrefix("#").toLongOrNull(16)?.toInt() ?: TipoPincel.PLUMA.color,
+            datos.optDouble("grosor").toFloat().takeIf { it.isFinite() && it > 0 } ?: TipoPincel.PLUMA.inicial,
+        )
+    }
+}
+
+/** Los puntos tal como los entregó el lápiz. Los canales que el lápiz no tiene son null. */
+class Puntos(
+    val x: FloatArray,
+    val y: FloatArray,
+    /** Milisegundos desde el inicio del trazo. */
+    val tiempo: IntArray,
+    /** De 0 a 1. */
+    val presion: FloatArray? = null,
+    /** Radianes. */
+    val inclinacion: FloatArray? = null,
+    /** Radianes. */
+    val orientacion: FloatArray? = null,
+) {
+    val cantidad get() = x.size
+
+    init {
+        require(y.size == x.size && tiempo.size == x.size) { "Canales de distinto tamaño" }
+        require(listOfNotNull(presion, inclinacion, orientacion).all { it.size == x.size }) { "Canales de distinto tamaño" }
+    }
+}

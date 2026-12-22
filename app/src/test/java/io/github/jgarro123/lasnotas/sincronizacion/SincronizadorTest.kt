@@ -1,0 +1,259 @@
+package io.github.jgarro123.lasnotas.sincronizacion
+
+import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
+import io.github.jgarro123.lasnotas.almacen.Formato
+import io.github.jgarro123.lasnotas.almacen.agregar
+import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
+import io.github.jgarro123.lasnotas.almacen.trazo
+import io.github.jgarro123.lasnotas.sincronizacion.RemotoNoDisponible.Motivo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class SincronizadorTest {
+    @get:Rule
+    val temporal = TemporaryFolder()
+    private val remoto = RemotoFalso()
+
+    private inner class Tableta(val nombre: String) {
+        val almacen: AlmacenNotas = almacenDePrueba(File(temporal.root, "$nombre/notas"), nombre, nombre)
+        val archivoEstado = File(temporal.root, "$nombre/sync.json")
+        var puedeSeguir = true
+
+        /** Cada ciclo abre todo de nuevo, como si la app se hubiera reiniciado. */
+        fun sincronizador(dibujo: Int = 1) =
+            Sincronizador(almacen, remoto, archivoEstado, versionDibujo = dibujo, puedeSeguir = { puedeSeguir })
+        fun sincronizar() = sincronizador().sincronizar()
+
+        fun escribir(paginaId: String, vararg ids: String) {
+            almacen.anotar(paginaId, ids.mapIndexed { i, id -> trazo(id, i.toLong()) }.toTypedArray().let { agregar(*it) })
+            almacen.consolidar(paginaId)
+        }
+
+        fun paginaCon(vararg ids: String): String =
+            almacen.crearPagina(almacen.crearCuaderno("Cuaderno").id).id.also { escribir(it, *ids) }
+
+        fun trazos(paginaId: String) = almacen.leerTrazos(paginaId).map { it.id }
+    }
+
+    private val a by lazy { Tableta("a") }
+    private fun remota() = Formato.leerBiblioteca(Formato.descomprimir(remoto.datos(Rutas.BIBLIOTECA)))
+    private fun trazosRemotos(p: String) = Formato.leerPagina(remoto.datos(Rutas.trazos(p))).trazos.map { it.id }
+
+    @Test
+    fun `sube paginas y dibujos, la biblioteca al final, y no repite`() {
+        val p = a.paginaCon("x", "y")
+        assertEquals(Resultado.Terminado(3, emptyList()), a.sincronizar())
+        assertEquals(listOf(Rutas.trazos(p), Rutas.dibujo(p), Rutas.BIBLIOTECA), remoto.subidas)
+        assertEquals(listOf("x", "y"), trazosRemotos(p))
+        assertEquals(a.almacen.biblioteca, remota().biblioteca)
+        assertEquals(Resultado.Terminado(0, emptyList()), a.sincronizar())
+    }
+
+    @Test
+    fun `solo sube lo que cambio`() {
+        val p = a.paginaCon("x")
+        a.paginaCon("y")
+        a.sincronizar()
+        remoto.subidas.clear()
+        a.almacen.crearCarpeta("Nueva")
+        a.sincronizar()
+        assertEquals(listOf(Rutas.BIBLIOTECA), remoto.subidas)
+        remoto.subidas.clear()
+        a.escribir(p, "z")
+        a.sincronizar()
+        assertEquals(listOf(Rutas.trazos(p), Rutas.dibujo(p), Rutas.BIBLIOTECA), remoto.subidas)
+    }
+
+    @Test
+    fun `borrar a la papelera no quita nada de Drive`() {
+        val p = a.paginaCon("x")
+        a.sincronizar()
+        a.almacen.borrarPagina(p)
+        a.sincronizar()
+        assertEquals(listOf("x"), trazosRemotos(p))
+        assertTrue(remota().biblioteca.paginas.getValue(p).borradoEn != null)
+    }
+
+    @Test
+    fun `sin conexion conserva todo y luego termina`() {
+        val p = a.paginaCon("x")
+        var permitidas = 1
+        remoto.antesDeGuardar = { if (permitidas-- <= 0) throw RemotoNoDisponible(Motivo.SIN_CONEXION) }
+        assertEquals(Resultado.NoDisponible(Motivo.SIN_CONEXION), a.sincronizar())
+        assertEquals(listOf("x"), a.trazos(p))
+        remoto.antesDeGuardar = {}
+        assertEquals(Resultado.Terminado(2, emptyList()), a.sincronizar())
+        assertEquals(3, remoto.rutas().size)
+    }
+
+    @Test
+    fun `una respuesta perdida no crea duplicados`() {
+        a.paginaCon("x")
+        remoto.despuesDeGuardar = { throw RemotoNoDisponible(Motivo.SIN_CONEXION) }
+        repeat(3) { a.sincronizar() }
+        remoto.despuesDeGuardar = {}
+        a.sincronizar()
+        assertEquals(3, remoto.rutas().size)
+        assertEquals(remoto.rutas().toSet().size, remoto.rutas().size)
+    }
+
+    @Test
+    fun `el fallo de un archivo no detiene los demas`() {
+        val p = a.paginaCon("x")
+        remoto.antesDeGuardar = { if (it == Rutas.trazos(p)) throw ErrorRemoto("rechazado") }
+        assertEquals(Resultado.Terminado(2, listOf("rechazado")), a.sincronizar())
+        remoto.antesDeGuardar = {}
+        assertEquals(Resultado.Terminado(1, emptyList()), a.sincronizar())
+    }
+
+    @Test
+    fun `se detiene mientras se escribe`() {
+        a.paginaCon("x")
+        a.puedeSeguir = false
+        assertEquals(Resultado.Pausado(0), a.sincronizar())
+        a.puedeSeguir = true
+        assertEquals(Resultado.Terminado(3, emptyList()), a.sincronizar())
+    }
+
+    @Test
+    fun `repone lo que alguien borro o altero en Drive`() {
+        val p = a.paginaCon("x")
+        a.sincronizar()
+        remoto.tirar(Rutas.trazos(p))
+        remoto.alterar(Rutas.BIBLIOTECA, "basura".toByteArray())
+        assertEquals(Resultado.Terminado(2, emptyList()), a.sincronizar())
+        assertEquals(listOf("x"), trazosRemotos(p))
+        assertEquals(a.almacen.biblioteca, remota().biblioteca)
+    }
+
+    @Test
+    fun `mejorar los dibujos solo vuelve a subir los dibujos`() {
+        val p = a.paginaCon("x")
+        a.sincronizar()
+        remoto.subidas.clear()
+        a.sincronizador(dibujo = 2).sincronizar()
+        assertEquals(listOf(Rutas.dibujo(p)), remoto.subidas)
+    }
+
+    @Test
+    fun `nunca envia la biblioteca a otra cuenta`() {
+        a.paginaCon("x")
+        a.sincronizar()
+        remoto.subidas.clear()
+        remoto.cuentaActual = "otra"
+        assertEquals(Resultado.OtraCuenta, a.sincronizar())
+        assertTrue(remoto.subidas.isEmpty())
+    }
+
+    @Test
+    fun `una instalacion nueva no tapa lo que hay en Drive`() {
+        val p = a.paginaCon("x")
+        a.sincronizar()
+        remoto.subidas.clear()
+        val b = Tableta("b")
+        val q = b.paginaCon("nuevo")
+        assertEquals(Resultado.RequiereRecuperar, b.sincronizar())
+        assertTrue(remoto.subidas.isEmpty())
+
+        assertEquals(Resultado.Recuperado(1, 0, emptyList()), b.sincronizador().recuperar())
+        assertEquals(listOf("x"), b.trazos(p))
+        assertEquals(listOf("nuevo"), b.trazos(q))
+        assertEquals(Resultado.Terminado(4, emptyList()), b.sincronizar())
+        assertEquals(setOf(p, q), remota().biblioteca.paginas.keys)
+        assertEquals(remoto.rutas().toSet().size, remoto.rutas().size)
+
+        // La tableta anterior se entera de que ya no es la que escribe.
+        a.escribir(p, "tarde")
+        assertEquals(Resultado.RequiereRecuperar, a.sincronizar())
+        assertEquals(listOf("x", "tarde"), a.trazos(p))
+    }
+
+    @Test
+    fun `si dos copias cambiaron la misma pagina se conservan las dos`() {
+        val p = a.paginaCon("x")
+        a.sincronizar()
+        val b = Tableta("b")
+        b.sincronizador().recuperar()
+        b.escribir(p, "deB")
+        b.escribir(p, "deB2")
+        b.sincronizar()
+        a.escribir(p, "deA")
+
+        val resultado = a.sincronizador().recuperar() as Resultado.Recuperado
+        assertEquals(1, resultado.conflictos)
+        assertEquals(setOf("x", "deB", "deB2"), a.trazos(p).toSet())
+        val apartada = File(temporal.root, "a/notas/conflictos").listFiles()!!.single()
+        assertEquals(setOf("x", "deA"), Formato.leerPagina(apartada.readBytes()).trazos.map { it.id }.toSet())
+        assertTrue(a.sincronizar() is Resultado.Terminado)
+        assertEquals(a.trazos(p), trazosRemotos(p))
+    }
+
+    @Test
+    fun `recuperar se puede cortar y repetir`() {
+        val p = a.paginaCon("x")
+        val q = a.paginaCon("y")
+        a.sincronizar()
+        val b = Tableta("b")
+        remoto.antesDeLeer = { if (it == Rutas.trazos(q)) throw RemotoNoDisponible(Motivo.SIN_CONEXION) }
+        assertEquals(Resultado.NoDisponible(Motivo.SIN_CONEXION), b.sincronizador().recuperar())
+        assertEquals(Resultado.RequiereRecuperar, b.sincronizar())
+        remoto.antesDeLeer = {}
+        assertEquals(Resultado.Recuperado(2, 0, emptyList()), b.sincronizador().recuperar())
+        assertEquals(listOf(listOf("x"), listOf("y")), listOf(b.trazos(p), b.trazos(q)))
+        assertEquals(a.almacen.biblioteca.cuadernos, b.almacen.biblioteca.cuadernos)
+    }
+
+    @Test
+    fun `recupera tambien paginas que nadie menciona`() {
+        val p = a.paginaCon("x")
+        remoto.antesDeGuardar = { if (it == Rutas.BIBLIOTECA) throw RemotoNoDisponible(Motivo.SIN_CONEXION) }
+        a.sincronizar()
+        remoto.antesDeGuardar = {}
+        val b = Tableta("b")
+        assertEquals(Resultado.RequiereRecuperar, b.sincronizar())
+        assertEquals(1, (b.sincronizador().recuperar() as Resultado.Recuperado).avisos.size)
+        assertEquals(listOf("x"), b.trazos(p))
+    }
+
+    @Test
+    fun `una biblioteca danada en Drive no impide recuperar las paginas`() {
+        val p = a.paginaCon("x")
+        a.sincronizar()
+        remoto.alterar(Rutas.BIBLIOTECA, "basura".toByteArray())
+        val b = Tableta("b")
+        assertEquals(2, (b.sincronizador().recuperar() as Resultado.Recuperado).avisos.size)
+        assertEquals(listOf("x"), b.trazos(p))
+        assertTrue(b.sincronizar() is Resultado.Terminado)
+    }
+
+    @Test
+    fun `dos copias que cruzaron carpetas no forman un circulo`() {
+        val uno = a.almacen.crearCarpeta("Uno").id
+        val dos = a.almacen.crearCarpeta("Dos").id
+        a.sincronizar()
+        val b = Tableta("b")
+        b.sincronizador().recuperar()
+        b.almacen.moverCarpeta(uno, dos)
+        b.sincronizar()
+        a.almacen.moverCarpeta(dos, uno)
+        a.sincronizador().recuperar()
+        val biblioteca = a.almacen.biblioteca
+        assertEquals(1, biblioteca.carpetasEn(null).size)
+        assertEquals(1, biblioteca.carpetasEn(biblioteca.carpetasEn(null).single().id).size)
+    }
+
+    @Test
+    fun `no toca un formato mas nuevo`() {
+        a.paginaCon("x")
+        a.sincronizar()
+        remoto.alterar(Rutas.BIBLIOTECA, Formato.comprimir("""{"formato":99}""".toByteArray()))
+        a.almacen.crearCarpeta("Otra")
+        remoto.subidas.clear()
+        assertEquals(Resultado.ActualizarApp, a.sincronizar())
+        assertTrue(remoto.subidas.isEmpty())
+    }
+}
