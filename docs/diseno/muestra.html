@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Las notas: muestra de diseño</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Caveat:wght@500&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#dddcd6;color:#000;font:400 16px/1.5 Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* Mandos de la muestra: no son parte de la app */
+#mandos{display:flex;flex-wrap:wrap;gap:8px 28px;padding:14px 24px;align-items:center}
+#mandos div{display:flex;flex-wrap:wrap;gap:4px}
+#mandos button{height:44px;padding:0 14px;border-radius:99px}
+#mandos button[aria-pressed=true]{background:#000;color:#fff}
+#marco{margin:0 auto;overflow:hidden;border-radius:14px;position:relative}
+#notas{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
+#notas h2{font-weight:300;font-size:32px;letter-spacing:-.03em;margin:0 0 20px}
+#notas p{border-top:1px solid #000;margin:0;padding:14px 0 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px}
+#notas b{font-weight:500}
+
+/* La tablet */
+#t{--f:#000;--x:#fff;--g:#9c9c9c;--r:#3b3b3b;--mesa:#1c1c1a;position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--f);color:var(--x)}
+#t.claro{--f:#fff;--x:#000;--g:#666;--r:#c9c8c2;--mesa:#dddcd6}
+.pant{position:absolute;inset:0;overflow-y:auto;padding:0 40px 64px;scrollbar-width:none;background:var(--f)}
+.cab{display:flex;align-items:center;justify-content:space-between;height:76px;font-size:20px;font-weight:300}
+.cab nav{display:flex;gap:28px}.cab button{height:48px}
+.d{font-weight:300;font-size:68px;line-height:1.08;letter-spacing:-.035em;margin:0;text-wrap:balance}
+.ini{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;padding:44px 0 40px}
+.ini .d{width:600px}
+.acc{display:flex;gap:8px;flex-wrap:wrap}
+.p{height:48px;padding:0 24px;border:1px solid currentColor;border-radius:99px;font-size:17px;font-weight:400;white-space:nowrap;transition:background .3s,color .3s;display:inline-flex;align-items:center;gap:10px}
+.p:hover,.p[aria-pressed=true]{background:var(--x);color:var(--f);border-color:var(--x)}
+.car{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--r);margin-bottom:16px}
+.car button{padding:18px 16px 20px;font-size:22px;font-weight:300;letter-spacing:-.02em;line-height:1.3;border-left:1px solid var(--r)}
+.car button:first-child{border:0;padding-left:0}
+.car span{display:block;color:var(--g)}
+.cua{display:grid;grid-template-columns:repeat(3,1fr);gap:48px 16px}
+.cua .o{display:block;width:100%;aspect-ratio:1;overflow:hidden}
+.o svg{width:100%;height:100%;display:block;transition:transform .5s cubic-bezier(.4,0,.2,1)}
+.cua .o:hover svg{transform:scale(1.03)}
+.pie{display:flex;justify-content:space-between;align-items:flex-start;padding-top:18px;font-size:28px;font-weight:300;line-height:1.25;letter-spacing:-.02em}
+.pie span{display:block;color:var(--g)}
+.ic{width:48px;height:48px;display:grid;place-items:center;flex:none}
+.pie .ic{margin:-8px -12px 0 0}
+
+/* Hoja */
+.hoja{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--f)}
+.bar{height:60px;flex:none;display:flex;align-items:center;padding:0 8px;border-bottom:1px solid var(--r);background:var(--f);z-index:2}
+.bar .n{font-size:20px;font-weight:300;padding:0 12px;white-space:nowrap}
+.bar .c{display:flex;margin:0 auto}.bar .num{font-size:16px;white-space:nowrap}
+.h i{width:42px;height:42px;border-radius:99px;display:grid;place-items:center;position:relative;font-style:normal}
+.h[aria-pressed=true] i{background:var(--x);color:var(--f)}
+.h u{position:absolute;bottom:4px;width:14px;height:3px;border-radius:9px}
+.fav b{border-radius:99px;display:block;box-shadow:0 0 0 1px var(--r)}
+.mesa{flex:1;position:relative;overflow:hidden;background:var(--mesa)}
+.papel{position:absolute;background:#fff;touch-action:none;cursor:crosshair}
+.pan{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--f);color:var(--x);border:1px solid var(--r);padding:12px 16px;width:max-content;max-width:calc(100% - 24px)}
+.pan>div{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none}
+.pan>div+div{margin-top:8px}
+.pan .p{padding:0 18px;font-size:16px}
+.tx{height:48px;padding:0 10px;white-space:nowrap;flex:none}
+.m{width:48px;height:48px;display:grid;place-items:center;flex:none;border-radius:99px}
+.m b{width:26px;height:26px;border-radius:99px;box-shadow:0 0 0 1px var(--r)}
+.m[aria-pressed=true] b{box-shadow:0 0 0 3px var(--f),0 0 0 5px var(--x)}
+input[type=range]{appearance:none;flex:none;width:170px;height:48px;background:linear-gradient(var(--x),var(--x)) center/100% 1px no-repeat;margin:0 12px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:22px;border-radius:99px;background:var(--x)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:99px;background:var(--x)}
+
+/* Vacío, papelera y diálogo */
+.vac{position:absolute;inset:0;background:#ff4d12;color:#000}
+.vac>svg{position:absolute;inset:0;width:100%;height:100%}
+.vac .s{position:absolute;inset:0;padding:0 40px 48px;display:flex;flex-direction:column}
+.vac .p:hover{background:#000;color:#ff4d12}
+.pap{--f:#a9a498;--x:#000;--r:#000;--g:#000;background:#a9a498;color:#000}
+.fil{display:flex;justify-content:space-between;align-items:center;gap:24px;border-top:1px solid #000;padding:20px 0;font-size:28px;font-weight:300;letter-spacing:-.02em;line-height:1.25}
+.velo{position:absolute;inset:0;background:#000a;display:grid;place-items:center}
+.dia{width:640px;max-width:calc(100% - 48px);background:var(--f);border:1px solid var(--r);padding:36px}
+.dia h2{font-size:36px;font-weight:300;letter-spacing:-.03em;line-height:1.2;margin:0 0 20px}
+.dia label{font-size:14px;font-weight:500}
+.dia input{width:100%;font:300 24px Inter,sans-serif;color:inherit;background:none;border:0;border-bottom:1px solid var(--x);padding:8px 0 12px;margin-bottom:24px;border-radius:0}
+.dia .mu{height:150px;margin:16px 0 28px;background-color:#fff;border:1px solid var(--r)}
+.dia .fin{display:flex;justify-content:flex-end;gap:8px}
+
+.v .ini{display:block}.v .ini .d{width:auto;margin-bottom:32px}.v .d{font-size:60px}
+.v .cua,.v .car{grid-template-columns:repeat(2,1fr)}
+.v .car button:nth-child(odd){border-left:0;padding-left:0}.v .car button:nth-child(n+3){border-top:1px solid var(--r)}
+.v .bar .n{display:none}
+.e .pant{padding-inline:24px}.e .d{font-size:44px}.e .cua{gap:32px 16px}.e .pie{font-size:22px}.e .fav,.e .pg{display:none}
+.e .cab nav{gap:18px}
+@media(max-width:600px){#notas p{grid-template-columns:1fr;gap:4px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="mandos"></div>
+<div id="marco"><div id="t"></div></div>
+<section id="notas">
+<h2>Qué tomé de tu guía y qué ajusté</h2>
+<p><b>El color lo ponen las notas</b><span>La app es blanco y negro. El color vivo está en las portadas, que la app dibujaría sola para cada cuaderno, y en tu tinta.</span></p>
+<p><b>Letra grande y delgada</b><span>En títulos, igual que la guía. En textos pequeños la hice un poco más gruesa para que se lea bien. La fuente es Inter, de licencia libre.</span></p>
+<p><b>Espacios más cortos</b><span>La guía deja casi media pantalla vacía al abrir. Aquí se conserva la pausa, pero los cuadernos asoman desde el principio.</span></p>
+<p><b>Grises y tono piedra</b><span>El gris sobre negro es más claro que en la guía y sobre el tono piedra la letra es negra. Con los colores originales costaba leer.</span></p>
+<p><b>La hoja, quieta</b><span>Al escribir no hay animaciones ni efectos, para cuidar la rapidez del lápiz. La hoja sigue siendo blanca también en oscuro.</span></p>
+</section>
+<script>{
+const ico={atras:'M15 5L8 12L15 19',sig:'M9 5L16 12L9 19',lapiz:'M4 20L5 15L16 4L20 8L9 19Z M13.5 6.5L17.5 10.5',borr:'M8 19L3.5 14.5L13.5 4.5L20 11L12 19Z M8.5 9.5L15 16M12 19H20',lazo:'M12 4C17 4 21 6.5 21 10C21 13.5 17 16 12 16C7 16 3 13.5 3 10C3 6.5 7 4 12 4Z M7 15.5C5 17.5 7 19 9 18C11 17 10.5 20 8 21',img:'M4 5H20V19H4Z M4 16L9 11L13 15L16 12L20 16M15.5 8.5V8.51',des:'M9 5L4 10L9 15M4 10H14C17.5 10 20 12 20 14.5C20 17 17.5 19 14.5 19H11',reh:'M15 5L20 10L15 15M20 10H10C6.5 10 4 12 4 14.5C4 17 6.5 19 9.5 19H13',nueva:'M12 4H5V20H18V13M18 3V9M15 6H21',mas:'M12 5V5.01M12 12V12.01M12 19V19.01'};
+const I=n=>`<svg class="i" viewBox="0 0 24 24" ${n=='mas'?'style="stroke-width:3"':''}><path d="${ico[n]}"/></svg>`;
+const arte=[
+ ['#ff4d12','<path d="M-20 300C80 40 170 40 170 190S260 360 300 190 400 60 430 120" stroke="#ffb3d9" stroke-width="74"/><path d="M-20 300C80 40 170 40 170 190S260 360 300 190 400 60 430 120" stroke="#000" stroke-width="5"/>'],
+ ['#c9f23c','<circle cx="150" cy="235" r="118" fill="#000"/><path d="M60 330L350 60" stroke="#ff4d12" stroke-width="46"/><path d="M250 330H360M250 300H360M250 270H360" stroke="#000" stroke-width="7"/>'],
+ ['#2b3bff','<path d="M40 90C360 20 380 120 200 140S20 220 190 220 390 260 220 300 60 340 330 360" stroke="#f4f5ef" stroke-width="26"/><circle cx="318" cy="88" r="34" fill="#ff8fc7"/>'],
+ ['#ff9ccb','<path d="M0 400V210L110 120L200 220L290 90L400 230V400Z" fill="#d81e2c"/><circle cx="96" cy="84" r="42" fill="#fff"/><path d="M0 300C100 250 160 340 240 300S360 260 400 300" stroke="#000" stroke-width="8"/>'],
+ ['#f4f5ef','<path d="M90 60H270L320 110V350H90Z" fill="#fff" stroke="#000" stroke-width="5"/><path d="M125 130H240M125 165H285M125 200H285M125 235H210" stroke="#a9a498" stroke-width="9"/><path d="M110 290C160 240 180 330 220 280S290 270 350 220" stroke="#2b3bff" stroke-width="20"/>'],
+ ['#0f4a36','<path d="M60 400C60 200 200 200 200 60M200 400C200 260 330 260 330 90M130 400C130 300 60 280 40 190" stroke="#c9f23c" stroke-width="30"/><circle cx="200" cy="60" r="38" fill="#ffd21f"/><circle cx="330" cy="90" r="30" fill="#ff4d12"/><circle cx="40" cy="190" r="26" fill="#ff9ccb"/>']];
+const A=i=>`<svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="${arte[i][0]}" d="M0 0H400V400H0Z"/>${arte[i][1]}</svg>`;
+const cuad=[['Ideas sueltas',24],['Matemáticas',41],['Diario',12],['Viaje a Nuquí',9],['Contrato de arriendo',36],['Huerta',26]];
+const tipos=['Pluma','Marcador','Resaltador','Discontinua','Caligráfica','Bolígrafo','Grafito'];
+const tintas=['#1B2440','#000000','#757575','#1E66D0','#2E8B57','#D32F2F','#F57C00','#FFD600','#EC5FA0','#7E57C2'];
+const E={pan:'cuadernos',tono:'oscuro',pos:'h',her:'lapiz',abierto:true,tipo:0,col:'#1E66D0',gr:3.5,papel:2,tit:'Huerta',trazos:[]};
+const op={pan:[['cuadernos','Cuadernos'],['hoja','Hoja'],['vacia','Carpeta vacía'],['nuevo','Nuevo cuaderno'],['papelera','Papelera']],tono:[['oscuro','Oscuro'],['claro','Claro']],pos:[['h','Horizontal'],['v','Vertical'],['e','Pantalla dividida']]};
+const tam={h:[1280,800],v:[800,1280],e:[600,800]};
+const t=document.getElementById('t'),marco=document.getElementById('marco'),mandos=document.getElementById('mandos');
+const pil=(txt,on,extra='')=>`<button class="p" ${on===undefined?'':`aria-pressed="${on}"`} ${extra}>${txt}</button>`;
+const ir=p=>`data-e="pan:${p}"`;
+
+const inicio=()=>`<div class="pant"><header class="cab"><span>Las notas</span><nav><button>Drive</button><button ${ir('papelera')}>Papelera</button></nav></header>
+<div class="ini"><h1 class="d">Once cuadernos, 212&nbsp;páginas, una sola mano.</h1><div class="acc">${pil('Nuevo cuaderno',undefined,ir('nuevo'))}${pil('Importar PDF')}${pil('Nueva carpeta')}</div></div>
+<div class="car">${[['Universidad','3 cuadernos'],['Trabajo','2 cuadernos'],['MI lector','Notas de libros'],['Recetas','Vacía']].map(c=>`<button ${ir('vacia')}>${c[0]}<span>${c[1]}</span></button>`).join('')}</div>
+<div class="cua">${cuad.map((c,i)=>`<article><button class="o" data-abrir="${c[0]}" aria-label="Abrir ${c[0]}">${A(i)}</button><div class="pie"><div>${c[0]}<span>${c[1]} páginas</span></div><button class="ic" aria-label="Opciones de ${c[0]}">${I('mas')}</button></div></article>`).join('')}</div></div>`;
+
+const escrito=`<g fill="#1B2440" font-family="Caveat,cursive"><text x="90" y="150" font-size="84">La huerta en enero</text><g font-size="50"><text x="90" y="262">Sembrar después de la luna nueva:</text><text x="130" y="330">tomate, cilantro y albahaca</text><text x="130" y="398">fríjol junto al maíz, así trepa</text><text x="90" y="990">El riego va temprano, nunca al mediodía.</text><text x="90" y="1060">Preguntarle a Marta por las semillas.</text></g></g>
+<path d="M140 384H610" stroke="#FFD600" stroke-opacity=".45" stroke-width="34"/>
+<g stroke="#1B2440" stroke-width="5"><path d="M110 830C300 815 640 842 880 824"/><path d="M250 828C245 740 262 640 252 520M252 700C190 690 160 640 150 600C215 600 250 640 252 700M254 620C320 610 350 570 358 520C300 525 258 560 254 620"/><path d="M640 828C636 700 650 600 642 480"/></g>
+<g stroke="#2E8B57" stroke-width="7"><path d="M640 760C560 720 540 650 500 640M642 680C720 650 750 590 800 590M644 600C580 570 560 520 530 510M642 480C660 440 690 430 700 400M642 480C630 440 600 430 590 400"/></g>
+<g stroke="#D32F2F" stroke-width="6"><circle cx="196" cy="560" r="24"/><circle cx="330" cy="478" r="28"/><path d="M420 560C450 500 480 500 470 545M470 545L455 528M470 545L486 530"/></g>
+<text x="355" y="600" font-size="40" fill="#D32F2F" font-family="Caveat,cursive">sol de la tarde</text>`;
+const puntos=`<pattern id="pt" width="33.3" height="33.3" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2" fill="#c3c7cd"/></pattern>`;
+
+const hoja=()=>{const [W,H]=tam[E.pos],w=E.pos=='h'?820:W-24,her=(n,ic,nom)=>`<button class="ic h" data-her="${n}" aria-pressed="${E.her==n}" aria-label="${nom}"><i>${I(ic)}${n=='lapiz'?`<u style="background:${E.col}"></u>`:''}</i></button>`;
+return `<div class="hoja"><div class="bar"><button class="ic" ${ir('cuadernos')} aria-label="Volver a los cuadernos">${I('atras')}</button><span class="n">${E.tit}</span>
+<div class="c">${her('lapiz','lapiz','Pluma')}${her('borr','borr','Borrador')}${her('lazo','lazo','Lazo')}${her('img','img','Imagen y texto')}<button class="ic" data-des aria-label="Deshacer">${I('des')}</button><button class="ic" aria-label="Rehacer">${I('reh')}</button>
+${[['#1B2440',14],['#D32F2F',18],['#FFD600',26]].map(f=>`<button class="ic fav" data-col="${f[0]}" aria-label="Pincel favorito"><b style="width:${f[1]}px;height:${f[1]}px;background:${f[0]}"></b></button>`).join('')}</div>
+<div class="pg" style="display:${E.pos=='e'?'none':'flex'};align-items:center"><button class="ic" aria-label="Página anterior">${I('atras')}</button><span class="num">3 de 26</span><button class="ic" aria-label="Página siguiente">${I('sig')}</button><button class="ic" aria-label="Nueva página">${I('nueva')}</button></div><button class="ic" aria-label="Más opciones">${I('mas')}</button></div>
+<div class="mesa"><svg class="papel" viewBox="0 0 1000 1414" style="width:${w}px;height:${w*1.414}px;left:${(W-w)/2}px;top:${E.pos=='h'?(E.abierto?150:12):150}px" fill="none" stroke-linecap="round" stroke-linejoin="round"><defs>${puntos}</defs><path fill="url(#pt)" d="M0 0H1000V1414H0Z"/>${escrito}${E.trazos.join('')}</svg>
+${E.abierto?`<div class="pan">${E.her=='lapiz'?`<div>${tipos.map((x,i)=>pil(x,i==E.tipo,`data-e="tipo:${i}"`)).join('')}</div><div>${tintas.map(c=>`<button class="m" data-col="${c}" aria-pressed="${c==E.col}" aria-label="Color ${c}"><b style="background:${c}"></b></button>`).join('')}<input id="gr" type="range" min="1" max="15" step=".5" value="${E.gr}" aria-label="Grosor"><span id="gl" style="width:32px;flex:none">${E.gr}</span><button class="tx">Otro color</button><button class="tx">Guardar favorito</button><button class="tx">Crear pincel</button></div>`
+:E.her=='lazo'?'<div style="height:48px">Rodea lo que quieras seleccionar</div>':E.her=='img'?`<div>${pil('Añadir imagen')}${pil('Añadir texto')}</div>`:'<div style="height:48px">Las opciones del borrador se hacen en otro chat</div>'}</div>`:''}</div></div>`};
+
+const vacia=()=>`<div class="vac"><svg viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" fill="none" stroke-linecap="round"><path id="tz" d="M-60 700C260 160 520 180 520 420S760 780 880 460 1160 120 1360 260" stroke="#ffb3d9" stroke-width="150"/><path d="M-60 700C260 160 520 180 520 420S760 780 880 460 1160 120 1360 260" stroke="#000" stroke-width="6"/></svg>
+<div class="s"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Cuadernos</button></header><h1 class="d" style="margin-top:32px">Recetas</h1><div style="margin-top:auto;display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap"><span class="d" style="font-size:36px;line-height:1.2">Aquí no hay nada<br>todavía.</span>${pil('Nuevo cuaderno',undefined,ir('nuevo')+' style="background:#000;color:#fff;border-color:#000"')}</div></div></div>`;
+
+const papelera=()=>`<div class="pant pap"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Cuadernos</button></header><div class="ini"><h1 class="d">Nada se borra solo.</h1></div>${['Lista de mercado','Página de «Diario»','Borrador de carta','Página de «Matemáticas»'].map(x=>`<div class="fil">${x}${pil('Restaurar')}</div>`).join('')}<div style="border-top:1px solid"></div></div>`;
+
+const papeles=[['Blanca','none'],['Líneas','repeating-linear-gradient(#0000 0 27px,#b9cfe8 27px 28px)'],['Cuadrícula','repeating-linear-gradient(#0000 0 27px,#c3c7cd 27px 28px),repeating-linear-gradient(90deg,#0000 0 27px,#c3c7cd 27px 28px)'],['Puntos','radial-gradient(circle,#a9adb3 1.6px,#0000 2px) 0 0/28px 28px']];
+const nuevo=()=>inicio()+`<div class="velo"><div class="dia" role="dialog" aria-label="Nuevo cuaderno"><h2>Nuevo cuaderno</h2><label for="nom">Nombre</label><input id="nom" value="Apuntes de cocina"><label>Tipo de hoja</label><div class="acc" style="margin-top:10px">${papeles.map((p,i)=>pil(p[0],i==E.papel,`data-e="papel:${i}"`)).join('')}</div><div class="mu" style="background-image:${''};background:${papeles[E.papel][1]=='none'?'#fff':papeles[E.papel][1]+',#fff'}"></div><div class="fin"><button class="p" style="border-color:transparent" ${ir('cuadernos')}>Cancelar</button>${pil('Crear',undefined,ir('hoja'))}</div></div></div>`;
+const pant={cuadernos:inicio,hoja,vacia,papelera,nuevo};
+
+function pintar(){
+ const y=t.querySelector('.pant')?.scrollTop||0,[W,H]=tam[E.pos];
+ mandos.innerHTML=Object.keys(op).map(k=>`<div>${op[k].map(o=>`<button data-e="${k}:${o[0]}" aria-pressed="${E[k]==o[0]}">${o[1]}</button>`).join('')}</div>`).join('');
+ t.className=[E.tono,E.pos=='h'?'':'v',E.pos=='e'?'e':''].join(' ').trim();
+ t.style.width=W+'px';t.style.height=H+'px';
+ const s=Math.min((document.documentElement.clientWidth-32)/W,Math.max(520,innerHeight-mandos.offsetHeight-20)/H);
+ marco.style.width=W*s+'px';marco.style.height=H*s+'px';t.style.transform=`scale(${s})`;
+ t.innerHTML=pant[E.pan]();
+ const p=t.querySelector('.pant');if(p&&E.igual)p.scrollTop=y;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,antes=E.pan;
+ if(d.e){const [k,v]=d.e.split(':');E[k]=isNaN(v)?v:+v}
+ else if(d.abrir){E.tit=d.abrir;E.pan='hoja'}
+ else if(d.her){if(E.her==d.her)E.abierto=!E.abierto;else{E.her=d.her;E.abierto=true}}
+ else if(d.col){E.col=d.col;E.her='lapiz'}
+ else if('des' in d)E.trazos.pop();
+ else return;
+ E.igual=antes==E.pan;pintar()});
+t.addEventListener('input',e=>{if(e.target.id=='gr'){E.gr=+e.target.value;t.querySelector('#gl').textContent=E.gr}});
+let vivo=null,ruta='';
+const pto=(s,e)=>{const r=s.getBoundingClientRect(),k=1000/r.width;return ((e.clientX-r.left)*k).toFixed(1)+' '+((e.clientY-r.top)*k).toFixed(1)};
+t.addEventListener('pointerdown',e=>{const s=e.target.closest('.papel');if(!s||E.her!='lapiz')return;s.setPointerCapture(e.pointerId);ruta='M'+pto(s,e);vivo=document.createElementNS('http://www.w3.org/2000/svg','path');vivo.setAttribute('stroke',E.col);vivo.setAttribute('stroke-width',E.tipo==2?34:E.gr*1.6);if(E.tipo==2)vivo.setAttribute('stroke-opacity','.45');s.append(vivo)});
+t.addEventListener('pointermove',e=>{if(!vivo)return;ruta+='L'+pto(vivo.ownerSVGElement,e);vivo.setAttribute('d',ruta)});
+const fin=()=>{if(vivo){E.trazos.push(vivo.outerHTML);vivo=null}};
+t.addEventListener('pointerup',fin);t.addEventListener('pointercancel',fin);
+addEventListener('resize',pintar);
+const [p0,t0,o0]=location.hash.slice(1).split('-');if(pant[p0]){E.pan=p0;if(t0)E.tono=t0;if(tam[o0])E.pos=o0}
+pintar();
+}</script></body></html>
