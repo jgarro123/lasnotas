@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.ComposeView
 class MainActivity : ComponentActivity() {
     private val pagina: Pagina by viewModels()
     private val libreta: Libreta by viewModels()
+    private val exportacion: Exportacion by viewModels()
+    private val entregaPdf = EntregaPdf(this) { exportacion }
     private lateinit var lienzo: LienzoView
     private val preferencias by lazy { getSharedPreferences("pinceles", MODE_PRIVATE) }
     private var verMedidor by mutableStateOf(false)
@@ -35,7 +37,11 @@ class MainActivity : ComponentActivity() {
         pagina.cargarEstuche { preferencias.getString(CLAVE_ESTUCHE, null) }
 
         lienzo = LienzoView(this, pagina)
-        val barra = compose { Barra(pagina, libreta, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar) }
+        val barra = compose {
+            Barra(pagina, libreta, exportacion, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar)
+            DialogoExportar(exportacion) // también para los cuadernos: esta vista siempre está activa
+        }
+        entregaPdf.observar()
         val medidor = compose { if (verMedidor) PanelMedidor(pagina) }
 
         // Vistas de Android, no Compose: así el lápiz llega al lienzo sin intermediarios.
@@ -49,7 +55,7 @@ class MainActivity : ComponentActivity() {
             addView(zona, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         // Los cuadernos tapan el editor en vez de reemplazarlo: así el lápiz ya está listo al abrir una hoja.
-        val cuadernos = compose { PantallaCuadernos(libreta, pagina) }.apply { isClickable = true }
+        val cuadernos = compose { PantallaCuadernos(libreta, pagina, exportacion) }.apply { isClickable = true }
         setContentView(
             FrameLayout(this).apply {
                 addView(editor, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

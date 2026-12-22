@@ -51,7 +51,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 
 @Composable
-fun Barra(pagina: Pagina, libreta: Libreta, verMedidor: Boolean, alternarMedidor: () -> Unit, ajustar: () -> Unit) {
+fun Barra(
+    pagina: Pagina,
+    libreta: Libreta,
+    exportacion: Exportacion,
+    verMedidor: Boolean,
+    alternarMedidor: () -> Unit,
+    ajustar: () -> Unit,
+) {
     BackHandler(enabled = pagina.hoja != null) { libreta.cerrarCuaderno(pagina) }
     Surface(tonalElevation = 3.dp) {
         Column(
@@ -66,7 +73,7 @@ fun Barra(pagina: Pagina, libreta: Libreta, verMedidor: Boolean, alternarMedidor
                         TextButton(hoja::reintentar) { Text("Reintentar") }
                     }
                 }
-                BarraHoja(hoja.paginaId, pagina, libreta, verMedidor, alternarMedidor, ajustar)
+                BarraHoja(hoja.paginaId, pagina, libreta, exportacion, verMedidor, alternarMedidor, ajustar)
             }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -102,6 +109,7 @@ private fun BarraHoja(
     paginaId: String,
     pagina: Pagina,
     libreta: Libreta,
+    exportacion: Exportacion,
     verMedidor: Boolean,
     alternarMedidor: () -> Unit,
     ajustar: () -> Unit,
@@ -138,6 +146,7 @@ private fun BarraHoja(
                     pagina.conDedo = !pagina.conDedo
                 }
                 opcion(if (verMedidor) "Ocultar medidor" else "Mostrar medidor", alternarMedidor)
+                opcion("Exportar a PDF") { exportacion.elegir(biblioteca, cuaderno.id, pagina.hoja) }
                 opcion("Mandar página a la papelera") {
                     val vecina = paginas.getOrNull(i + 1) ?: paginas.getOrNull(i - 1)
                     libreta.borrarPagina(paginaId, vecina?.id, pagina)

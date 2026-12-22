@@ -58,7 +58,7 @@ private sealed interface Dialogo {
 
 /** La pantalla de inicio: carpetas, cuadernos y papelera. */
 @Composable
-fun PantallaCuadernos(libreta: Libreta, pagina: Pagina) {
+fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion) {
     val nueva = buscarVersionNueva()
     if (pagina.hoja != null) return
     val biblioteca = libreta.biblioteca
@@ -71,7 +71,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina) {
             AvisoActualizacion(nueva)
             when {
                 biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
-                biblioteca != null -> Contenido(biblioteca, libreta, pagina)
+                biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion)
                 libreta.ocupada -> Text("Abriendo tus notas…")
                 else -> {
                     Text("No se pudieron abrir tus notas. No se ha borrado nada.")
@@ -84,7 +84,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina) {
 }
 
 @Composable
-private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina) {
+private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, exportacion: Exportacion) {
     var verDrive by remember { mutableStateOf(false) }
     var dialogo by remember { mutableStateOf<Dialogo?>(null) }
     val carpetas = remember(biblioteca, libreta.carpeta) { biblioteca.carpetasEn(libreta.carpeta) }
@@ -130,6 +130,7 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina) 
             Tarjeta(
                 cuaderno.nombre, if (n == 1) "1 página" else "$n páginas", { libreta.abrirCuaderno(cuaderno.id, pagina) },
                 { dialogo = Dialogo.Renombrar(cuaderno) }, { dialogo = Dialogo.Mover(cuaderno) },
+                exportar = { exportacion.elegir(biblioteca, cuaderno.id) },
             ) { libreta.cambiar { it.borrarCuaderno(cuaderno.id) } }
         }
     }
@@ -163,6 +164,7 @@ private fun Tarjeta(
     abrir: () -> Unit,
     renombrar: () -> Unit,
     mover: () -> Unit,
+    exportar: (() -> Unit)? = null,
     borrar: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -175,9 +177,9 @@ private fun Tarjeta(
             Box {
                 TextButton({ menu = true }, Modifier.semantics { contentDescription = "Opciones de $nombre" }) { Text("⋮") }
                 DropdownMenu(menu, { menu = false }) {
-                    listOf("Cambiar nombre" to renombrar, "Mover" to mover, "Mandar a la papelera" to borrar)
+                    listOf("Cambiar nombre" to renombrar, "Mover" to mover, "Exportar a PDF" to exportar, "Mandar a la papelera" to borrar)
                         .forEach { (texto, accion) ->
-                            DropdownMenuItem({ Text(texto) }, {
+                            if (accion != null) DropdownMenuItem({ Text(texto) }, {
                                 menu = false
                                 accion()
                             })
