@@ -7,9 +7,11 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,13 +103,9 @@ fun abrirEnMiLector(contexto: Context, cuadernoId: String, origen: Origen): Bool
 @Composable
 fun FranjaLector(cita: String?, volver: () -> Unit) {
     var entera by remember(cita) { mutableStateOf(false) }
-    Surface(
-        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-    ) {
+    Surface(Modifier.fillMaxWidth(), color = VINO, contentColor = Color.White) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(volver) { Text("‹ Volver al libro") }
+            TextButton(volver, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("‹ Volver al libro") }
             if (cita != null) {
                 Text(
                     "«$cita»",

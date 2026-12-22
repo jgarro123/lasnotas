@@ -5,8 +5,6 @@ import io.github.jgarro123.lasnotas.almacen.Papel
 import org.json.JSONException
 import org.json.JSONObject
 
-enum class LadoBarra(val nombre: String) { ARRIBA("Arriba"), IZQUIERDA("A la izquierda"), DERECHA("A la derecha") }
-
 /** Qué se usa mientras se mantiene pulsado el botón del lápiz. La punta de borrador siempre borra. */
 enum class BotonLapiz(val nombre: String, val herramienta: Herramienta) {
     BORRADOR("Borrador", Herramienta.BORRADOR),
@@ -16,22 +14,17 @@ enum class BotonLapiz(val nombre: String, val herramienta: Herramienta) {
 
 /** Cómo le gusta escribir al usuario. Se conserva al cerrar la app. */
 data class Ajustes(
-    val lado: LadoBarra = LadoBarra.ARRIBA,
     val boton: BotonLapiz = BotonLapiz.BORRADOR,
     val zoomFijo: Boolean = false,
     val pasarDeslizando: Boolean = true,
-    /** Si se ven las opciones de la herramienta elegida. */
-    val opciones: Boolean = true,
     /** La hoja con que empiezan los cuadernos nuevos, o null si es la blanca. */
     val hojaNueva: Papel? = null,
     val favoritos: AjustesFavoritos = AjustesFavoritos(),
 ) {
     fun aTexto(): String = JSONObject()
-        .put("lado", lado.name)
         .put("boton", boton.name)
         .put("zoomFijo", zoomFijo)
         .put("pasarDeslizando", pasarDeslizando)
-        .put("opciones", opciones)
         .putOpt("hojaNueva", hojaNueva?.let(Formato::papel))
         .put("favoritos", favoritos.aJson())
         .toString()
@@ -46,11 +39,9 @@ data class Ajustes(
             }
             val base = Ajustes()
             return Ajustes(
-                lado = LadoBarra.entries.find { it.name == json.optString("lado") } ?: base.lado,
                 boton = BotonLapiz.entries.find { it.name == json.optString("boton") } ?: base.boton,
                 zoomFijo = json.optBoolean("zoomFijo", base.zoomFijo),
                 pasarDeslizando = json.optBoolean("pasarDeslizando", base.pasarDeslizando),
-                opciones = json.optBoolean("opciones", base.opciones),
                 hojaNueva = Formato.leerPapel(json, "hojaNueva"),
                 favoritos = AjustesFavoritos.deJson(json.optJSONObject("favoritos")),
             )

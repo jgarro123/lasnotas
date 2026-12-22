@@ -46,6 +46,9 @@ interface Utensilio {
     /** Imágenes y textos que se están moviendo, por su id: el lienzo los dibuja así mientras tanto. */
     val cambiados: Map<String, Objeto> get() = emptyMap()
 
+    /** Lo que está elegido, para poner al lado sus opciones. Null si no hay nada o se está moviendo. */
+    val marco: Recuadro? get() = null
+
     /** Radio de lo que tocará, para mostrarlo al acercar el lápiz. Con 0 se ve solo un punto. */
     val alcance: Float get() = 0f
 

@@ -3,7 +3,7 @@ package io.github.jgarro123.lasnotas
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-/** Cómo quiere el usuario la barra flotante de favoritos. */
+/** Cómo quiere el usuario la nube, la barra flotante de favoritos. */
 data class AjustesFavoritos(
     val visible: Boolean = true,
     val plegada: Boolean = false,
@@ -66,5 +66,18 @@ class SitioFavoritos(private val libre: Zona, private val obstaculos: List<Zona>
             x = parte(libre.ancho - ancho, izquierda - libre.izquierda, antes.x),
             y = parte(libre.alto - alto, arriba - libre.arriba, antes.y),
         )
+    }
+
+    /**
+     * Lo que hay que guardar al soltarla. Con el [dedo] a menos de [orilla] de un lado queda de pie y pegada a
+     * él; si no, acostada. Al cambiar de postura, el asa se queda donde estaba.
+     */
+    fun soltada(ancho: Int, alto: Int, izquierda: Int, arriba: Int, dedo: Int, orilla: Int, antes: AjustesFavoritos): AjustesFavoritos {
+        val lado = if (dedo < libre.izquierda + orilla) 0f else if (dedo > libre.derecha - orilla) 1f else null
+        val horizontal = lado == null
+        // Plegada mide lo mismo en las dos posturas.
+        val gira = horizontal != antes.horizontal
+        val nuevos = if (gira) partes(alto, ancho, izquierda, arriba, antes) else partes(ancho, alto, izquierda, arriba, antes)
+        return nuevos.copy(horizontal = horizontal, x = lado ?: nuevos.x)
     }
 }

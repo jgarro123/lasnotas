@@ -75,6 +75,28 @@ class Pagina : ViewModel() {
             alCambiarHerramienta?.invoke()
         }
     var estuche by mutableStateOf(Estuche())
+    val paletas = mutableStateOf(Paletas())
+
+    /** Lo que está desplegado bajo la barra, o null. */
+    var abierto by mutableStateOf<Panel?>(null)
+        private set
+
+    /** Bajo qué punto se despliega: el centro del botón, en píxeles desde la izquierda. */
+    var ancla = 0
+        private set
+
+    fun abrir(panel: Panel, bajo: Int) {
+        ancla = bajo
+        abierto = panel
+    }
+
+    fun cerrarPanel() {
+        abierto = null
+    }
+
+    /** Imagen y texto se colocan con la misma herramienta: con cuál de los dos botones se eligió. */
+    var utilObjetos by mutableStateOf(Util.IMAGEN)
+
     var conDedo by mutableStateOf(false)
     val pincelesUsados = PincelesUsados()
 
@@ -93,6 +115,7 @@ class Pagina : ViewModel() {
         set(nueva) {
             if (nueva == sinBarras) return
             sinBarras = nueva
+            abierto = null
             alCambiarAjustes?.invoke()
         }
     val seleccion = Seleccion(this)
@@ -104,9 +127,10 @@ class Pagina : ViewModel() {
      * Lee los pinceles guardados una sola vez por cada Pagina. Al girar la tableta ya están; si Android
      * cerró la app en segundo plano, se leen de nuevo y no se pisan con los de fábrica.
      */
-    fun cargarEstuche(leer: () -> String?) {
+    fun cargarEstuche(leerPaletas: () -> String? = { null }, leer: () -> String?) {
         if (estucheCargado) return
         estuche = Estuche.deTexto(leer())
+        paletas.value = Paletas.deTexto(leerPaletas())
         estucheCargado = true
     }
 
@@ -130,6 +154,7 @@ class Pagina : ViewModel() {
         seleccion.quitar() // no pasa de una hoja a otra
         hoja?.consolidar() // por si se escribió algo mientras se abría la otra
         hoja = nueva
+        abierto = null
         revision++
         alCambiarHerramienta?.invoke()
         alCambiarHoja?.invoke()

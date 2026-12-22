@@ -1,0 +1,90 @@
+package io.github.jgarro123.lasnotas
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.jgarro123.lasnotas.almacen.Texto
+
+/** Lo que se puede hacer con lo elegido en la hoja. [VistaOpciones] lo pone a su lado. */
+@Composable
+fun Opciones(mando: Mando) {
+    val pagina = mando.pagina
+    if (pagina.hoja == null) return
+    when (pagina.herramienta) {
+        Herramienta.LAZO -> OpcionesLazo(pagina)
+        Herramienta.OBJETOS -> OpcionesObjetos(mando)
+        else -> Unit
+    }
+}
+
+@Composable
+private fun Pildora(contenido: @Composable RowScope.() -> Unit) = Surface(shape = CircleShape, shadowElevation = 4.dp) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, content = contenido)
+}
+
+@Composable
+private fun OpcionesLazo(pagina: Pagina) {
+    val seleccion = pagina.seleccion
+    val trazos = seleccion.trazos
+    if (trazos.isEmpty()) {
+        if (seleccion.hayCopia) Pildora { TextButton(seleccion::pegar) { Text("Pegar aquí") } }
+        return
+    }
+    var eligiendoColor by remember { mutableStateOf(false) }
+    Pildora {
+        val color = remember(trazos) { trazos.map { it.pincel.color }.distinct().singleOrNull() }
+        Muestra("Cambiar el color", color ?: trazos.first().pincel.color, elegida = false) { eligiendoColor = true }
+        BotonIcono(Iconos.Duplicar, "Duplicar") { seleccion.duplicar() }
+        BotonIcono(Iconos.Copiar, "Copiar") { seleccion.copiar() }
+        BotonIcono(Iconos.Cortar, "Cortar") { seleccion.cortar() }
+        if (seleccion.hayCopia) BotonIcono(Iconos.Pegar, "Pegar") { seleccion.pegar() }
+        BotonIcono(Iconos.Borrar, "Borrar", tinta = MaterialTheme.colorScheme.error) { seleccion.borrar() }
+    }
+    if (eligiendoColor) SelectorColor(trazos.first().pincel.color, { eligiendoColor = false }, seleccion::colorear)
+}
+
+@Composable
+private fun OpcionesObjetos(mando: Mando) {
+    val pagina = mando.pagina
+    var eligiendoColor by remember(pagina.objetoElegido) { mutableStateOf(false) }
+    val hay = key(pagina.revision) { pagina.objetos.size } // no son estado de Compose: se releen con cada cambio
+    val elegido = pagina.elegido
+    if (elegido == null) {
+        val imagen = pagina.utilObjetos == Util.IMAGEN
+        Pildora {
+            TextButton(mando::anadir) { Text(if (imagen) "Añadir imagen" else "Añadir texto") }
+            if (hay > 0) Text("o toca lo que quieras mover", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
+    val texto = elegido.contenido as? Texto
+    Pildora {
+        if (texto != null) {
+            BotonIcono(Iconos.Editar, "Editar el texto") { pagina.editandoTexto = true }
+            BotonIcono(Iconos.Menos, "Letra menor") { pagina.cambiarTexto(elegido, texto.conTamano(1 / 1.15f)) }
+            BotonIcono(Iconos.Agregar, "Letra mayor") { pagina.cambiarTexto(elegido, texto.conTamano(1.15f)) }
+            Muestra("Cambiar el color", texto.color, elegida = false) { eligiendoColor = true }
+        }
+        if (hay > 1) BotonIcono(Iconos.AlFrente, "Traer al frente") { pagina.traerAlFrente(elegido) }
+        BotonIcono(Iconos.Borrar, "Borrar", tinta = MaterialTheme.colorScheme.error) { pagina.borrarObjeto(elegido) }
+    }
+    if (eligiendoColor && texto != null) {
+        SelectorColor(texto.color, { eligiendoColor = false }) { pagina.cambiarTexto(elegido, texto.copy(color = it)) }
+    }
+}

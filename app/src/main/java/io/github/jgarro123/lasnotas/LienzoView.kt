@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.content.res.Configuration
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.RenderNode
 import android.os.Build
 import android.os.SystemClock
@@ -101,6 +103,20 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     /** Si hay página siguiente (1) o anterior (-1), y cómo ir. Lo pone la pantalla. */
     var hayPagina: (paso: Int) -> Boolean = { false }
     var irAPagina: (paso: Int) -> Unit = {}
+
+    /** Empieza o termina un toque que no es de la mano apoyada. Al empezar no se puede hacer nada que tarde. */
+    var alTocar: () -> Unit = {}
+    var alSoltar: () -> Unit = {}
+
+    /**
+     * Dónde está en la pantalla lo elegido con el lazo o con las imágenes, o null. Solo avisa con esas
+     * herramientas: al escribir no se llama nunca.
+     */
+    var alMoverMarco: (RectF?) -> Unit = {}
+    private val esquinas = FloatArray(8)
+    private val mesaColor = colorMesa(
+        resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
+    )
 
     private val densidad = resources.displayMetrics.density
     private val gestos = Gestos(densidad, Movimiento())
@@ -245,11 +261,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         Escritura.marcar()
         predictor.record(evento)
         when (evento.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> alBajar(evento)
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (evento.actionMasked == MotionEvent.ACTION_DOWN && !esLaMano(evento)) alTocar()
+                alBajar(evento)
+            }
             MotionEvent.ACTION_MOVE -> alMover(evento)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> alLevantar(evento)
             MotionEvent.ACTION_CANCEL -> cancelar(evento)
         }
+        if (evento.actionMasked == MotionEvent.ACTION_UP || evento.actionMasked == MotionEvent.ACTION_CANCEL) alSoltar()
         return true
     }
 
@@ -339,6 +359,14 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     @SuppressLint("WrongConstant") // el tipo de la palma existe, pero no es público
     internal fun esPalma(evento: MotionEvent, i: Int) =
         evento.getToolType(i) == TIPO_PALMA || evento.getTouchMajor(i) > PALMA * densidad
+
+    /** El toque es de la mano que se apoya, no de quien quiere tocar algo. */
+    internal fun esLaMano(evento: MotionEvent): Boolean {
+        if (evento.flags and MotionEvent.FLAG_CANCELED != 0) return true
+        return (0 until evento.pointerCount).any { i ->
+            esPalma(evento, i) || evento.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER && lapizCerca(evento.eventTime)
+        }
+    }
 
     /** El lápiz escribe o acaba de estar encima: lo que toque ahora la pantalla es la mano. */
     internal fun lapizCerca(t: Long) = puntero != NINGUNO && escribeElLapiz || gestos.lapizCerca(t)
@@ -461,6 +489,18 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         canvas.concat(aVista)
         utensilio.dibujar(canvas)
         canvas.restore()
+        alMoverMarco(utensilio.marco?.let(::enVista))
+    }
+
+    private fun enVista(marco: Recuadro): RectF {
+        marco.esquinas().forEachIndexed { i, p ->
+            esquinas[2 * i] = p.x
+            esquinas[2 * i + 1] = p.y
+        }
+        aVista.mapPoints(esquinas)
+        val xs = esquinas.filterIndexed { i, _ -> i % 2 == 0 }
+        val ys = esquinas.filterIndexed { i, _ -> i % 2 == 1 }
+        return RectF(xs.min(), ys.min(), xs.max(), ys.max())
     }
 
     // --- El lápiz se acerca sin tocar ---
@@ -619,7 +659,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
 
         override fun onDraw(canvas: Canvas) {
-            canvas.drawColor(0xFFD9DCE1.toInt())
+            canvas.drawColor(mesaColor)
             canvas.save()
             canvas.concat(aVista)
             canvas.drawRect(0f, 0f, ancho, alto, papel)

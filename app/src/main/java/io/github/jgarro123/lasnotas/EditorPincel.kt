@@ -185,7 +185,6 @@ private fun Controles(
 
     if (eligiendoColor) {
         SelectorColor(ajuste.color, { eligiendoColor = false }) {
-            eligiendoColor = false
             alCambiar(ajuste.copy(color = it))
         }
     }

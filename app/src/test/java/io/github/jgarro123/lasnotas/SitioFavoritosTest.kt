@@ -54,32 +54,26 @@ class SitioFavoritosTest {
         sitio.esquina(56, 56, 1f, 1f)
         assertEquals(antes, sitio.partes(56, 56, 8, 8, antes))
     }
-}
 
-class FiguritasTest {
-    /** Los extremos de las líneas, que bastan para ver si algo se sale. */
-    private fun puntos(camino: String): List<Pair<Float, Float>> {
-        val numeros = Regex("-?[\\d.]+").findAll(camino.replace(Regex("[HVA][^A-Z]*"), "")).map { it.value.toFloat() }.toList()
-        return numeros.chunked(2).map { it[0] to it[1] }
+    @Test fun alSoltarlaEnUnBordeQuedaDePie() {
+        val sitio = SitioFavoritos(Zona(0, 0, 1000, 800), emptyList())
+        val acostada = AjustesFavoritos(horizontal = true, x = 0.5f)
+        val izquierda = sitio.soltada(300, 60, 0, 370, dedo = 20, orilla = 72, antes = acostada)
+        assertEquals(false to 0f, izquierda.horizontal to izquierda.x)
+        val derecha = sitio.soltada(300, 60, 700, 370, dedo = 990, orilla = 72, antes = acostada)
+        assertEquals(false to 1f, derecha.horizontal to derecha.x)
     }
 
-    @Test fun cadaInstrumentoTieneSuDibujoYSeTine() {
-        assertEquals(TipoPincel.entries.size, TipoPincel.entries.map { it.figura }.distinct().size)
-        for (tipo in TipoPincel.entries) {
-            val figura = tipo.figura
-            assertTrue(tipo.name, figura.partes.any { it.material == Material.TINTA })
-            val lado = 0f..DibujoInstrumento.LADO
-            assertTrue(tipo.name, puntos(figura.muestra).all { (x, y) -> x in lado && y in lado })
-        }
+    @Test fun alSoltarlaEnMedioQuedaAcostadaDondeEstabaElAsa() {
+        val sitio = SitioFavoritos(Zona(0, 0, 1000, 800), emptyList())
+        val nueva = sitio.soltada(60, 300, 350, 200, dedo = 380, orilla = 72, antes = AjustesFavoritos(horizontal = false))
+        assertEquals(true, nueva.horizontal)
+        assertEquals(350 to 200, sitio.esquina(300, 60, nueva.x, nueva.y))
     }
 
-    @Test fun unPincelMasGruesoSeVeMasGrueso() {
-        for (tipo in TipoPincel.entries) {
-            val fino = AjustePincel(tipo, grosor = tipo.grosores.start)
-            val grueso = AjustePincel(tipo, grosor = tipo.grosores.endInclusive)
-            assertEquals(0f to 1f, fino.parteGrosor to grueso.parteGrosor)
-            val figura = tipo.figura
-            if (figura.anchos != null) assertTrue(figura.ancho(0f)!! < figura.ancho(1f)!!)
-        }
+    @Test fun moverlaSinCambiarDePosturaSoloCambiaElSitio() {
+        val sitio = SitioFavoritos(Zona(0, 0, 1000, 800), emptyList())
+        val antes = AjustesFavoritos(horizontal = false, x = 1f, y = 0f)
+        assertEquals(antes.copy(y = 1f), sitio.soltada(60, 300, 940, 500, dedo = 970, orilla = 72, antes = antes))
     }
 }

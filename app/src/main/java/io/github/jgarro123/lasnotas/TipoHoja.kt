@@ -175,7 +175,6 @@ private fun ControlesGuias(papel: Papel, elegir: (Papel) -> Unit) {
     }
     if (otroColor) {
         SelectorColor(papel.color, { otroColor = false }) {
-            otroColor = false
             elegir(papel.conColor(it))
         }
     }

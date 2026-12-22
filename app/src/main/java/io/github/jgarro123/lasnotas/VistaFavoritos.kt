@@ -5,13 +5,11 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.widget.FrameLayout
-import androidx.core.graphics.Insets
 import kotlin.math.abs
 
 /**
- * Sostiene la barra flotante de favoritos: la coloca, la deja arrastrar por su asa y descarta los toques de
- * la mano. Es una vista pequeña al lado del lienzo, no encima: lo que toca fuera de ella no pasa por aquí.
+ * Sostiene la nube: la coloca y la deja arrastrar por su asa. En un borde lateral se pone de pie y en
+ * cualquier otro sitio, acostada.
  *
  * @param esquivar vistas hermanas que no puede tapar, todas pegadas arriba.
  */
@@ -19,17 +17,14 @@ import kotlin.math.abs
 class VistaFavoritos(
     context: Context,
     private val pagina: Pagina,
-    private val lienzo: LienzoView,
+    lienzo: LienzoView,
     private val esquivar: List<View>,
     contenido: View,
-) : FrameLayout(context) {
-    private val densidad = resources.displayMetrics.density
-    private val margen = (8 * densidad).toInt()
+) : VistaFlotante(context, lienzo, contenido) {
     private val asa = ASA * densidad
     private val holgura = ViewConfiguration.get(context).scaledTouchSlop
-    private var bordes = Insets.NONE
 
-    // Dónde empezó el arrastre, en píxeles de la pantalla, y dónde estaba la barra.
+    // Dónde empezó el arrastre, en píxeles de la pantalla, y dónde estaba la nube.
     private var desdeX = 0f
     private var desdeY = 0f
     private var esquinaX = 0f
@@ -37,18 +32,8 @@ class VistaFavoritos(
     private var enElAsa = false
     private var arrastrando = false
 
-    /** El toque resultó ser de la mano: se ignora hasta que se levante. */
-    private var descartado = false
-
     init {
-        addView(contenido, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         esquivar.forEach { it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> colocar() } }
-    }
-
-    /** Lo que ocupan las barras del sistema sobre la zona de la hoja. */
-    fun apartar(nuevos: Insets) {
-        bordes = nuevos
-        colocar()
     }
 
     private fun sitio(): SitioFavoritos? {
@@ -71,52 +56,13 @@ class VistaFavoritos(
         )
     }
 
-    override fun onLayout(cambio: Boolean, izquierda: Int, arriba: Int, derecha: Int, abajo: Int) {
-        super.onLayout(cambio, izquierda, arriba, derecha, abajo)
-        colocar()
-    }
-
-    private fun colocar() {
+    override fun colocar() {
         val sitio = sitio() ?: return
         // Hay más o menos espacio que cuando se midió. No se puede pedir en medio de una colocación.
         if (medidaCon != sitio.anchoMaximo to sitio.altoMaximo) post(::requestLayout)
         if (arrastrando) return
         val (x, y) = pagina.ajustes.favoritos.let { sitio.esquina(width, height, it.x, it.y) }
         ponerEn(x, y)
-    }
-
-    private fun ponerEn(x: Int, y: Int) {
-        translationX = x.toFloat()
-        translationY = y.toFloat()
-    }
-
-    // --- Toques ---
-
-    /**
-     * La mano que se apoya mientras se escribe no elige nada. Si al bajar ya se sabe, el toque se rechaza
-     * y Android se lo da al lienzo, igual que si la barra no estuviera: así tampoco corta el trazo.
-     */
-    override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
-        if (evento.actionMasked == MotionEvent.ACTION_DOWN) {
-            descartado = false
-            if (esLaMano(evento)) return false
-        }
-        if (descartado) return true
-        if (esLaMano(evento)) {
-            descartado = true
-            val fin = MotionEvent.obtain(evento).apply { action = MotionEvent.ACTION_CANCEL }
-            super.dispatchTouchEvent(fin)
-            fin.recycle()
-            return true
-        }
-        return super.dispatchTouchEvent(evento)
-    }
-
-    private fun esLaMano(evento: MotionEvent): Boolean {
-        if (evento.flags and MotionEvent.FLAG_CANCELED != 0) return true
-        return (0 until evento.pointerCount).any { i ->
-            lienzo.esPalma(evento, i) || evento.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER && lienzo.lapizCerca(evento.eventTime)
-        }
     }
 
     override fun onInterceptTouchEvent(evento: MotionEvent): Boolean {
@@ -149,8 +95,11 @@ class VistaFavoritos(
             MotionEvent.ACTION_UP -> {
                 arrastrando = false
                 if (sitio != null) {
-                    val favoritos = sitio.partes(width, height, translationX.toInt(), translationY.toInt(), pagina.ajustes.favoritos)
-                    pagina.ajustes = pagina.ajustes.copy(favoritos = favoritos) // se guarda solo
+                    // El dedo llega al borde aunque la nube, acostada, ya no pueda avanzar más.
+                    val dedo = (translationX + evento.x).toInt()
+                    val antes = pagina.ajustes.favoritos
+                    val nuevos = sitio.soltada(width, height, translationX.toInt(), translationY.toInt(), dedo, (ORILLA * densidad).toInt(), antes)
+                    if (nuevos == antes) colocar() else pagina.ajustes = pagina.ajustes.copy(favoritos = nuevos) // se guarda solo
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -162,7 +111,10 @@ class VistaFavoritos(
     }
 
     private companion object {
-        /** Lo que mide el asa, en dp, con el borde de la barra. */
-        const val ASA = 52
+        /** Lo que mide el asa, en dp. */
+        const val ASA = 48
+
+        /** Hasta dónde llega el borde lateral, en dp, al soltarla. */
+        const val ORILLA = 72
     }
 }

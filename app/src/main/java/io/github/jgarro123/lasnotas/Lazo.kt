@@ -98,6 +98,8 @@ class Lazo(private val mesa: Mesa) : Utensilio {
 
     override val ocultos: Set<Trazo> get() = vuelo?.conjunto.orEmpty()
 
+    override val marco get() = if (camino != null || agarre != null || vuelo != null) null else seleccion.recuadro?.let(::marcoDe)
+
     // --- Toques ---
 
     override fun bajar(x: Float, y: Float) {

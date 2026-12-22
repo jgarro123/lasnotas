@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fijos, para que Compose reconozca cada zona y recupere lo que se estaba editando si Android recrea la pantalla. -->
+<resources>
+    <item name="zona_barra" type="id" />
+    <item name="zona_avisos" type="id" />
+    <item name="zona_panel" type="id" />
+    <item name="zona_nube" type="id" />
+    <item name="zona_opciones" type="id" />
+</resources>

@@ -1,20 +1,21 @@
 package io.github.jgarro123.lasnotas
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -27,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
@@ -39,129 +41,158 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import kotlin.math.roundToInt
 
 /** Lo que mide cada botón de la barra: el mínimo cómodo para el dedo. */
 val BOTON = 48.dp
 
-private const val MAXIMO_FAVORITOS = 4
-
-/** Qué cabe en la barra además de las herramientas. Las medidas están en dp. */
-data class Reparto(
-    /** Si se ven los botones de página. Si no, están en el menú. */
-    val paginas: Boolean,
-    val favoritos: Int,
-    /** Lo que queda para el nombre del cuaderno; 0 si no cabe. */
-    val titulo: Int,
-)
-
-/**
- * [largo]: lo que mide la barra en su dirección. [letra]: cuánto agrandó la letra el usuario. Primero
- * van las páginas, luego los pinceles favoritos y, si sobra, el nombre.
- */
-fun repartir(largo: Int, favoritos: Int, letra: Float): Reparto {
-    val libre = largo - 8 * 48 // volver, cuatro herramientas, deshacer, rehacer y el menú
-    val conPaginas = 3 * 48 + (64 * letra).roundToInt()
-    val paginas = libre >= conPaginas
-    val resto = if (paginas) libre - conPaginas else libre
-    val caben = minOf(favoritos, MAXIMO_FAVORITOS, resto.coerceAtLeast(0) / 48)
-    val titulo = (resto - caben * 48).coerceAtMost(280)
-    return Reparto(paginas, caben, if (titulo >= 100) titulo else 0)
-}
-
 val insetsBarra @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 
-/** Una sola fila, o columna si está a un lado. Lo del centro se desplaza si no cabe. */
+/**
+ * Un botón de la barra o de la nube. Su nombre se lee en voz alta y aparece al mantenerlo pulsado. [alTocar]
+ * recibe dónde está su centro, en píxeles desde la izquierda, para desplegar algo debajo.
+ */
 @Composable
-fun Tira(vertical: Boolean, inicio: @Composable () -> Unit, centro: @Composable () -> Unit, fin: @Composable () -> Unit) {
-    val desplazamiento = rememberScrollState()
-    if (vertical) {
-        Column(Modifier.fillMaxHeight().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            inicio()
-            Column(Modifier.weight(1f).verticalScroll(desplazamiento), horizontalAlignment = Alignment.CenterHorizontally) { centro() }
-            fin()
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            inicio()
-            Row(Modifier.weight(1f).horizontalScroll(desplazamiento), verticalAlignment = Alignment.CenterVertically) { centro() }
-            fin()
+private fun Boton(
+    nombre: String,
+    activo: Boolean,
+    /** Null si es una acción y no algo que se elige. */
+    elegido: Boolean?,
+    estado: String?,
+    alterna: Boolean,
+    medida: DpSize,
+    /** Dónde va la raya que lo señala: del lado contrario a la hoja. */
+    raya: Alignment,
+    alTocar: (Int) -> Unit,
+    contenido: @Composable BoxScope.() -> Unit,
+) = Rotulo(nombre) {
+    val sitio = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val tocar = {
+        val c = sitio[0]?.takeIf { it.isAttached }
+        alTocar(if (c == null) 0 else (c.positionInWindow().x + c.size.width / 2f).roundToInt())
+    }
+    val toque = when {
+        elegido == null -> Modifier.clickable(activo, role = Role.Button, onClick = tocar)
+        alterna -> Modifier.toggleable(elegido, activo, Role.Switch) { tocar() }
+        else -> Modifier.selectable(elegido, activo, Role.RadioButton, onClick = tocar)
+    }
+    Box(
+        Modifier.size(medida).onGloballyPositioned { sitio[0] = it }.clipToBounds().then(toque).semantics {
+            contentDescription = nombre
+            if (estado != null) stateDescription = estado
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        contenido()
+        if (elegido == true) {
+            val acostada = raya == Alignment.BottomCenter
+            Box(Modifier.align(raya).size(if (acostada) DpSize(26.dp, 3.dp) else DpSize(3.dp, 26.dp)).background(ESMERALDA, CircleShape))
         }
     }
 }
 
-/** Un botón con icono. Su nombre se lee en voz alta y aparece al mantenerlo pulsado. */
 @Composable
 fun BotonIcono(
     icono: ImageVector,
     nombre: String,
     activo: Boolean = true,
-    /** Null si no es una herramienta que se elige. */
-    elegido: Boolean? = null,
+    tinta: Color = Color.Unspecified,
+    alTocar: (Int) -> Unit,
+) = Boton(nombre, activo, null, null, false, DpSize(BOTON, BOTON), Alignment.BottomCenter, alTocar) {
+    val color = tinta.takeOrElse { LocalContentColor.current }
+    Icon(icono, null, tint = if (activo) color else color.copy(alpha = 0.38f))
+}
+
+/**
+ * Un pincel con su color o, sin [tipo], el borrador. Asoma la punta y, elegido, sale un poco más. [giro]: 0 de
+ * pie, 90 con la punta a la derecha y -90 a la izquierda. [grueso]: lo que mide la barra que lo contiene.
+ */
+@Composable
+fun BotonInstrumento(
+    tipo: TipoPincel?,
+    color: Int,
+    nombre: String,
+    elegido: Boolean?,
+    giro: Float = 0f,
+    grueso: Dp = BOTON,
     estado: String? = null,
-    /** El color de la tinta, debajo del icono. */
-    tinta: Int? = null,
-    alTocar: () -> Unit,
-) = Rotulo(nombre) {
-    val colores = MaterialTheme.colorScheme
-    val toque = if (elegido == null) Modifier.clickable(activo, role = Role.Button, onClick = alTocar)
-    else Modifier.selectable(elegido, activo, Role.RadioButton, onClick = alTocar)
-    Box(
-        Modifier
-            .size(BOTON)
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (elegido == true) colores.secondaryContainer else Color.Transparent)
-            .then(toque)
-            .semantics {
-                contentDescription = nombre
-                if (estado != null) stateDescription = estado
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        val color = if (elegido == true) colores.onSecondaryContainer else colores.onSurface
-        Icon(icono, null, tint = if (activo) color else color.copy(alpha = 0.38f))
-        if (tinta != null) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(22.dp, 4.dp).background(Color(tinta), CircleShape))
-        }
+    alTocar: (Int) -> Unit,
+) {
+    val raya = if (giro == 0f) Alignment.BottomCenter else if (giro > 0) Alignment.CenterStart else Alignment.CenterEnd
+    val medida = if (giro == 0f) DpSize(BOTON, grueso) else DpSize(grueso, BOTON)
+    Boton(nombre, true, elegido, estado, false, medida, raya, alTocar) {
+        // Cuánto baja su centro respecto al del botón para que la punta quede a esa distancia del borde.
+        val baja = (if (elegido == true) 4.dp else 10.dp) + MEDIDA_INSTRUMENTO.height / 2 - grueso / 2
+        val sitio = if (giro == 0f) Modifier.offset(y = baja) else Modifier.offset(x = if (giro > 0) -baja else baja)
+        Instrumento(tipo, color, sitio.rotate(giro).requiredSize(MEDIDA_INSTRUMENTO))
     }
 }
 
-/** Un pincel favorito, a un toque. */
-@Composable
-fun BotonFavorito(favorito: AjustePincel, estuche: Estuche, elegido: Boolean, alTocar: () -> Unit) =
-    BotonFigurita(favorito, "${estuche.nombreDe(favorito)}, favorito", elegido, alTocar)
-
-/** Un botón con la figura de un instrumento. [elegido] es null si no es algo que se elige. */
-@Composable
-fun BotonFigurita(pincel: AjustePincel, nombre: String, elegido: Boolean?, alTocar: () -> Unit) = Rotulo(nombre) {
-    val toque = if (elegido == null) Modifier.clickable(role = Role.Button, onClick = alTocar)
-    else Modifier.selectable(elegido, role = Role.RadioButton, onClick = alTocar)
-    Box(
-        Modifier
-            .size(BOTON)
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (elegido == true) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .then(toque)
-            .semantics { contentDescription = nombre },
-        contentAlignment = Alignment.Center,
-    ) {
-        // Elegido, el fondo se ve como un marco alrededor.
-        Figurita(pincel, 40.dp, sobrePapel = elegido == true)
+/** El icono de cada herramienta. Null si se dibuja de otra forma: ver [CaraUtil]. */
+private val Util.icono: ImageVector?
+    get() = when (this) {
+        Util.BORRADOR, Util.COLOR, Util.GROSOR -> null
+        Util.LAZO -> Iconos.Lazo
+        Util.IMAGEN -> Iconos.Imagen
+        Util.TEXTO -> Iconos.Texto
+        Util.HOJA -> Iconos.Hoja
+        Util.NUEVA_PAGINA -> Iconos.NuevaPagina
+        Util.ZOOM -> Iconos.Candado
+        Util.DEDO -> Iconos.Dedo
+        Util.PDF -> Iconos.Exportar
+        Util.PANTALLA_COMPLETA -> Iconos.PantallaCompleta
     }
+
+/** El dibujo de una herramienta, sin nombre. [color]: el del pincel elegido. */
+@Composable
+fun CaraUtil(util: Util, color: Int) = when (util) {
+    Util.BORRADOR -> Instrumento(null, 0)
+    Util.COLOR -> Gota(color)
+    Util.GROSOR -> {
+        val tinta = LocalContentColor.current
+        Canvas(Modifier.size(24.dp)) {
+            listOf(5f to 1.2f, 11f to 2.6f, 18.5f to 5f).forEach { (y, grosor) ->
+                drawLine(tinta, Offset(4.dp.toPx(), y.dp.toPx()), Offset(20.dp.toPx(), y.dp.toPx()), grosor.dp.toPx(), StrokeCap.Round)
+            }
+        }
+    }
+    else -> Icon(util.icono!!, null)
+}
+
+@Composable
+fun BotonUtil(mando: Mando, util: Util, giro: Float = 0f, grueso: Dp = BOTON, estado: String? = null, alTocar: (Int) -> Unit) {
+    val elegido = mando.estado(util)
+    val color = mando.pagina.estuche.actual.color
+    if (util == Util.BORRADOR) return BotonInstrumento(null, 0, util.nombre, elegido, giro, grueso, estado, alTocar)
+    val raya = if (giro == 0f) Alignment.BottomCenter else if (giro > 0) Alignment.CenterStart else Alignment.CenterEnd
+    val nombre = when (util) {
+        Util.COLOR -> "Color: ${nombreDeColor(color)}"
+        Util.GROSOR -> "Grosor: %.1f".format(mando.pagina.estuche.actual.grosor)
+        else -> util.nombre
+    }
+    val medida = if (giro == 0f) DpSize(BOTON, grueso) else DpSize(grueso, BOTON)
+    Boton(nombre, true, elegido, estado, util == Util.ZOOM || util == Util.DEDO, medida, raya, alTocar) { CaraUtil(util, color) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -173,31 +204,7 @@ private fun Rotulo(nombre: String, contenido: @Composable () -> Unit) = TooltipB
     content = contenido,
 )
 
-/**
- * Flota sobre la hoja con las opciones de la herramienta. Admite contenidos de cualquier tamaño: a lo
- * ancho se desplazan ellos y a lo alto se desplaza el panel, así que no deben traer su propio
- * desplazamiento vertical. Si no hay nada que mostrar, no ocupa sitio.
- */
-@Composable
-fun PanelFlotante(contenido: @Composable () -> Unit) {
-    BoxWithConstraints {
-        val alto = maxHeight / 2
-        Surface(Modifier.conMargen(8.dp, 8.dp), MaterialTheme.shapes.large, tonalElevation = 3.dp, shadowElevation = 4.dp) {
-            Column(Modifier.conMargen(8.dp, 4.dp).heightIn(max = alto).verticalScroll(rememberScrollState())) { contenido() }
-        }
-    }
-}
-
-/** Como `padding`, pero desaparece si el contenido está vacío. */
-private fun Modifier.conMargen(horizontal: Dp, vertical: Dp) = layout { contenido, limites ->
-    val h = horizontal.roundToPx()
-    val v = vertical.roundToPx()
-    val puesto = contenido.measure(limites.offset(-2 * h, -2 * v))
-    if (puesto.width == 0 || puesto.height == 0) layout(0, 0) {}
-    else layout(puesto.width + 2 * h, puesto.height + 2 * v) { puesto.place(h, v) }
-}
-
-/** La única barra que queda en pantalla completa. */
+/** Con la nube, lo único que queda en pantalla completa. */
 @Composable
 fun SalirPantallaCompleta(pagina: Pagina) {
     if (!pagina.pantallaCompleta || pagina.hoja == null) return
@@ -210,15 +217,13 @@ fun SalirPantallaCompleta(pagina: Pagina) {
     }
 }
 
-/** Lo que se elige una vez y se olvida: dónde va la barra y qué hace el lápiz. */
+/** Lo que se elige una vez y se olvida: qué hacen el lápiz y los dedos. */
 @Composable
 fun DialogoAjustes(ajustes: Ajustes, cerrar: () -> Unit, cambiar: (Ajustes) -> Unit) = AlertDialog(
     onDismissRequest = cerrar,
-    title = { Text("Barra, lápiz y gestos") },
+    title = { Text("Lápiz y gestos") },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Grupo("Barra de herramientas")
-            LadoBarra.entries.forEach { Eleccion(it.nombre, ajustes.lado == it) { cambiar(ajustes.copy(lado = it)) } }
             Grupo("Botón del lápiz")
             BotonLapiz.entries.forEach { Eleccion(it.nombre, ajustes.boton == it) { cambiar(ajustes.copy(boton = it)) } }
             Text(
@@ -254,7 +259,7 @@ private fun Eleccion(nombre: String, elegida: Boolean, alTocar: () -> Unit) = Ro
 }
 
 @Composable
-private fun Interruptor(nombre: String, puesto: Boolean, alCambiar: (Boolean) -> Unit) = Row(
+internal fun Interruptor(nombre: String, puesto: Boolean, alCambiar: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = BOTON).toggleable(puesto, role = Role.Switch, onValueChange = alCambiar),
     verticalAlignment = Alignment.CenterVertically,
 ) {

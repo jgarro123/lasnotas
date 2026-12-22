@@ -111,7 +111,7 @@ data class AjustePincel(
     val color: Int = tipo.color,
     val grosor: Float = tipo.inicial,
     val rasgos: Rasgos = tipo.rasgos,
-) {
+) : Favorito {
     /** El color de la tinta. El resaltador siempre es translúcido, aunque el guardado sea opaco. */
     val colorTinta get() = conOpacidad(rasgos.opacidad)
 
@@ -134,7 +134,7 @@ data class AjustePincel(
      * Los pinceles de siempre se escriben como siempre. Los demás llevan todos sus rasgos: si algún
      * día cambian los valores habituales, lo ya escrito no cambia.
      */
-    fun aJson(): JSONObject = JSONObject()
+    override fun aJson(): JSONObject = JSONObject()
         .put("tipo", tipo.name)
         .put("color", "#%08X".format(color))
         .put("grosor", grosor.toDouble())
@@ -183,7 +183,8 @@ data class PincelPropio(val id: String, val nombre: String, val ajuste: AjustePi
 data class Estuche(
     val elegido: TipoPincel = TipoPincel.PLUMA,
     private val ajustes: Map<TipoPincel, AjustePincel> = emptyMap(),
-    val favoritos: List<AjustePincel> = emptyList(),
+    /** Lo que está en la nube, en su orden: pinceles, colores y otras herramientas. */
+    val favoritos: List<Favorito> = emptyList(),
     val propios: List<PincelPropio> = emptyList(),
     /** Un pincel con rasgos propios. Va aparte para que los de fábrica sigan siendo de fábrica. */
     private val enUso: AjustePincel? = null,
@@ -213,12 +214,17 @@ data class Estuche(
     fun usarFavorito(favorito: AjustePincel) = propios.find { it.ajuste == favorito }?.let(::usarPropio) ?: usar(favorito)
 
     /** «Pluma 3,5», o el nombre que le puso el usuario. */
-    fun nombreDe(ajuste: AjustePincel) =
-        propios.find { it.ajuste == ajuste }?.nombre ?: "${ajuste.tipo.nombre} %.1f".format(ajuste.grosor)
+    fun nombreDe(favorito: Favorito) = when (favorito) {
+        is AjustePincel -> propios.find { it.ajuste == favorito }?.nombre ?: "${favorito.tipo.nombre} %.1f".format(favorito.grosor)
+        is Tinta -> "Color ${nombreDeColor(favorito.color)}"
+        is Util -> favorito.nombre
+    }
 
-    fun conFavoritos(lista: List<AjustePincel>) = copy(favoritos = lista.distinct())
+    fun conFavoritos(lista: List<Favorito>) = copy(favoritos = lista.distinct())
 
-    fun alternarFavorito() = copy(favoritos = if (actualEsFavorito) favoritos - actual else favoritos + actual)
+    fun alternar(favorito: Favorito) = copy(favoritos = if (favorito in favoritos) favoritos - favorito else favoritos + favorito)
+
+    fun alternarFavorito() = alternar(actual)
 
     /** Lo añade o reemplaza al que tenga el mismo id, y lo deja elegido. */
     fun guardarPropio(propio: PincelPropio): Estuche {
@@ -276,7 +282,7 @@ data class Estuche(
                 Estuche(
                     elegido = enUso?.tipo ?: TipoPincel.entries.find { it.name == json.optString("elegido") } ?: TipoPincel.PLUMA,
                     ajustes = leer(json.optJSONArray("ajustes"), AjustePincel::deJson).associateBy { it.tipo },
-                    favoritos = leer(json.optJSONArray("favoritos"), AjustePincel::deJson).distinct(),
+                    favoritos = leer(json.optJSONArray("favoritos"), ::favoritoDeJson).distinct(),
                     propios = leer(json.optJSONArray("propios"), PincelPropio::deJson).distinctBy { it.id },
                     enUso = enUso,
                     propioId = if (enUso == null) null else json.optString("propioId").ifEmpty { null },

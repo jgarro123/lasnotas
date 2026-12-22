@@ -1,0 +1,50 @@
+# Reglas de la pantalla de escritura
+
+Cómo están hechas la barra, la nube y sus paneles, y qué respetar al añadir algo. La muestra aprobada es [escritura.html](escritura.html).
+
+## Las partes
+
+| Parte | Qué es | Archivo |
+|---|---|---|
+| Barra | Una línea de 48 dp, fija arriba, con todas las herramientas. Es donde se configura todo | `Interfaz.kt` |
+| Panel | Lo que se despliega bajo el botón tocado. Uno a la vez | `Paneles.kt`, `VistaPanel` |
+| Nube | Los favoritos, flotando. Solo se usan: aquí no se configura nada | `Nube.kt`, `VistaFavoritos.kt` |
+| Opciones | Lo que se puede hacer con lo elegido con el lazo, o con una imagen o un texto, a su lado | `Opciones.kt`, `VistaOpciones` |
+| Avisos | La franja de MI lector y lo que no se pudo guardar | `AvisosHoja` |
+
+`Mando.kt` decide qué hace cada botón, esté en la barra o en la nube.
+
+## Cómo se comporta
+
+- El primer toque elige; el segundo, sobre un pincel o el borrador, abre sus ajustes. En imagen y texto, el segundo añade.
+- Escribir en la hoja cierra el panel. El toque del lápiz solo lo esconde; lo demás se hace al levantarlo.
+- La nube admite pinceles (con su color y grosor; se puede repetir el tipo), colores y herramientas. En un borde lateral queda de pie y en medio, acostada. Tocar el asa la pliega.
+- Un color se aplica al tocarlo, sin «Aceptar». Al mezclar, al levantar el dedo.
+- Con menos de 600 dp de ancho, las páginas y «Mi nube» pasan al menú.
+
+## Añadir una herramienta
+
+1. Su línea en `Util` (`Utiles.kt`), en el grupo que le toque. El nombre en mayúsculas se guarda: no se cambia después.
+2. Su icono en `Util.icono` (`BarraEditor.kt`).
+3. Qué hace, en `Mando.usar`.
+
+Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
+
+## Colores y medidas
+
+`Tema.kt` tiene todos los de las barras: blanco o casi negro, y esmeralda `#048464` solo para lo elegido. El vino `#4C042C` es solo para MI lector. Los cuadernos siguen con sus colores de siempre.
+
+- Botones de 48 dp. La raya esmeralda marca lo elegido, y el pincel además asoma 6 dp más: nunca depende solo del color.
+- Paneles con esquinas de 22 dp y seis colores por fila.
+- Iconos propios de línea fina en `Iconos.kt`, sobre una cuadrícula de 24.
+- Todo botón tiene nombre para el lector de pantalla.
+
+## Los pinceles
+
+Cada uno son dos imágenes en `res/drawable-nodpi`: `pincel_x_tinta`, que toma el color, y encima `pincel_x`, el cuerpo. Los originales están en [pinceles/](pinceles/). Se hicieron con una IA de imágenes: antes de publicar hay que confirmar que permite usarlos en una app pública.
+
+## Lo que no se puede romper
+
+- Nada se recompone ni se anima mientras el lápiz escribe.
+- Lo que flota son vistas de Android al lado del lienzo, no encima: rechazan la mano apoyada y le pasan el toque.
+- Lo guardado por versiones anteriores se sigue leyendo; lo que no se entiende se omite sin perder lo demás.

@@ -25,6 +25,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     /** El objeto como va quedando. Null hasta que el toque se mueve de verdad. */
     private var provisional: Objeto? = null
     override val cambiados get() = provisional?.let { mapOf(it.id to it) }.orEmpty()
+    override val marco get() = if (arrastre != null) null else pagina.elegido?.marco
 
     private val linea = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
