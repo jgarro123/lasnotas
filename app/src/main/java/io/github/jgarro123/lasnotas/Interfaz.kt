@@ -3,7 +3,6 @@ package io.github.jgarro123.lasnotas
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -42,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,13 +49,11 @@ import androidx.compose.ui.unit.dp
 import io.github.jgarro123.lasnotas.almacen.Cuaderno
 import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
 import io.github.jgarro123.lasnotas.almacen.esEnlazado
-import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONException
 
 @Composable
 fun Barra(
@@ -328,39 +323,6 @@ fun Avisos(libreta: Libreta) {
 @Composable
 private fun Opcion(texto: String, elegida: Boolean, alTocar: () -> Unit) =
     FilterChip(elegida, alTocar, { Text(texto) })
-
-/** Se consulta una vez por pantalla, no cada vez que se vuelve a los cuadernos. */
-@Composable
-fun buscarVersionNueva(): Actualizacion? {
-    var nueva by remember { mutableStateOf<Actualizacion?>(null) }
-    LaunchedEffect(Unit) { nueva = withContext(Dispatchers.IO) { comprobar() } }
-    return nueva
-}
-
-@Composable
-fun AvisoActualizacion(nueva: Actualizacion?) {
-    val navegador = LocalUriHandler.current
-    nueva?.let {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Hay una versión nueva: ${it.version}")
-            Button({ navegador.openUri(it.url) }) { Text("Descargar") }
-        }
-    }
-}
-
-/** Sin internet no se molesta: se volverá a comprobar la próxima vez que se abra la app. */
-private fun comprobar(): Actualizacion? = try {
-    buscarActualizacion(BuildConfig.VERSION_NAME)
-} catch (error: IOException) {
-    Log.w("Actualizaciones", "Sin respuesta de GitHub", error)
-    null
-} catch (error: JSONException) {
-    Log.w("Actualizaciones", "Respuesta de GitHub inesperada", error)
-    null
-}
 
 @Composable
 fun PanelMedidor(pagina: Pagina) {
