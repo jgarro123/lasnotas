@@ -228,7 +228,10 @@ class RemotoDrive(
     private fun tipo(ruta: String) = when (ruta.substringAfterLast('.')) {
         "svg" -> "image/svg+xml"
         "pdf" -> "application/pdf"
-        else -> "application/gzip"
+        "gz" -> "application/gzip"
+        "jpg" -> "image/jpeg"
+        // Los demás son imágenes: su extensión es el nombre de su tipo.
+        else -> "image/${ruta.substringAfterLast('.')}"
     }
 
     private fun codificar(texto: String) = URLEncoder.encode(texto, "UTF-8")

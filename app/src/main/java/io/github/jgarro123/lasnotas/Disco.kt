@@ -20,5 +20,6 @@ object Disco {
         File(contexto.filesDir, "notas"),
         leerOCrearDispositivoId(File(contexto.noBackupFilesDir, "dispositivo")),
         lectorPdf = LectorPdfAndroid,
+        lectorImagen = LectorImagenAndroid,
     ).also { almacen = it }
 }

@@ -140,6 +140,7 @@ object Drive {
         ContornoTinta,
         puedeSeguir = puedeSeguir,
         pdf = { crearPdf(it, ContornoTinta) },
+        reducidas = { archivo -> almacen.imagen(archivo)?.let(::reducirImagen) },
     )
 
     private fun anotar(r: Resultado) {

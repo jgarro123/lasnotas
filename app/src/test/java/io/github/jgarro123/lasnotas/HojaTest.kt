@@ -3,6 +3,7 @@ package io.github.jgarro123.lasnotas
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
+import io.github.jgarro123.lasnotas.almacen.texto
 import io.github.jgarro123.lasnotas.almacen.trazo
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -31,12 +32,15 @@ class HojaTest {
 
     private fun abrir(): Hoja<Letra> {
         val almacen = almacenDePrueba(carpeta.root, prefijo = "otro")
-        val guardados = almacen.leerTrazos(paginaId)
+        val contenido = almacen.leerPagina(paginaId)
+        val guardados = contenido.trazos
         return Hoja(
             paginaId, guardados.map { Letra(it.id, it) }, SesionPagina(almacen, paginaId, Runnable::run),
-            (guardados.maxOfOrNull { it.orden } ?: -1) + 1,
+            (guardados.maxOfOrNull { it.orden } ?: -1) + 1, objetosIniciales = contenido.objetos,
         )
     }
+
+    private fun objetosEnDisco() = almacenDePrueba(carpeta.root).leerPagina(paginaId).objetos.map { it.id to it.marco!!.centroX }
 
     private fun Hoja<Letra>.escribir(vararg ids: String) = ids.forEach { agregar(listOf(Letra(it))) }
     private fun Hoja<Letra>.borrarId(vararg ids: String) = borrar(trazos.filter { it.id in ids }.toSet())
@@ -77,6 +81,55 @@ class HojaTest {
         hoja.deshacer()
         assertEquals(listOf("prueba", "a"), hoja.trazos.map { it.id })
         assertEquals(listOf("a"), enDisco())
+    }
+
+    @Test fun trazosYObjetosSeDeshacenEnElOrdenEnQueSeHicieron() {
+        val hoja = abrir()
+        hoja.escribir("a")
+        hoja.agregarObjeto(texto("t"))
+        hoja.escribir("b")
+        val puesto = hoja.objetos.single()
+        hoja.cambiarObjeto(puesto, puesto.con(marco = puesto.marco!!.copy(centroX = 7f)))
+        assertEquals(listOf("t" to 7f), objetosEnDisco())
+        hoja.deshacer()
+        assertEquals(listOf("t" to 300f), objetosEnDisco())
+        assertEquals(listOf("a", "b"), enDisco())
+        hoja.deshacer()
+        assertEquals(listOf("a"), enDisco())
+        hoja.deshacer()
+        assertEquals(emptyList<Any>(), objetosEnDisco())
+        repeat(3) { hoja.rehacer() }
+        assertEquals(false, hoja.puedeRehacer)
+        assertEquals(listOf("t" to 7f), objetosEnDisco())
+        assertEquals(listOf("a", "b"), enDisco())
+    }
+
+    @Test fun unPasoNuevoOlvidaLoDeshechoAunqueSeaDeOtraClase() {
+        val hoja = abrir()
+        hoja.agregarObjeto(texto("t"))
+        hoja.agregarObjeto(texto("u"))
+        hoja.deshacer()
+        hoja.escribir("a")
+        assertEquals(false, hoja.puedeRehacer)
+        hoja.deshacer()
+        hoja.deshacer()
+        hoja.rehacer()
+        hoja.rehacer()
+        assertEquals(listOf("t"), hoja.objetos.map { it.id })
+        assertEquals(listOf("t" to 300f), objetosEnDisco())
+        assertEquals(listOf("a"), enDisco())
+    }
+
+    @Test fun borrarYTraerAlFrenteTambienSeDeshacen() {
+        abrir().apply { agregarObjeto(texto("t")); agregarObjeto(texto("u")); consolidar() }
+        val hoja = abrir()
+        hoja.traerAlFrente(hoja.objetos.first { it.id == "t" })
+        assertEquals(listOf("u", "t"), objetosEnDisco().map { it.first })
+        hoja.borrarObjeto(hoja.objetos.first { it.id == "u" })
+        assertEquals(listOf("t"), objetosEnDisco().map { it.first })
+        hoja.deshacer()
+        hoja.deshacer()
+        assertEquals(listOf("t", "u"), objetosEnDisco().map { it.first })
     }
 
     @Test fun loReemplazadoQuedaEnSuLugarTambienAlReabrir() {

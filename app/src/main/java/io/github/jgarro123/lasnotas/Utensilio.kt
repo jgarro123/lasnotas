@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas
 
 import android.graphics.Canvas
+import io.github.jgarro123.lasnotas.almacen.Objeto
 
 /** Lo que una herramienta puede usar del lienzo. */
 interface Mesa {
@@ -38,4 +39,7 @@ interface Utensilio {
 
     /** Trazos que el lienzo no debe dibujar porque se están borrando, o porque los pinta la herramienta. */
     val ocultos: Set<Trazo> get() = emptySet()
+
+    /** Imágenes y textos que se están moviendo, por su id: el lienzo los dibuja así mientras tanto. */
+    val cambiados: Map<String, Objeto> get() = emptyMap()
 }

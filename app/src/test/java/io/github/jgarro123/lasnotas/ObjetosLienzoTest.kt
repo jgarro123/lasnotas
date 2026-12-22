@@ -1,0 +1,48 @@
+package io.github.jgarro123.lasnotas
+
+import io.github.jgarro123.lasnotas.almacen.SesionPagina
+import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
+import io.github.jgarro123.lasnotas.almacen.imagen
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ObjetosLienzoTest {
+    @get:Rule val carpeta = TemporaryFolder()
+
+    @Test fun cadaImagenSeCargaConLoQueOcupaEnLaPantalla() {
+        assertEquals(mapOf("a" to 800, "b" to 300), repartirNitidez(mapOf("a" to (800f to 600f), "b" to (100f to 300f))))
+        // Ampliada al máximo no pasa de lo que admite la tarjeta gráfica.
+        assertEquals(4096, repartirNitidez(mapOf("a" to (20_000f to 5_000f))).getValue("a"))
+        assertEquals(emptyMap<String, Int>(), repartirNitidez(emptyMap()))
+    }
+
+    @Test fun muchasImagenesNoPasanDelLimiteDeMemoria() {
+        val lados = repartirNitidez((1..50).associate { "$it" to (2000f to 1500f) })
+        val pixeles = lados.values.sumOf { it.toLong() * it * 3 / 4 }
+        assertTrue("$pixeles", pixeles in 14_000_000..16_200_000)
+    }
+
+    @Test fun noSeVuelveALeerPorUnCambioPequeno() {
+        assertTrue(sirveNitidez(1000, 1050) && sirveNitidez(1000, 500))
+        assertTrue(!sirveNitidez(1000, 1500) && !sirveNitidez(4000, 500))
+    }
+
+    @Test fun unaImagenNuncaSeDeformaNiSePierdeFueraDeLaHoja() {
+        val almacen = almacenDePrueba(carpeta.root)
+        val p = almacen.crearPagina(almacen.crearCuaderno("C").id).id
+        val hoja = Hoja<Trazo>(p, emptyList(), SesionPagina(almacen, p, Runnable::run), 0)
+        val foto = imagen("i") // 400 x 300 en (500, 700)
+        val lejos = arrastrado(foto, Control.DENTRO, 500f, 700f, 9000f, -9000f, hoja).marco!!
+        assertEquals(listOf(1000f, 0f), listOf(lejos.centroX, lejos.centroY))
+        val grande = arrastrado(foto, Control.ABAJO_DERECHA, 700f, 850f, 900f, 1000f, hoja).marco!!
+        assertEquals(4f / 3, grande.ancho / grande.alto, 0.001f)
+        assertEquals(800f, grande.ancho + 0f, 210f)
+        assertEquals(foto.contenido, arrastrado(foto, Control.GIRO, 500f, 500f, 700f, 700f, hoja).contenido)
+        assertEquals(300f to 400f, encajar(3000f, 4000f, 600f, 400f))
+        assertEquals(600f to 1f, encajar(100_000f, 10f, 600f, 600f))
+    }
+}

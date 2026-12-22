@@ -2,9 +2,11 @@ package io.github.jgarro123.lasnotas
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
+import java.io.File
 
 /** Algo que se puede guardar en una página. */
 interface Guardable {
@@ -35,20 +37,44 @@ class Hoja<T : Guardable>(
     val fondo: FondoHoja? = null,
     /** El tipo de hoja. Cambiarlo no se puede deshacer: no es algo escrito en ella. */
     var papel: Papel = Papel.BLANCA,
+    objetosIniciales: List<Objeto> = emptyList(),
+    /** Dónde está el original de una imagen, o null si falta. Se llama en un hilo de fondo. */
+    val original: (archivo: String) -> File? = { null },
 ) {
     private val historial = Historial(iniciales)
+    private val historialObjetos = Historial(objetosIniciales)
+    private var siguienteOrdenObjetos = (objetosIniciales.maxOfOrNull { it.orden } ?: -1) + 1
+
+    /** A cuál de los dos historiales pertenece cada paso: «Deshacer» los recorre como uno solo. */
+    private enum class De { TRAZOS, OBJETOS }
+    private val hechos = ArrayDeque<De>()
+    private val deshechos = ArrayDeque<De>()
 
     /** Orden de cada trazo nuevo. Si se borra y se deshace, vuelve a su mismo lugar. */
     private val ordenes = HashMap<String, Long>()
 
     val trazos: List<T> get() = historial.elementos
-    val puedeDeshacer get() = historial.puedeDeshacer
-    val puedeRehacer get() = historial.puedeRehacer
+
+    /** Imágenes y textos. Para dibujarlos hay que ordenarlos por [Objeto.orden]. */
+    val objetos: List<Objeto> get() = historialObjetos.elementos
+    val puedeDeshacer get() = hechos.isNotEmpty()
+    val puedeRehacer get() = deshechos.isNotEmpty()
 
     fun agregar(nuevos: List<T>) {
         nuevos.forEach { ordenes[it.id] = siguienteOrden++ }
-        guardar(historial.agregar(nuevos))
+        registrar(historial.agregar(nuevos))
     }
+
+    /** Queda encima de los demás objetos. */
+    fun agregarObjeto(nuevo: Objeto) =
+        registrarObjetos(historialObjetos.agregar(listOf(nuevo.con(orden = siguienteOrdenObjetos++))))
+
+    /** Cambia un objeto por otra versión suya, con el mismo id. */
+    fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) =
+        registrarObjetos(historialObjetos.reemplazar(mapOf(viejo to listOf(nuevo))))
+
+    fun traerAlFrente(objeto: Objeto) = cambiarObjeto(objeto, objeto.con(orden = siguienteOrdenObjetos++))
+    fun borrarObjeto(objeto: Objeto) = registrarObjetos(historialObjetos.borrar(setOf(objeto)))
 
     /**
      * Cambia cada trazo por los de su lista, que deben ser nuevos: con otro id. Heredan su orden, así
@@ -56,16 +82,49 @@ class Hoja<T : Guardable>(
      */
     fun reemplazar(cambios: Map<T, List<T>>) {
         cambios.forEach { (viejo, nuevos) -> nuevos.forEach { ordenes[it.id] = orden(viejo) } }
-        guardar(historial.reemplazar(cambios))
+        registrar(historial.reemplazar(cambios))
     }
 
-    fun borrar(quitar: Set<T>) = guardar(historial.borrar(quitar))
-    fun deshacer() = guardar(historial.deshacer())
-    fun rehacer() = guardar(historial.rehacer())
+    fun borrar(quitar: Set<T>) = registrar(historial.borrar(quitar))
+
+    fun deshacer() {
+        val paso = hechos.removeLastOrNull() ?: return
+        deshechos.addLast(paso)
+        if (paso == De.TRAZOS) guardar(historial.deshacer()) else guardarObjetos(historialObjetos.deshacer())
+    }
+
+    fun rehacer() {
+        val paso = deshechos.removeLastOrNull() ?: return
+        hechos.addLast(paso)
+        if (paso == De.TRAZOS) guardar(historial.rehacer()) else guardarObjetos(historialObjetos.rehacer())
+    }
     fun consolidar() = sesion.consolidar()
     fun reintentar() = sesion.reintentar()
 
     private fun orden(trazo: T) = ordenes[trazo.id] ?: trazo.ordenGuardado ?: 0L
+
+    private fun registrar(cambio: Cambio<T>?) {
+        if (cambio != null) anotarPaso(De.TRAZOS)
+        guardar(cambio)
+    }
+
+    private fun registrarObjetos(cambio: Cambio<Objeto>?) {
+        if (cambio != null) anotarPaso(De.OBJETOS)
+        guardarObjetos(cambio)
+    }
+
+    /** Lo que quede deshecho en el otro historial ya no se alcanza: manda esta lista. */
+    private fun anotarPaso(de: De) {
+        hechos.addLast(de)
+        deshechos.clear()
+    }
+
+    private fun guardarObjetos(cambio: Cambio<Objeto>?) {
+        if (cambio == null) return
+        // Un objeto cambiado conserva su id: se reemplaza, no se quita.
+        val salen = cambio.salieron.map { it.id } - cambio.entraron.mapTo(HashSet()) { it.id }
+        sesion.cambiar(salen, cambio.entraron) { emptyList() }
+    }
 
     private fun guardar(cambio: Cambio<T>?) {
         if (cambio == null) return

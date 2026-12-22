@@ -8,7 +8,12 @@ import java.util.zip.CRC32
 
 sealed interface Operacion {
     class Agregar(val trazos: List<TrazoGuardado>) : Operacion
+
+    /** De trazos o de objetos: los id no se repiten entre unos y otros. */
     class Quitar(val ids: Collection<String>) : Operacion
+
+    /** Pone cada objeto o reemplaza al que tenía su id. Mover uno es una sola línea del diario. */
+    class Poner(val objetos: List<Objeto>) : Operacion
 }
 
 /**
@@ -27,6 +32,7 @@ class Diario(private val archivo: File) {
             val json = when (op) {
                 is Operacion.Agregar -> JSONObject().put("op", "agregar").put("trazos", Formato.lista(op.trazos, Formato::trazo))
                 is Operacion.Quitar -> JSONObject().put("op", "quitar").put("ids", Formato.lista(op.ids) { it })
+                is Operacion.Poner -> JSONObject().put("op", "objetos").put("objetos", Formato.objetos(op.objetos))
             }.toString()
             "${comprobacion(json)} $json\n"
         }
@@ -61,6 +67,7 @@ class Diario(private val archivo: File) {
         when (datos.getString("op")) {
             "agregar" -> with(Formato) { Operacion.Agregar(datos.getJSONArray("trazos").objetos(::leerTrazo)) }
             "quitar" -> Operacion.Quitar(datos.getJSONArray("ids").textos())
+            "objetos" -> Operacion.Poner(Formato.leerObjetos(datos))
             else -> null
         }
     }.getOrNull()
@@ -78,6 +85,19 @@ class Diario(private val archivo: File) {
             for (op in operaciones) when (op) {
                 is Operacion.Agregar -> op.trazos.associateByTo(porId) { it.id }
                 is Operacion.Quitar -> porId.keys.removeAll(op.ids.toSet())
+                is Operacion.Poner -> Unit
+            }
+            return porId.values.sortedBy { it.orden }
+        }
+
+        /** Lo mismo que [aplicar], para los objetos. */
+        fun aplicarObjetos(objetos: List<Objeto>, operaciones: List<Operacion>): List<Objeto> {
+            val porId = LinkedHashMap<String, Objeto>()
+            objetos.associateByTo(porId) { it.id }
+            for (op in operaciones) when (op) {
+                is Operacion.Poner -> op.objetos.associateByTo(porId) { it.id }
+                is Operacion.Quitar -> porId.keys.removeAll(op.ids.toSet())
+                is Operacion.Agregar -> Unit
             }
             return porId.values.sortedBy { it.orden }
         }

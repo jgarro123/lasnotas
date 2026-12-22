@@ -8,8 +8,13 @@ import io.github.jgarro123.lasnotas.almacen.TipoPapel
 import io.github.jgarro123.lasnotas.almacen.VERTICAL
 import io.github.jgarro123.lasnotas.almacen.agregar
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
+import io.github.jgarro123.lasnotas.almacen.foto
 import io.github.jgarro123.lasnotas.almacen.huella
+import io.github.jgarro123.lasnotas.almacen.imagen
+import io.github.jgarro123.lasnotas.almacen.nombreDe
 import io.github.jgarro123.lasnotas.almacen.pdf
+import io.github.jgarro123.lasnotas.almacen.poner
+import io.github.jgarro123.lasnotas.almacen.texto
 import io.github.jgarro123.lasnotas.almacen.trazo
 import io.github.jgarro123.lasnotas.sincronizacion.RemotoNoDisponible.Motivo
 import org.junit.Assert.assertEquals
@@ -280,6 +285,100 @@ class SincronizadorTest {
         b.sincronizador().recuperar()
         assertEquals(Papel(TipoPapel.LINEAS), b.almacen.leerPagina(p).papel)
         assertEquals(listOf("x"), b.trazos(p))
+    }
+
+    // --- Imágenes y textos ---
+
+    private val gato = Rutas.imagen(nombreDe(foto()))
+
+    private fun Tableta.insertar(paginaId: String, id: String, foto: ByteArray = foto()) {
+        almacen.recibirImagen(foto.inputStream())
+        almacen.anotar(paginaId, poner(imagen(id, foto)))
+        almacen.consolidar(paginaId)
+    }
+
+    private fun Tableta.objetos(p: String) = almacen.leerPagina(p).objetos.map { it.id }
+
+    @Test
+    fun `la imagen se sube una vez, tras lo escrito, y llega intacta a otra tableta`() {
+        val p = a.paginaCon("x")
+        a.insertar(p, "i")
+        a.almacen.anotar(p, poner(texto("t", orden = 1)))
+        a.almacen.consolidar(p)
+        a.sincronizar()
+        assertEquals(listOf(Rutas.trazos(p), Rutas.dibujo(p), Rutas.BIBLIOTECA, gato), remoto.subidas)
+        assertEquals(huella(foto()), huella(remoto.datos(gato)))
+        remoto.subidas.clear()
+        a.insertar(p, "j")
+        a.almacen.borrarPagina(p)
+        a.sincronizar()
+        assertTrue(gato !in remoto.subidas)
+
+        val b = Tableta("b")
+        assertEquals(Resultado.Recuperado(1, 0, emptyList()), b.sincronizador().recuperar())
+        assertEquals(listOf("i", "j", "t"), b.objetos(p).sorted())
+        assertEquals(a.almacen.biblioteca.paginas, b.almacen.biblioteca.paginas)
+        assertEquals(huella(foto()), huella(b.almacen.imagen(nombreDe(foto()))!!))
+        remoto.subidas.clear()
+        b.sincronizar()
+        assertTrue(gato !in remoto.subidas)
+    }
+
+    @Test
+    fun `si la imagen no sube, lo escrito queda a salvo y se reintenta`() {
+        val p = a.paginaCon("x")
+        a.insertar(p, "i")
+        remoto.antesDeGuardar = { if (it == gato) throw RemotoNoDisponible(Motivo.SIN_CONEXION) }
+        assertEquals(Resultado.NoDisponible(Motivo.SIN_CONEXION), a.sincronizar())
+        assertEquals(a.almacen.biblioteca, remota().biblioteca)
+        remoto.antesDeGuardar = {}
+        assertEquals(Resultado.Terminado(1, emptyList()), a.sincronizar())
+    }
+
+    @Test
+    fun `una imagen alterada en Drive no se acepta, y al reponerla se rehace el dibujo`() {
+        val p = a.paginaCon("x")
+        a.insertar(p, "i")
+        a.sincronizar()
+        remoto.alterar(gato, "otra cosa".toByteArray())
+        val b = Tableta("b")
+        assertEquals(2, (b.sincronizador().recuperar() as Resultado.Recuperado).avisos.size)
+        assertEquals(null, b.almacen.imagen(nombreDe(foto())))
+        assertEquals(listOf("i"), b.objetos(p))
+        assertEquals(listOf("x"), b.trazos(p))
+        b.sincronizar()
+        remoto.subidas.clear()
+        b.almacen.recibirImagen(foto().inputStream())
+        b.sincronizar()
+        assertEquals(listOf(Rutas.dibujo(p), gato), remoto.subidas)
+    }
+
+    @Test
+    fun `al combinar dos copias la ficha dice las imagenes de la que gano`() {
+        val p = a.paginaCon("x")
+        a.sincronizar()
+        val b = Tableta("b")
+        b.sincronizador().recuperar()
+        b.insertar(p, "i")
+        b.escribir(p, "z")
+        b.sincronizar()
+        a.escribir(p, "y")
+        repeat(3) { a.almacen.moverPagina(p, a.almacen.biblioteca.paginas.getValue(p).cuadernoId) }
+        a.almacen.cambiarPapel(p, Papel(TipoPapel.PUNTOS)) // su ficha es más nueva; su contenido, no
+        repeat(3) { a.almacen.cambiarPapel(p, if (it % 2 == 0) Papel.BLANCA else Papel(TipoPapel.PUNTOS)) }
+        assertEquals(1, (a.sincronizador().recuperar() as Resultado.Recuperado).conflictos)
+        assertEquals(listOf("i"), a.objetos(p))
+        assertEquals(setOf(nombreDe(foto())), a.almacen.imagenesEnUso())
+        assertEquals(huella(foto()), huella(a.almacen.imagen(nombreDe(foto()))!!))
+    }
+
+    @Test
+    fun `el PDF de Drive espera a saber dibujar los objetos`() {
+        val p = a.paginaCon("x")
+        a.almacen.anotar(p, poner(texto("t")))
+        a.almacen.consolidar(p)
+        Sincronizador(a.almacen, remoto, a.archivoEstado, pdf = { ByteArray(1) }).sincronizar()
+        assertTrue(remoto.rutas().none { it.startsWith("pdf/") })
     }
 
     // --- PDF importados ---

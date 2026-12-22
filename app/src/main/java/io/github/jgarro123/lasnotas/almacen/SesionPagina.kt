@@ -37,12 +37,13 @@ class SesionPagina(
      * Quita unos trazos y pone otros en una sola escritura. Los nuevos van primero: si se apaga la
      * tableta a mitad, puede quedar algo repetido, pero nunca perdido.
      */
-    fun cambiar(quitar: Collection<String>, convertir: () -> List<TrazoGuardado>) {
+    fun cambiar(quitar: Collection<String>, poner: List<Objeto> = emptyList(), convertir: () -> List<TrazoGuardado>) {
         val ids = quitar.toList()
         hilo.execute {
             val listo = intentar {
                 val nuevos = convertir()
                 if (nuevos.isNotEmpty()) pendientes += Operacion.Agregar(nuevos)
+                if (poner.isNotEmpty()) pendientes += Operacion.Poner(poner)
                 if (ids.isNotEmpty()) pendientes += Operacion.Quitar(ids)
             }
             if (listo) vaciar()

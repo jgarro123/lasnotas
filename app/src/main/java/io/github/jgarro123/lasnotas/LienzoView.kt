@@ -36,6 +36,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val trazosTerminados = CapaTerminada(context)
     private val trazoEnCurso = InProgressStrokesView(context)
     private val fondo = FondoLienzo(trazosTerminados::invalidate)
+    private val objetos = ImagenesLienzo(pagina, trazosTerminados::invalidate)
     private val predictor = MotionEventPredictor.newInstance(this)
 
     // De unidades de página a píxeles de la vista, y al revés.
@@ -69,6 +70,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val utensilios: Map<Herramienta, Utensilio> = mapOf(
         Herramienta.BORRADOR to Borrador(mesa),
         Herramienta.LAZO to Lazo(mesa),
+        Herramienta.OBJETOS to Objetos(mesa),
     )
 
     /** La que está tocando la página ahora: puede no ser la elegida, si se usa el botón del lápiz. */
@@ -104,7 +106,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        pagina.alCambiar = trazosTerminados::invalidate
+        pagina.alCambiar = {
+            trazosTerminados.invalidate()
+            invalidate() // el recuadro de lo elegido sigue a lo que se deshace o se borra
+        }
         pagina.alCambiarHerramienta = ::guardarUtensilios
         if (width > 0) alQuedarQuieto()
     }
@@ -113,6 +118,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         pagina.alCambiar = null
         pagina.alCambiarHerramienta = null
         fondo.soltar()
+        objetos.soltar()
         super.onDetachedFromWindow()
     }
 
@@ -129,6 +135,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun alQuedarQuieto() {
         trazosTerminados.volverAGrabar()
         fondo.encargar(pagina.hoja, escala, origenX, origenY, width, height)
+        objetos.encargar(escala, origenX, origenY, width, height)
     }
 
     /** Muestra la página completa a lo ancho. */
@@ -405,6 +412,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             canvas.clipRect(0f, 0f, ancho, alto)
             pagina.hoja?.let { if (it.fondo == null) papelHoja.dibujar(canvas, it.papel, ancho, alto) }
             fondo.dibujar(canvas)
+            objetos.dibujar(canvas, utensilioVisible?.cambiados.orEmpty())
             canvas.restore()
 
             if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)

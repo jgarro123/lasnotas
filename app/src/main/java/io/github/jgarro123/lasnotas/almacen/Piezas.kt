@@ -1,5 +1,8 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.Recuadro
+import io.github.jgarro123.lasnotas.Transformacion
+
 /**
  * Lo que va debajo de la tinta, descrito con lo mínimo que entiende cualquier formato de dibujo. El
  * SVG sale de aquí y el PDF puede hacer lo mismo: así no hay dos versiones de cómo se ve una página.
@@ -12,13 +15,64 @@ sealed interface Pieza {
 
     /** Círculos rellenos del mismo radio, como x, y… */
     class Puntos(val color: Int, val radio: Float, val centros: FloatArray) : Pieza
+
+    /** El original [archivo], ocupando todo el [marco] aunque se deforme. El giro va en radianes. */
+    class Foto(val archivo: String, val marco: Recuadro) : Pieza
+
+    /** Polígonos rellenos: las letras de un texto, ya en su sitio. Regla de relleno «distinto de cero». */
+    class Formas(val color: Int, val contornos: List<FloatArray>) : Pieza
+}
+
+/**
+ * La forma de las letras de un texto, como en [Contornos]: polígonos medidos desde la esquina superior
+ * izquierda de un cuadro de ese ancho. Así un texto se ve igual sin tener el mismo tipo de letra.
+ */
+fun interface Letras {
+    fun de(texto: Texto, ancho: Float): List<FloatArray>
+}
+
+/** Una barra por renglón: dice dónde hay texto cuando no se puede dibujar. */
+object LetrasSimples : Letras {
+    override fun de(texto: Texto, ancho: Float) = texto.texto.lines().mapIndexedNotNull { i, renglon ->
+        val largo = minOf(ancho, renglon.length * texto.tamano / 2)
+        val arriba = (i * 1.2f + 0.4f) * texto.tamano
+        val abajo = arriba + texto.tamano / 2
+        if (largo == 0f) null else floatArrayOf(0f, arriba, largo, arriba, largo, abajo, 0f, abajo)
+    }
+}
+
+/** El borde de algo que no se puede mostrar. */
+const val COLOR_HUECO = 0xFFB0B4BA.toInt()
+
+fun hueco(marco: Recuadro): Pieza.Lineas {
+    val e = marco.esquinas()
+    return Pieza.Lineas(COLOR_HUECO, 2f, e.indices.flatMap { i -> listOf(e[i], e[(i + 1) % 4]) }.flatMap { listOf(it.x, it.y) }.toFloatArray())
 }
 
 /** Las piezas de una página, de abajo arriba. El blanco y la página del PDF van antes y no están aquí. */
-fun piezasDe(pagina: ContenidoPagina): List<Pieza> = buildList {
+fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Pieza> = buildList {
     if (pagina.fondo == null) {
         val papel = pagina.papel
         papel.lineas(pagina.ancho, pagina.alto).let { if (it.isNotEmpty()) add(Pieza.Lineas(papel.color, Papel.GROSOR, it)) }
         papel.puntos(pagina.ancho, pagina.alto).let { if (it.isNotEmpty()) add(Pieza.Puntos(papel.color, Papel.RADIO_PUNTO, it)) }
+    }
+    for (objeto in pagina.objetos.sortedBy { it.orden }) {
+        val marco = objeto.marco ?: continue
+        add(
+            when (val contenido = objeto.contenido) {
+                is Imagen -> Pieza.Foto(contenido.archivo, marco)
+                is Texto -> {
+                    val aSuSitio = Transformacion(Recuadro.entre(0f, 0f, marco.ancho, marco.alto), marco)
+                    Pieza.Formas(contenido.color, letras.de(contenido, marco.ancho).map { forma ->
+                        FloatArray(forma.size) { i ->
+                            val x = forma[i - i % 2]
+                            val y = forma[i - i % 2 + 1]
+                            if (i % 2 == 0) aSuSitio.x(x, y) else aSuSitio.y(x, y)
+                        }
+                    })
+                }
+                null -> hueco(marco)
+            },
+        )
     }
 }

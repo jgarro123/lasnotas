@@ -83,7 +83,14 @@ data class PaginaGuardada(
     val fondo: Fondo? = null,
     /** Solo si es distinto del de su cuaderno: ver [Biblioteca.papelDe]. */
     val papel: Papel? = null,
-) : Ficha
+    /** Cuántas imágenes y textos tiene. */
+    val objetos: Int = 0,
+    /** Qué originales necesita. Saberlo aquí evita abrir todas las páginas para averiguarlo. */
+    val imagenes: List<String> = emptyList(),
+) : Ficha {
+    /** Lo que la ficha dice de sus objetos, al día con ellos. */
+    fun con(objetos: List<Objeto>) = copy(objetos = objetos.size, imagenes = objetos.mapNotNull { it.imagen }.distinct().sorted())
+}
 
 /** Todas las fichas. Es inmutable: la interfaz puede leerla sin bloqueos mientras se guarda otra. */
 data class Biblioteca(
@@ -136,8 +143,11 @@ class ContenidoPagina(
     val alto: Float = 1414f,
     val fondo: Fondo? = null,
     val papel: Papel = Papel.BLANCA,
+    /** Van entre la hoja y la tinta, según su orden. */
+    val objetos: List<Objeto> = emptyList(),
 ) {
-    fun con(papel: Papel) = ContenidoPagina(paginaId, cuadernoId, version, escritoEn, trazos, ancho, alto, fondo, papel)
+    fun con(papel: Papel) =
+        ContenidoPagina(paginaId, cuadernoId, version, escritoEn, trazos, ancho, alto, fondo, papel, objetos)
 }
 
 /**

@@ -83,6 +83,7 @@ fun Barra(pagina: Pagina, libreta: Libreta, verMedidor: Boolean, alternarMedidor
                     pagina.herramienta = Herramienta.BORRADOR
                 }
                 Opcion("Lazo", pagina.herramienta == Herramienta.LAZO) { pagina.herramienta = Herramienta.LAZO }
+                Opcion("Imágenes", pagina.herramienta == Herramienta.OBJETOS) { pagina.herramienta = Herramienta.OBJETOS }
                 key(pagina.revision) { // el historial no es estado de Compose: se relee con cada cambio
                     TextButton(pagina::deshacer, enabled = pagina.puedeDeshacer) { Text("Deshacer") }
                     TextButton(pagina::rehacer, enabled = pagina.puedeRehacer) { Text("Rehacer") }
@@ -92,6 +93,7 @@ fun Barra(pagina: Pagina, libreta: Libreta, verMedidor: Boolean, alternarMedidor
                 Herramienta.LAPIZ -> BarraPincel(pagina.estuche) { pagina.estuche = it }
                 Herramienta.BORRADOR -> BarraBorrador(pagina)
                 Herramienta.LAZO -> BarraLazo(pagina)
+                Herramienta.OBJETOS -> BarraObjetos(pagina, libreta)
             }
         }
     }

@@ -7,7 +7,11 @@ import io.github.jgarro123.lasnotas.almacen.ContenidoPagina
 import io.github.jgarro123.lasnotas.almacen.ContornoSimple
 import io.github.jgarro123.lasnotas.almacen.Contornos
 import io.github.jgarro123.lasnotas.almacen.Formato
+import io.github.jgarro123.lasnotas.almacen.Imagen
+import io.github.jgarro123.lasnotas.almacen.Letras
+import io.github.jgarro123.lasnotas.almacen.LetrasSimples
 import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.Reducidas
 import io.github.jgarro123.lasnotas.almacen.VersionMasNueva
 import io.github.jgarro123.lasnotas.almacen.dibujarSvg
 import io.github.jgarro123.lasnotas.almacen.huella
@@ -26,6 +30,11 @@ object Rutas {
 
     private val DOCUMENTO = Regex("documentos/([0-9a-f]{64})\\.pdf")
     fun documentoDe(ruta: String) = DOCUMENTO.matchEntire(ruta)?.groupValues?.get(1)
+
+    /** [archivo] ya lleva su extensión. */
+    fun imagen(archivo: String) = "$IMAGENES$archivo"
+    fun imagenDe(ruta: String) = ruta.removePrefix(IMAGENES).takeIf { ruta.startsWith(IMAGENES) && Imagen.esNombre(it) }
+    private const val IMAGENES = "imagenes/"
 }
 
 sealed interface Resultado {
@@ -59,6 +68,8 @@ class Sincronizador(
     private val puedeSeguir: () -> Boolean = { true },
     /** Crea el PDF de un cuaderno. Las páginas se leen de una en una, según se piden. */
     private val pdf: ((Sequence<ContenidoPagina>) -> ByteArray)? = null,
+    private val letras: Letras = LetrasSimples,
+    private val reducidas: Reducidas = Reducidas { null },
 ) {
     private val estado = EstadoSync(archivoEstado)
 
@@ -109,7 +120,7 @@ class Sincronizador(
         }
         val principal = bibliotecas.maxByOrNull { (_, b) -> b.revision }
 
-        val versiones = HashMap<String, Int>()
+        val contenidos = HashMap<String, AlmacenNotas.PaginaCombinada>()
         val entradas = HashMap<String, EstadoSync.Entrada>()
         // Anotar su huella es lo que nos permite escribir encima: ya sabemos lo que contiene. Si
         // la otra tableta la cambia después, la huella será distinta y habrá que recuperar de nuevo.
@@ -122,7 +133,7 @@ class Sincronizador(
             val id = Rutas.paginaDe(archivo.ruta) ?: continue
             try {
                 val combinada = almacen.incorporarPagina(id, remoto.leer(archivo.id))
-                versiones[id] = combinada.version
+                contenidos[id] = combinada
                 if (combinada.hayConflicto) conflictos++
                 entradas[archivo.ruta] =
                     if (combinada.ganoRemota) EstadoSync.Entrada(archivo.id, marca(combinada.version), archivo.huella)
@@ -136,36 +147,56 @@ class Sincronizador(
         // Los dibujos y los PDF se vuelven a generar sobre los mismos archivos.
         existentes.filter { it.ruta.startsWith("dibujos/") || it.ruta.startsWith("pdf/") }.forEach { entradas[it.ruta] = EstadoSync.Entrada(it.id) }
 
-        avisos += almacen.incorporarBiblioteca(principal?.second ?: Biblioteca(), versiones)
+        avisos += almacen.incorporarBiblioteca(principal?.second ?: Biblioteca(), contenidos)
         // Después de la biblioteca: si se corta aquí, los originales ya tienen quien los mencione.
         for (archivo in existentes) {
-            val id = Rutas.documentoDe(archivo.ruta) ?: continue
-            entradas[archivo.ruta] = try {
-                if (archivo.huella == id) {
-                    almacen.incorporarDocumento(id) { remoto.bajar(archivo.id, it) }
-                    EstadoSync.Entrada(archivo.id, ORIGINAL, id)
-                } else {
-                    // La copia de Drive no es el original. Si esta tableta lo tiene, lo repondrá.
-                    if (almacen.documento(id) == null) avisos += "Un PDF original está dañado en Drive."
-                    EstadoSync.Entrada(archivo.id)
+            val imagen = Rutas.imagenDe(archivo.ruta)
+            if (imagen != null) {
+                entradas[archivo.ruta] = traer(archivo, imagen.substringBefore('.'), "Una imagen", almacen.imagen(imagen), avisos) {
+                    almacen.incorporarImagen(imagen, it)
                 }
-            } catch (e: RemotoNoDisponible) {
-                throw e
-            } catch (e: IOException) {
-                avisos += "Un PDF original no se pudo recuperar: ${e.message}"
-                EstadoSync.Entrada(archivo.id)
-            } catch (e: ArchivoDanado) {
-                avisos += e.message.orEmpty()
-                EstadoSync.Entrada(archivo.id)
+            }
+            val id = Rutas.documentoDe(archivo.ruta) ?: continue
+            entradas[archivo.ruta] = traer(archivo, id, "Un PDF original", almacen.documento(id), avisos) {
+                almacen.incorporarDocumento(id, it)
             }
         }
         avisos += almacen.revisarDocumentos()
         val faltan = almacen.documentosEnUso().count { almacen.documento(it) == null }
         if (faltan > 0) avisos += "Faltan $faltan PDF originales. Lo escrito encima está a salvo; al importar de nuevo el mismo PDF, reaparecen."
+        val sinImagen = almacen.imagenesEnUso().count { almacen.imagen(it) == null }
+        if (sinImagen > 0) avisos += "Faltan $sinImagen imágenes. Lo escrito está a salvo; al insertar de nuevo la misma foto, reaparecen."
         estado.entradas.clear()
         estado.entradas.putAll(entradas)
         estado.guardar()
-        Resultado.Recuperado(versiones.size, conflictos, avisos)
+        Resultado.Recuperado(contenidos.size, conflictos, avisos)
+    }
+
+    /** Baja un original, que nunca cambia: su [huella] es la de su contenido. Devuelve lo que hay que anotar de él. */
+    private fun traer(
+        archivo: ArchivoRemoto,
+        huella: String,
+        que: String,
+        local: File?,
+        avisos: MutableList<String>,
+        incorporar: (descargar: (File) -> Unit) -> Unit,
+    ): EstadoSync.Entrada = try {
+        if (archivo.huella == huella) {
+            incorporar { remoto.bajar(archivo.id, it) }
+            EstadoSync.Entrada(archivo.id, ORIGINAL, huella)
+        } else {
+            // La copia de Drive no es el original. Si esta tableta lo tiene, lo repondrá.
+            if (local == null) avisos += "$que: la copia de Drive está dañada."
+            EstadoSync.Entrada(archivo.id)
+        }
+    } catch (e: RemotoNoDisponible) {
+        throw e
+    } catch (e: IOException) {
+        avisos += "$que no se pudo recuperar: ${e.message}"
+        EstadoSync.Entrada(archivo.id)
+    } catch (e: ArchivoDanado) {
+        avisos += e.message.orEmpty()
+        EstadoSync.Entrada(archivo.id)
     }
 
     private fun proteger(ciclo: () -> Resultado): Resultado = try {
@@ -205,11 +236,13 @@ class Sincronizador(
                     almacen.paginaLista(p.id)?.let { Preparada(marca(it.versionContenido), it.datos) }
                 },
                 biblioteca.papelDe(p).let { papel ->
-                    Subida(Rutas.dibujo(p.id), marcaDibujo(p.versionContenido, papel)) {
+                    // Si faltaba una imagen, el dibujo se rehace cuando aparezca.
+                    val faltan = p.imagenes.count { almacen.imagen(it) == null }
+                    Subida(Rutas.dibujo(p.id), marcaDibujo(p.versionContenido, papel, faltan)) {
                         almacen.paginaLista(p.id)?.let {
                             // Manda la biblioteca: el archivo de la página puede tener el tipo de hoja anterior.
-                            val svg = dibujarSvg(Formato.leerPagina(it.datos).con(papel), contornos)
-                            Preparada(marcaDibujo(it.versionContenido, papel), svg.toByteArray())
+                            val svg = dibujarSvg(Formato.leerPagina(it.datos).con(papel), contornos, letras, reducidas)
+                            Preparada(marcaDibujo(it.versionContenido, papel, faltan), svg.toByteArray())
                         }
                     }
                 },
@@ -218,8 +251,18 @@ class Sincronizador(
         val marca = "r${biblioteca.revision}"
         return paginas + Subida(Rutas.BIBLIOTECA, marca) {
             Preparada(marca, Formato.comprimir(Formato.biblioteca(biblioteca, almacen.dispositivoId)))
-        } + originalesDe(biblioteca) + pdfDe(biblioteca)
+        } + imagenesDe(biblioteca) + originalesDe(biblioteca) + pdfDe(biblioteca)
     }
+
+    /** Las imágenes insertadas, sin modificar y una vez cada una, como los PDF importados. */
+    private fun imagenesDe(biblioteca: Biblioteca): List<Subida> =
+        biblioteca.paginas.values.flatMap { it.imagenes }.toSortedSet().mapNotNull { nombre ->
+            val archivo = almacen.imagen(nombre) ?: return@mapNotNull null
+            Subida(Rutas.imagen(nombre), ORIGINAL) {
+                if (huella(archivo) != nombre.substringBefore('.')) throw ArchivoDanado("Una imagen")
+                Preparada(ORIGINAL, archivo)
+            }
+        }
 
     /**
      * Los PDF importados. Van después de la biblioteca aunque ella los mencione: son lo más pesado, y
@@ -244,7 +287,8 @@ class Sincronizador(
             val paginas = biblioteca.paginasDe(cuaderno.id).filter { it.versionContenido > 0 }
             if (paginas.isEmpty()) return@mapNotNull null
             // Todavía no se sabe dibujar aquí el fondo, y un PDF con las notas flotando sin él engaña.
-            if (paginas.any { it.fondo != null }) return@mapNotNull null
+            // Lo mismo con las imágenes y los textos. Ver docs/almacenamiento-y-drive.md, sección 13.
+            if (paginas.any { it.fondo != null || it.objetos > 0 }) return@mapNotNull null
             val contenido = paginas.joinToString(prefix = "$versionDibujo ${cuaderno.nombre} ") { "${it.id}:${it.versionContenido}" }
             val marca = huella(contenido.toByteArray())
             Subida(Rutas.pdf(cuaderno.id), marca, "${cuaderno.nombre}.pdf") {
@@ -263,8 +307,9 @@ class Sincronizador(
     private fun marca(version: Int) = "v$version"
 
     /** Cambiar el tipo de hoja rehace el dibujo aunque no cambie lo escrito. */
-    private fun marcaDibujo(version: Int, papel: Papel) = "v$version-d$versionDibujo" +
-        if (papel.esBlanca) "" else "-${papel.clave},${papel.separacion},${papel.color}"
+    private fun marcaDibujo(version: Int, papel: Papel, faltan: Int) = "v$version-d$versionDibujo" +
+        (if (papel.esBlanca) "" else "-${papel.clave},${papel.separacion},${papel.color}") +
+        if (faltan == 0) "" else "-faltan$faltan"
 
     /** Los id se anotan antes de subir: si se corta la red, se repite sobre el mismo archivo. */
     private fun reservar(pendientes: List<Subida>, existentes: Set<String>) {

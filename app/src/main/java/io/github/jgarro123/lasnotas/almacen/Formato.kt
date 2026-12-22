@@ -19,7 +19,8 @@ object Formato {
             "formato",
             formato(
                 conFondo = b.paginas.values.any { it.fondo != null },
-                conLoNuevo = b.cuadernos.values.any { it.papel != null } || b.paginas.values.any { it.papel != null },
+                conLoNuevo = b.cuadernos.values.any { it.papel != null } ||
+                    b.paginas.values.any { it.papel != null || it.objetos > 0 },
             ),
         )
         .put("tipo", "biblioteca")
@@ -33,6 +34,8 @@ object Formato {
             ficha(it).put("cuadernoId", it.cuadernoId).put("orden", it.orden).put("versionContenido", it.versionContenido)
                 .apply { if (it.fondo != null) put("ancho", decimal(it.ancho)).put("alto", decimal(it.alto)).put("fondo", fondo(it.fondo)) }
                 .putOpt("papel", it.papel?.let(::papel))
+                .apply { if (it.objetos > 0) put("objetos", it.objetos) }
+                .apply { if (it.imagenes.isNotEmpty()) put("imagenes", lista(it.imagenes) { nombre -> nombre }) }
         })
         .toString().toByteArray()
 
@@ -59,6 +62,7 @@ object Formato {
                         id(it), identificador(it.getString("cuadernoId")), it.getInt("orden"),
                         it.getInt("versionContenido"), it.getString("creadoEn"),
                         it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), papel = leerPapel(it),
+                        objetos = it.optInt("objetos"), imagenes = leerImagenes(it),
                     )
                     val fondo = leerFondo(it)
                     if (fondo == null) ficha else ficha.copy(ancho = medida(it, "ancho"), alto = medida(it, "alto"), fondo = fondo)
@@ -67,10 +71,13 @@ object Formato {
         )
     }
 
-    /** Comprimido con gzip: los navegadores también lo saben abrir. */
-    fun pagina(c: ContenidoPagina): ByteArray = comprimir(
+    /**
+     * Comprimido con gzip: los navegadores también lo saben abrir. Con [aunqueNoLoUse] lleva el formato
+     * más alto, para que una versión anterior se detenga ante lo que se va a anotar en el diario.
+     */
+    fun pagina(c: ContenidoPagina, aunqueNoLoUse: Boolean = false): ByteArray = comprimir(
         JSONObject()
-            .put("formato", formato(conFondo = c.fondo != null, conLoNuevo = !c.papel.esBlanca))
+            .put("formato", formato(conFondo = c.fondo != null, conLoNuevo = aunqueNoLoUse || !c.papel.esBlanca || c.objetos.isNotEmpty()))
             .put("tipo", "pagina")
             .put("paginaId", c.paginaId)
             .put("cuadernoId", c.cuadernoId)
@@ -80,6 +87,7 @@ object Formato {
             .put("alto", decimal(c.alto))
             .putOpt("fondo", c.fondo?.let(::fondo))
             .putOpt("papel", c.papel.takeUnless { it.esBlanca }?.let(::papel))
+            .apply { if (c.objetos.isNotEmpty()) put("objetos", objetos(c.objetos)) }
             .put("trazos", lista(c.trazos, ::trazo))
             .toString().toByteArray(),
     )
@@ -95,6 +103,7 @@ object Formato {
             medida(json, "alto"),
             leerFondo(json),
             leerPapel(json) ?: Papel.BLANCA,
+            leerObjetos(json),
         )
     }
 
@@ -176,9 +185,11 @@ object Formato {
 
     /** Los id forman nombres de archivo: uno manipulado no debe poder salir de la carpeta. */
     fun identificador(id: String): String {
-        require(IDENTIFICADOR.matches(id)) { "Identificador inválido" }
+        require(esIdentificador(id)) { "Identificador inválido" }
         return id
     }
+
+    fun esIdentificador(id: String) = IDENTIFICADOR.matches(id)
 
     private fun id(j: JSONObject) = identificador(j.getString("id"))
     private fun carpetaId(j: JSONObject) = j.texto("carpetaId")?.let(::identificador)
@@ -192,7 +203,22 @@ object Formato {
     }
 
     private fun papel(p: Papel) = JSONObject()
-        .put("tipo", p.clave).put("separacion", decimal(p.separacion)).put("color", "#%08X".format(p.color))
+        .put("tipo", p.clave).put("separacion", decimal(p.separacion)).put("color", color(p.color))
+
+    internal fun objetos(objetos: List<Objeto>) = lista(objetos) { JSONObject(it.json) }
+
+    /** Nunca falla: un objeto que no se entienda no puede impedir leer los trazos. */
+    internal fun leerObjetos(j: JSONObject): List<Objeto> {
+        val lista = j.optJSONArray("objetos") ?: return emptyList()
+        return (0 until lista.length()).mapNotNull { i -> lista.optJSONObject(i)?.let { Objeto(it.toString()) } }
+    }
+
+    private fun leerImagenes(j: JSONObject): List<String> {
+        val lista = j.optJSONArray("imagenes") ?: return emptyList()
+        return (0 until lista.length()).map { lista.optString(it) }.filter(Imagen::esNombre)
+    }
+
+    internal fun color(argb: Int) = "#%08X".format(argb)
 
     /** Es solo el aspecto de la hoja: si no se entiende, se ignora y lo escrito se abre igual. */
     private fun leerPapel(j: JSONObject): Papel? {

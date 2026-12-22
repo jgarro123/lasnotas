@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas.almacen
 
 import io.github.jgarro123.lasnotas.AjustePincel
+import io.github.jgarro123.lasnotas.Recuadro
 import io.github.jgarro123.lasnotas.TipoPincel
 import java.io.File
 import java.time.Instant
@@ -20,8 +21,21 @@ fun quitar(vararg ids: String) = listOf(Operacion.Quitar(ids.toList()))
 fun almacenDePrueba(raiz: File, dispositivo: String = "tableta", prefijo: String = "id", espacio: () -> Long = { Long.MAX_VALUE }): AlmacenNotas {
     var segundos = 0L
     var n = 0
-    return AlmacenNotas(raiz, dispositivo, { Instant.parse(FECHA).plusSeconds(segundos++) }, { "$prefijo-${++n}" }, LectorFalso, espacio)
+    return AlmacenNotas(raiz, dispositivo, { Instant.parse(FECHA).plusSeconds(segundos++) }, { "$prefijo-${++n}" }, LectorFalso, espacio) {
+        if ("rota" in it.readText(Charsets.ISO_8859_1)) throw ImagenRechazada(ImagenRechazada.Motivo.NO_ES_IMAGEN)
+        MedidaImagen(400, 300)
+    }
 }
+
+/** Una «foto» de prueba: empieza como un JPEG. */
+fun foto(contenido: String = "gato") = "\u00FF\u00D8\u00FF $contenido de prueba".toByteArray(Charsets.ISO_8859_1)
+fun nombreDe(foto: ByteArray) = "${huella(foto)}.jpg"
+
+fun imagen(id: String, foto: ByteArray = foto(), orden: Long = 0) =
+    Objeto(id, FECHA, Recuadro(500f, 700f, 400f, 300f), Imagen(nombreDe(foto)), orden)
+fun texto(id: String, texto: String = "Hola", orden: Long = 0) =
+    Objeto(id, FECHA, Recuadro(300f, 100f, 200f, 40f), Texto(texto, 28f, 0xFF1B2440.toInt()), orden)
+fun poner(vararg objetos: Objeto) = listOf(Operacion.Poner(objetos.toList()))
 
 /** Un «PDF» de prueba: dice cuánto mide cada página. */
 fun pdf(vararg medidas: String) = "pdf ${medidas.joinToString(" ")}".toByteArray()

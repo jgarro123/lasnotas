@@ -70,10 +70,18 @@ open class AvanceImportacion {
  * {sha256}.pdf             definitivo: nunca se borra ni se cambia
  * ```
  *
+ * Las imágenes insertadas se guardan igual, en otra carpeta y con su formato en el id: `{sha256}.jpg`.
+ *
  * El nombre intermedio distingue, tras un corte, una importación sin terminar (se borra) de un
  * original cuya biblioteca se perdió (se rescata).
  */
-internal class Documentos(private val carpeta: File, private val espacioLibre: () -> Long) {
+internal class Documentos(
+    private val carpeta: File,
+    private val espacioLibre: () -> Long,
+    /** Lo que se añade al id para formar el nombre definitivo. */
+    private val extension: String = PDF,
+    private val maximo: Long = MAXIMO_BYTES,
+) {
     /** Un PDF ya copiado y a salvo en el disco, todavía sin su nombre definitivo. */
     class Copia(val archivo: File, val id: String)
 
@@ -103,7 +111,7 @@ internal class Documentos(private val carpeta: File, private val espacioLibre: (
                         throw PdfRechazado(PdfRechazado.Motivo.NO_SE_LEE, e)
                     }
                     if (n < 0) break
-                    if (total + n > MAXIMO_BYTES) throw PdfRechazado(PdfRechazado.Motivo.ENORME)
+                    if (total + n > maximo) throw PdfRechazado(PdfRechazado.Motivo.ENORME)
                     if (total >= revisarEn) {
                         if (!hayEspacio()) throw PdfRechazado(PdfRechazado.Motivo.SIN_ESPACIO)
                         revisarEn = total + 4 * MB
@@ -133,7 +141,7 @@ internal class Documentos(private val carpeta: File, private val espacioLibre: (
     fun preparar(copia: Copia): Boolean {
         val existente = archivo(copia.id)
         if (existente != null) {
-            if (huella(existente) == copia.id) return false
+            if (intacto(existente, copia.id)) return false
             apartar(existente)
         }
         mover(copia.archivo, pendiente(copia.id))
@@ -153,10 +161,9 @@ internal class Documentos(private val carpeta: File, private val espacioLibre: (
     }
 
     fun incorporar(id: String, descargar: (File) -> Unit) {
-        require(Formato.esDocumentoId(id)) { "Documento inválido" }
         val existente = archivo(id)
         if (existente != null) {
-            if (huella(existente) == id) return
+            if (intacto(existente, id)) return
             apartar(existente)
         }
         if (!hayEspacio()) throw PdfRechazado(PdfRechazado.Motivo.SIN_ESPACIO)
@@ -164,7 +171,7 @@ internal class Documentos(private val carpeta: File, private val espacioLibre: (
         val copia = temporal()
         try {
             descargar(copia)
-            if (huella(copia) != id) throw ArchivoDanado("Un PDF original de Drive")
+            if (!intacto(copia, id)) throw ArchivoDanado("Un original de Drive")
             FileOutputStream(copia, true).use { it.fd.sync() }
             mover(copia, definitivo(id))
         } finally {
@@ -188,6 +195,8 @@ internal class Documentos(private val carpeta: File, private val espacioLibre: (
         }
     }
 
+    private fun intacto(archivo: File, id: String) = huella(archivo) == id.substringBefore('.')
+
     private fun mover(de: File, a: File) {
         Files.move(de.toPath(), a.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
         asegurarCarpeta(carpeta)
@@ -195,7 +204,7 @@ internal class Documentos(private val carpeta: File, private val espacioLibre: (
 
     private fun temporal() = File(carpeta, "${UUID.randomUUID()}$TEMPORAL")
     private fun pendiente(id: String) = File(carpeta, "$id$PENDIENTE")
-    private fun definitivo(id: String) = File(carpeta, "$id$PDF")
+    private fun definitivo(id: String) = File(carpeta, "$id$extension")
 
     private companion object {
         const val PDF = ".pdf"

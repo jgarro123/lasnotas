@@ -56,6 +56,10 @@ Para reconocer escritura y formas existe ML Kit de Google: funciona sin internet
 | Tabla | Casillas que se ajustan | Grande | — |
 | Audio sincronizado | Graba y vuelve a lo que escribías en ese momento | Grande | — |
 
+**Estado:** el tipo de hoja y las imágenes desde la galería están construidos y falta probarlos en la tablet. Faltan la cámara y el recorte de fotos.
+
+**Enlaces y recortes.** No están construidos, pero ya tienen sitio: un enlace sería otro tipo de objeto de la página, y un recorte, un grupo de trazos y objetos guardado aparte. Para ambos hace falta que el lazo seleccione también objetos. El formato está en [almacenamiento-y-drive.md](almacenamiento-y-drive.md#lo-que-puede-venir).
+
 ## 4. Gestos, lápiz y comodidad
 
 | Función | Qué hace | Esfuerzo | Prioridad |

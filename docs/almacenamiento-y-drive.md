@@ -353,6 +353,42 @@ Al abrir la app se terminan primero los diarios. Después, un `.importando` que 
 
 **Límites:** 50 MB por imagen, y los mismos 100 MB libres que se reservan para las notas.
 
+### En la pantalla
+
+- `ImagenesLienzo` lee cada foto en un hilo de prioridad baja, ya reducida a lo que ocupa en la pantalla y girada según su orientación. El original nunca se carga entero.
+- Todas las imágenes de una página comparten 64 MB. Si no caben, pierden nitidez por igual.
+- Se vuelven a leer al terminar de ampliar, no durante el gesto. Mientras el lápiz escribe no se dibujan ni se leen.
+- Si falta un original se ve un recuadro que lo dice. Volver a insertar la misma foto lo repone en todas las páginas.
+
+### En Drive y en las copias
+
+- Los originales van a `datos/`, después de la biblioteca y una sola vez. Al bajar se comprueba su huella.
+- El SVG lleva dentro una copia reducida de cada foto (1600 píxeles): un SVG mostrado como imagen no puede cargar otros archivos, y ningún navegador común abre HEIC.
+- Los textos van como formas, igual que la tinta: se ven igual sin tener el mismo tipo de letra. No se pueden buscar en el SVG; para eso está el JSON. Los emojis no salen en las copias.
+- La copia automática de Android no incluye `imagenes/`, por lo mismo que los PDF ([§11](#11-pdf-importados)).
+- El PDF por cuaderno en Drive se omite si hay objetos, hasta que ese PDF sepa dibujarlos (`Sincronizador.pdfDe`).
+
+### Llevarlo al PDF exportado
+
+`piezasDe(pagina, LetrasAndroid)` describe la hoja y los objetos con cuatro piezas, de abajo arriba y en unidades de página. El SVG ya sale de ahí. Van después del blanco o del fondo y antes del resaltador.
+
+| Pieza | En un PDF |
+|---|---|
+| `Lineas` | color `RG`, grosor `w`, y `m … l S` por segmento |
+| `Puntos` | lo mismo, con `1 J` (puntas redondas) y segmentos de largo cero |
+| `Formas` | la misma función que ya dibuja los trazos |
+| `Foto` | un XObject JPEG de `reducirImagen(archivo, sinTransparencia = true)`, colocado con la matriz del marco |
+
+El contenido debe leerse con `AlmacenNotas.leerPagina`, que da el tipo de hoja vigente. El archivo de la página puede tener uno anterior.
+
+### Lo que puede venir
+
+Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo no pierde nada. El número solo sube si una versión anterior mostraría algo engañoso:
+
+- **Recorte:** un campo `recorte` en la imagen, con los márgenes de 0 a 1. El original no se toca. Una versión sin recorte mostraría la foto entera dentro del mismo cuadro, deformada, así que ese cambio sí debe subir el formato.
+- **Enlace:** un objeto `"tipo": "enlace"` con `destino`: una web, `lasnotas:pagina/{id}` o el `ancla` de [§7](#7-puerta-abierta-al-lector-epub).
+- **Mis recortes:** un archivo aparte con trazos y objetos en este mismo formato. Usar uno los copia con otro `id`.
+
 ## Fuentes
 
 [Autorización en Android](https://developer.android.com/identity/authorization) · [Permisos de Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) · [Carpeta oculta](https://developers.google.com/workspace/drive/api/guides/appdata) · [Subidas](https://developers.google.com/workspace/drive/api/guides/manage-uploads) · [OAuth en apps instaladas](https://developers.google.com/identity/protocols/oauth2/native-app) · [Estado de publicación](https://support.google.com/cloud/answer/15549945)

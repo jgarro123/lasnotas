@@ -10,6 +10,7 @@ import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.lifecycle.ViewModel
+import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
@@ -21,7 +22,7 @@ import kotlin.math.sin
 const val ANCHO_PAGINA = 1000f
 const val ALTO_PAGINA = 1414f
 
-enum class Herramienta { LAPIZ, BORRADOR, LAZO }
+enum class Herramienta { LAPIZ, BORRADOR, LAZO, OBJETOS }
 
 /** Un trazo terminado y el pincel con que se hizo. El contorno ya calculado hace que borrar sea rápido. */
 class Trazo(
@@ -112,6 +113,22 @@ class Pagina : ViewModel() {
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }
     fun deshacer() = cambiar { deshacer() }
     fun rehacer() = cambiar { rehacer() }
+
+    // --- Imágenes y textos ---
+
+    val objetos: List<Objeto> get() = hoja?.objetos.orEmpty()
+
+    /** El id del que se está colocando. Es un id porque el objeto cambia con cada movimiento. */
+    var objetoElegido by mutableStateOf<String?>(null)
+    val elegido: Objeto? get() = objetoElegido?.let { id -> objetos.find { it.id == id } }
+
+    /** Qué parte de la hoja se ve, para poner ahí lo nuevo. Lo mantiene al día el lienzo. */
+    var zonaVisible: Limites? = null
+
+    fun agregarObjeto(nuevo: Objeto) = cambiar { agregarObjeto(nuevo) }
+    fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) = cambiar { cambiarObjeto(viejo, nuevo) }
+    fun traerAlFrente(objeto: Objeto) = cambiar { traerAlFrente(objeto) }
+    fun borrarObjeto(objeto: Objeto) = cambiar { borrarObjeto(objeto) }
 
     /** Solo cambia lo que se ve: guardarlo es cosa de [Libreta.cambiarPapel]. */
     fun mostrarPapel(papel: Papel) {

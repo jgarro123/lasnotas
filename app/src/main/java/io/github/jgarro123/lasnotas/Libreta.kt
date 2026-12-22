@@ -32,6 +32,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     var salidaPendiente by mutableStateOf<(() -> Unit)?>(null)
 
     val importacion = ImportacionPdf(app)
+    val insercion = InsercionImagen(app)
 
     /** Por dónde iba cada cuaderno. Si se pierde, no pasa nada. */
     private val vistas = app.getSharedPreferences("vistas", Context.MODE_PRIVATE)
@@ -78,6 +79,21 @@ class Libreta(app: Application) : AndroidViewModel(app) {
                 is ImportacionPdf.Resultado.Fallida -> aviso = resultado.mensaje
                 ImportacionPdf.Resultado.Cancelada -> Unit
             }
+        }
+    }
+
+    /** Copia la imagen y la pone en la página abierta. Mientras tanto no se puede cambiar de página. */
+    fun insertarImagen(uri: Uri, pagina: Pagina) {
+        if (ocupada || pagina.hoja == null) {
+            aviso = "Espera un momento y vuelve a elegir la imagen."
+            return
+        }
+        val hoja = pagina.hoja
+        ocupada = true
+        insercion.empezar(uri) { imagen, error ->
+            ocupada = false
+            if (error != null) aviso = error
+            if (imagen != null) if (pagina.hoja === hoja) pagina.ponerImagen(imagen) else insercion.descartar(imagen)
         }
     }
 
@@ -138,7 +154,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val fondo = contenido.fondo?.let { FondoHoja(almacen.documento(it.documentoId), it.pagina) }
         Hoja(
             id, trazos, sesion, (guardados.maxOfOrNull { it.orden } ?: -1) + 1, error, contenido.ancho, contenido.alto, fondo,
-            contenido.papel,
+            contenido.papel, contenido.objetos, almacen::imagen,
         ) to guardados.size - trazos.size
     }) { (hoja, sinDibujar) ->
         pagina.mostrar(hoja)

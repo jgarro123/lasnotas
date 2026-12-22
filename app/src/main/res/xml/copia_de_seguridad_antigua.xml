@@ -2,4 +2,5 @@
 <!-- Lo mismo para Android 10 y 11. -->
 <full-backup-content>
     <exclude domain="file" path="notas/documentos" />
+    <exclude domain="file" path="notas/imagenes" />
 </full-backup-content>
