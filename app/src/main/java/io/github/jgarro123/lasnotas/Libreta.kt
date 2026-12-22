@@ -12,7 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
+import io.github.jgarro123.lasnotas.almacen.NotaPedida
 import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 
 /** Los cuadernos y carpetas, y qué se está viendo de ellos. */
@@ -33,6 +35,19 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     val importacion = ImportacionPdf(app)
     val insercion = InsercionImagen(app)
+
+    // --- Notas de MI lector ---
+
+    enum class Motivo { DESAPARECIDA, EN_PAPELERA, CARPETA_EN_PAPELERA }
+    class Pregunta(val peticion: PeticionNota, val motivo: Motivo, internal val pagina: Pagina, internal val crear: Boolean)
+    private class Pedido(val peticion: PeticionNota, val pagina: Pagina, val crear: Boolean = false, val restaurar: Boolean = false)
+
+    var pregunta by mutableStateOf<Pregunta?>(null)
+
+    /** El cuaderno que abrió MI lector: desde él, «atrás» vuelve al libro. */
+    private var desdeLector by mutableStateOf<String?>(null)
+    private var pedido: Pedido? = null
+    private val origenes = Origenes(app)
 
     /** Por dónde iba cada cuaderno. Si se pierde, no pasa nada. */
     private val vistas = app.getSharedPreferences("vistas", Context.MODE_PRIVATE)
@@ -65,6 +80,68 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         (vista ?: it.crearPagina(id)).id
     }
 
+    /** Abre la hoja que pide MI lector o la crea. Si la libreta está ocupada, espera su turno. */
+    fun pedir(peticion: PeticionNota, pagina: Pagina) {
+        pregunta = null
+        pedido = Pedido(peticion, pagina)
+        atender()
+    }
+
+    fun aceptar(p: Pregunta) {
+        pregunta = null
+        pedido = Pedido(p.peticion, p.pagina, crear = p.crear || p.motivo == Motivo.DESAPARECIDA, restaurar = p.motivo != Motivo.DESAPARECIDA)
+        atender()
+    }
+
+    private fun atender() {
+        if (ocupada) return
+        val p = pedido ?: return
+        pedido = null
+        val id = p.peticion.cuadernoId
+        origenes.recordar(p.peticion)
+        // Si ya está abierta se queda como está, en la misma página y con su «Deshacer».
+        if (cuadernoAbierto(p.pagina) == id) {
+            desdeLector = id
+            return
+        }
+        dejar(p.pagina) {
+            enDisco({ it.abrirNota(p.peticion, p.crear, p.restaurar) }) { resultado ->
+                when (resultado) {
+                    is NotaPedida.Lista -> {
+                        desdeLector = id
+                        abrir(p.pagina) { resultado.paginaId }
+                    }
+                    is NotaPedida.EnPapelera ->
+                        pregunta = Pregunta(p.peticion, if (resultado.nueva) Motivo.CARPETA_EN_PAPELERA else Motivo.EN_PAPELERA, p.pagina, p.crear)
+                    NotaPedida.Desaparecida -> pregunta = Pregunta(p.peticion, Motivo.DESAPARECIDA, p.pagina, p.crear)
+                }
+            }
+        }
+    }
+
+    private fun cuadernoAbierto(pagina: Pagina) = biblioteca?.paginas?.get(pagina.hoja?.paginaId)?.cuadernoId
+
+    fun origenDe(cuadernoId: String): Origen = origenes.de(cuadernoId)
+
+    /** El gesto de atrás: al libro si la hoja se abrió desde allí; si no, a los cuadernos. */
+    fun salir(pagina: Pagina) {
+        val abierto = cuadernoAbierto(pagina)
+        if (abierto != null && abierto == desdeLector) volverAlLibro(pagina) else cerrarCuaderno(pagina)
+    }
+
+    /** Guarda, cierra la hoja y lleva a su sitio del libro. */
+    fun volverAlLibro(pagina: Pagina) {
+        val id = cuadernoAbierto(pagina) ?: return
+        dejar(pagina) {
+            Escritura.terminar() // MI lector va a pedir la imagen enseguida
+            if (abrirEnMiLector(getApplication(), id, origenDe(id))) cerrar(pagina)
+            else {
+                desdeLector = null // que «atrás» no se quede sin salida
+                aviso = "No se pudo abrir MI lector. Comprueba que esté instalado y actualizado."
+            }
+        }
+    }
+
     /** Crea un cuaderno en la carpeta actual con las páginas del PDF y lo abre. */
     fun importarPdf(uri: Uri, pagina: Pagina) {
         if (ocupada) {
@@ -73,7 +150,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         }
         ocupada = true
         importacion.empezar(uri, carpeta) { resultado ->
-            ocupada = false
+            liberar()
             when (resultado) {
                 is ImportacionPdf.Resultado.Lista -> abrirCuaderno(resultado.cuadernoId, pagina)
                 is ImportacionPdf.Resultado.Fallida -> aviso = resultado.mensaje
@@ -91,7 +168,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val hoja = pagina.hoja
         ocupada = true
         insercion.empezar(uri) { imagen, error ->
-            ocupada = false
+            liberar()
             if (error != null) aviso = error
             if (imagen != null) if (pagina.hoja === hoja) pagina.ponerImagen(imagen) else insercion.descartar(imagen)
         }
@@ -102,7 +179,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     fun irA(paginaId: String, pagina: Pagina) = dejar(pagina) { abrir(pagina) { paginaId } }
 
-    fun cerrarCuaderno(pagina: Pagina) = dejar(pagina) {
+    fun cerrarCuaderno(pagina: Pagina) = dejar(pagina) { cerrar(pagina) }
+
+    private fun cerrar(pagina: Pagina) {
+        desdeLector = null
         pagina.mostrar(null)
         Drive.programar(getApplication())
     }
@@ -133,10 +213,16 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         hoja.consolidar()
         Disco.hilo.execute {
             principal.post {
-                ocupada = false
+                liberar()
                 if (hoja.error.value == null) luego() else salidaPendiente = luego
             }
         }
+    }
+
+    /** Lo que MI lector pidió mientras tanto se atiende después de lo que ya iba a seguir. */
+    private fun liberar() {
+        ocupada = false
+        if (pedido != null) principal.post(::atender)
     }
 
     private fun abrir(pagina: Pagina, elegir: (AlmacenNotas) -> String) = enDisco({ almacen ->
@@ -179,7 +265,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
                 { aviso = e.message ?: "No se pudo completar." }
             }
             principal.post {
-                ocupada = false
+                liberar()
                 nueva?.let { biblioteca = it }
                 terminar()
             }

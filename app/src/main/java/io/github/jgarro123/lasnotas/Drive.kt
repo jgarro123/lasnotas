@@ -50,6 +50,11 @@ object Escritura {
         ultima = SystemClock.uptimeMillis()
     }
 
+    /** Ya no se está en la hoja: no hace falta esperar la pausa. */
+    fun terminar() {
+        ultima = SystemClock.uptimeMillis() - PAUSA
+    }
+
     val quieta get() = SystemClock.uptimeMillis() - ultima >= PAUSA
     private const val PAUSA = 3_000L
 }

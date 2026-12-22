@@ -121,6 +121,52 @@ class AlmacenNotas(
     @Synchronized
     fun restaurarCuaderno(id: String) = cambiarCuaderno(id) { it.copy(borradoEn = null, carpetaId = sitio(it.carpetaId)) }
 
+    /**
+     * Abre la hoja que pide MI lector o la crea. Las carpetas que falten, el cuaderno y su primera página
+     * se guardan de una sola vez: un corte no puede dejar un cuaderno sin páginas. Si ya existe, no
+     * cambia su nombre ni su carpeta.
+     *
+     * @param crear aunque MI lector diga que ya la había visto.
+     * @param restaurar lo que haga falta de la papelera. Nunca se crea otra en su lugar.
+     */
+    @Synchronized
+    fun abrirNota(p: PeticionNota, crear: Boolean = false, restaurar: Boolean = false): NotaPedida {
+        val b = biblioteca
+        val cuaderno = b.cuadernos[p.cuadernoId]
+        if (cuaderno == null && p.yaVista && !crear) return NotaPedida.Desaparecida
+
+        val faltan = if (cuaderno == null) p.carpetas.takeWhile { it.first !in b.carpetas } else emptyList()
+        val ruta = b.ruta(if (cuaderno == null) p.carpetas.getOrNull(faltan.size)?.first else cuaderno.carpetaId)
+        val activas = b.paginasDe(p.cuadernoId)
+        val borradas = b.paginas.values.filter { it.cuadernoId == p.cuadernoId && it.borradoEn != null }
+        val sinHojas = activas.isEmpty() && borradas.isNotEmpty()
+        val oculta = cuaderno?.borradoEn != null || ruta.any { it.borradoEn != null }
+        if ((oculta || sinHojas) && !restaurar) return NotaPedida.EnPapelera(nueva = cuaderno == null)
+        if (!oculta && activas.isNotEmpty()) return NotaPedida.Lista(activas.last().id)
+
+        val momento = ahora()
+        val nuevas = faltan.mapIndexed { i, (id, nombre) -> Carpeta(id, limpiar(nombre), p.carpetas.getOrNull(i + 1)?.first, momento) }
+        val devueltas = ruta.filter { it.borradoEn != null }.map { tocar(it).copy(borradoEn = null) }
+        val abierto = when {
+            cuaderno == null -> Cuaderno(p.cuadernoId, limpiar(p.nombre), p.carpetas.first().first, momento)
+            cuaderno.borradoEn != null -> tocar(cuaderno).copy(borradoEn = null)
+            else -> cuaderno
+        }
+        val paginas = when {
+            sinHojas -> borradas.map { tocar(it).copy(borradoEn = null) }
+            activas.isEmpty() -> listOf(PaginaGuardada(nuevoId(), p.cuadernoId, orden = 0, creadoEn = momento))
+            else -> emptyList()
+        }
+        guardar(
+            b.copy(
+                carpetas = b.carpetas + (nuevas + devueltas).associateBy { it.id },
+                cuadernos = b.cuadernos + (abierto.id to abierto),
+                paginas = b.paginas + paginas.associateBy { it.id },
+            ),
+        )
+        return NotaPedida.Lista(biblioteca.paginasDe(p.cuadernoId).last().id)
+    }
+
     // --- Páginas ---
 
     /** Crea una página en [posicion], o al final si no se indica. */
@@ -356,8 +402,8 @@ class AlmacenNotas(
     fun anotar(paginaId: String, operaciones: List<Operacion>) {
         val ficha = pagina(paginaId)
         // El diario no dice sobre qué se escribe. Con el archivo ya creado, si se perdiera la
-        // biblioteca antes de consolidar, lo escrito volvería a aparecer encima de su PDF.
-        if (ficha.fondo != null && operaciones.isNotEmpty() && !archivoPagina(paginaId).exists()) {
+        // biblioteca antes de consolidar, lo escrito volvería a aparecer encima de su PDF o en su nota.
+        if ((ficha.fondo != null || esEnlazado(ficha.cuadernoId)) && operaciones.isNotEmpty() && !archivoPagina(paginaId).exists()) {
             escribirAtomico(archivoPagina(paginaId), Formato.pagina(contenido(ficha, 0, emptyList(), emptyList())))
         }
         val objetos = operaciones.filterIsInstance<Operacion.Poner>().flatMap { it.objetos }
@@ -416,6 +462,19 @@ class AlmacenNotas(
     fun paginaLista(paginaId: String): PaginaLista? {
         val archivo = archivoPagina(paginaId)
         return if (archivo.exists()) PaginaLista(pagina(paginaId).versionContenido, archivo.readBytes()) else null
+    }
+
+    private class Medida(val modificado: Long, val largo: Long, val huella: String)
+
+    private val medidas = HashMap<String, Medida>()
+
+    /** Cambia cada vez que se vuelve a escribir el archivo de una página. Vacía si aún no lo tiene. */
+    @Synchronized
+    fun huellaPagina(paginaId: String): String {
+        val archivo = archivoPagina(paginaId)
+        if (!archivo.exists()) return ""
+        medidas[paginaId]?.let { if (it.modificado == archivo.lastModified() && it.largo == archivo.length()) return it.huella }
+        return huella(archivo.readBytes()).also { medidas[paginaId] = Medida(archivo.lastModified(), archivo.length(), it) }
     }
 
     /** Resultado de combinar el contenido de una página: qué versión quedó, si fue la remota y sus objetos. */
@@ -510,7 +569,8 @@ class AlmacenNotas(
 
     /**
      * Páginas con trazos que no están en la biblioteca: van al cuaderno «Recuperadas» o, si se
-     * escribieron sobre un PDF, a uno propio con las demás páginas de ese PDF. Sus fichas
+     * escribieron sobre un PDF, a uno propio con las demás páginas de ese PDF. Las de MI lector
+     * vuelven al suyo, con el mismo id: así las sigue encontrando desde el libro. Sus fichas
      * llevan versión 0 para que la original gane si aparece en Drive.
      */
     private fun rescatarHuerfanas(): List<String> {
@@ -519,32 +579,45 @@ class AlmacenNotas(
             .toSortedSet().filter { it !in biblioteca.paginas }
         if (ids.isEmpty()) return emptyList()
         val momento = ahora()
-        val desde = biblioteca.paginas.values.count { it.cuadernoId == RECUPERADAS }
+        val desde = biblioteca.paginas.values.groupingBy { it.cuadernoId }.eachCount()
         val paginas = ids.mapIndexed { i, id ->
             // Una página ilegible también se anota: el aviso saldrá al abrirla y su archivo sigue ahí.
             val leido = runCatching { leerContenido(id) }
             val version = leido.fold({ it?.version ?: 0 }, { 1 })
             val contenido = leido.getOrNull()
             val papel = contenido?.papel?.takeUnless { it.esBlanca }
+            val enlazado = contenido?.cuadernoId?.takeIf(::esEnlazado)
             val fondo = contenido?.fondo
-                ?: return@mapIndexed PaginaGuardada(id, RECUPERADAS, desde + i, version, momento, version = 0, papel = papel)
+            if (fondo == null) {
+                val cuaderno = enlazado ?: RECUPERADAS
+                return@mapIndexed PaginaGuardada(id, cuaderno, (desde[cuaderno] ?: 0) + i, version, momento, version = 0, papel = papel)
                     .con(contenido?.objetos.orEmpty())
+            }
             porCompletar += fondo.documentoId
             PaginaGuardada(
-                id, cuadernoRecuperado(fondo.documentoId), fondo.pagina, version, momento, version = 0,
+                id, enlazado ?: cuadernoRecuperado(fondo.documentoId), fondo.pagina, version, momento, version = 0,
                 ancho = contenido.ancho, alto = contenido.alto, fondo = fondo, papel = papel,
             ).con(contenido.objetos)
         }
         guardarRecuperadas(paginas, momento)
-        return listOf("Se recuperaron ${ids.size} páginas sueltas en el cuaderno «Recuperadas».")
+        val enlazadas = paginas.count { esEnlazado(it.cuadernoId) }
+        return buildList {
+            if (enlazadas < ids.size) add("Se recuperaron ${ids.size - enlazadas} páginas sueltas en el cuaderno «Recuperadas».")
+            if (enlazadas > 0) add("Se recuperaron $enlazadas páginas de notas de MI lector. Puedes abrirlas desde su libro.")
+        }
     }
 
     private fun cuadernoRecuperado(documentoId: String) = "recuperado-${documentoId.take(16)}"
 
     private fun guardarRecuperadas(paginas: List<PaginaGuardada>, momento: String) {
         val cuadernos = paginas.map { it.cuadernoId }.distinct().associateWith { id ->
-            biblioteca.cuadernos[id]?.copy(borradoEn = null, carpetaId = null)
-                ?: Cuaderno(id, if (id == RECUPERADAS) "Recuperadas" else "PDF recuperado", null, momento, version = 0)
+            val actual = biblioteca.cuadernos[id]
+            if (actual != null && esEnlazado(id) && biblioteca.visible(actual)) return@associateWith actual
+            actual?.copy(borradoEn = null, carpetaId = null) ?: Cuaderno(
+                id,
+                if (id == RECUPERADAS) "Recuperadas" else if (esEnlazado(id)) "Nota de MI lector recuperada" else "PDF recuperado",
+                null, momento, version = 0,
+            )
         }
         guardar(
             biblioteca.copy(

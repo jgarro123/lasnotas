@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Desde Android 11, sin esto no se puede comprobar la firma de MI lector ni volver a él. -->
+    <queries>
+        <package android:name="io.github.jgarro123.milector" />
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -13,10 +19,16 @@
         android:theme="@style/Tema.LasNotas">
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Una nota de MI lector. Puede enviarla cualquier app: solo abre o crea, con todo validado. -->
+            <intent-filter>
+                <action android:name="io.github.jgarro123.lasnotas.ABRIR_NOTA" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <provider
@@ -28,5 +40,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/exportados" />
         </provider>
+        <!-- Sin permiso de Android a propósito: las dos apps tienen claves distintas. Él mismo comprueba quién llama. -->
+        <provider
+            android:name=".ProveedorLector"
+            android:authorities="${applicationId}.milector"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
     </application>
 </manifest>

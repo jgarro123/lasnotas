@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.Gravity
@@ -26,6 +27,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.github.jgarro123.lasnotas.almacen.PeticionInvalida
 
 class MainActivity : ComponentActivity() {
     private val pagina: Pagina by viewModels()
@@ -107,6 +109,21 @@ class MainActivity : ComponentActivity() {
             comodidad.edit().putString(CLAVE_AJUSTES, pagina.ajustes.aTexto()).apply()
             colocarBarras()
         }
+        // Al girar la pantalla vuelve a llegar la misma petición, que ya se atendió.
+        if (savedInstanceState == null) atender(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        atender(intent)
+    }
+
+    private fun atender(intent: Intent?) {
+        try {
+            peticionDe(intent)?.let { libreta.pedir(it, pagina) }
+        } catch (e: PeticionInvalida) {
+            libreta.aviso = e.message
+        }
     }
 
     /** La página de al lado: siguiente (1) o anterior (-1). */
@@ -151,6 +168,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         pagina.hoja?.consolidar()
+        Escritura.terminar()
         if (!isChangingConfigurations) Drive.programar(applicationContext)
         super.onStop()
     }

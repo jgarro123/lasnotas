@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.jgarro123.lasnotas.almacen.Cuaderno
 import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
+import io.github.jgarro123.lasnotas.almacen.esEnlazado
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +69,7 @@ fun Barra(
     alternarMedidor: () -> Unit,
     ajustar: () -> Unit,
 ) {
-    BackHandler(enabled = pagina.hoja != null) { libreta.cerrarCuaderno(pagina) }
+    BackHandler(enabled = pagina.hoja != null) { libreta.salir(pagina) }
     BackHandler(enabled = pagina.hoja != null && pagina.pantallaCompleta) { pagina.pantallaCompleta = false }
     if (pagina.hoja != null) Avisos(libreta)
     var ajustando by rememberSaveable { mutableStateOf(false) }
@@ -165,13 +166,15 @@ fun PanelHerramienta(pagina: Pagina, libreta: Libreta) {
     }
     val error = hoja.error.value
     val conOpciones = herramienta.siempreConOpciones || pagina.ajustes.opciones && !pagina.pantallaCompleta
-    if (error == null && !conOpciones) return
+    val enlazado = lugarDe(hoja.paginaId, libreta)?.cuaderno?.id?.takeIf { esEnlazado(it) && !pagina.pantallaCompleta }
+    if (error == null && !conOpciones && enlazado == null) return
 
     Column(
         // En pantalla completa se deja libre el botón de salir.
         Modifier.windowInsetsPadding(insetsBarra.only(bordes)).padding(horizontal = if (pagina.pantallaCompleta) BOTON + 8.dp else 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (enlazado != null) FranjaLector(remember(hoja, enlazado) { libreta.origenDe(enlazado).cita }) { libreta.volverAlLibro(pagina) }
         if (error != null) {
             PanelFlotante {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -297,6 +300,7 @@ private fun MenuHoja(
 /** Los mensajes de la libreta, se esté escribiendo o viendo los cuadernos. */
 @Composable
 fun Avisos(libreta: Libreta) {
+    libreta.pregunta?.let { PreguntaLector(it, libreta) }
     libreta.aviso?.let { texto ->
         AlertDialog(
             onDismissRequest = { libreta.aviso = null },

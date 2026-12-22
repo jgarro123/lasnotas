@@ -34,7 +34,7 @@ import kotlin.math.sqrt
  * @param paraPantalla directamente en la memoria gráfica: mostrarla no cuesta nada, pero no se puede leer.
  * @throws IOException si no se puede.
  */
-private fun leerImagen(archivo: File, lado: Int, paraPantalla: Boolean, alMedir: (MedidaImagen) -> Unit = {}): Bitmap = try {
+internal fun leerImagen(archivo: File, lado: Int, paraPantalla: Boolean, alMedir: (MedidaImagen) -> Unit = {}): Bitmap = try {
     ImageDecoder.decodeBitmap(ImageDecoder.createSource(archivo)) { lector, datos, _ ->
         val medida = MedidaImagen(datos.size.width, datos.size.height)
         alMedir(medida)
