@@ -10,7 +10,7 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 - Pluma, marcador, resaltador y línea discontinua, con color, grosor y favoritos.
 - Borrador de trazos enteros, de tamaño fijo. También se activa con el botón del lápiz o con su punta de borrador.
 - Deshacer y rehacer, ampliar con dos dedos, escribir con el dedo.
-- Mover la hoja con un dedo, deshacer con un toque de dos dedos y rehacer con tres, pasar de página deslizando, botón del lápiz a elegir, barra fija arriba con todas las herramientas, pantalla completa, zoom bloqueado y un círculo con el tamaño del borrador al acercar el lápiz (ver sección 4).
+- Mover la hoja con un dedo, deshacer con un toque de dos dedos y rehacer con tres, hojas seguidas hacia abajo con una nueva al final, botón del lápiz a elegir, barra fija arriba con todas las herramientas, pantalla completa, zoom bloqueado y un círculo con el tamaño del borrador al acercar el lápiz (ver sección 4).
 - Lazo: mover, cambiar tamaño y color, girar, duplicar, borrar, y copiar o cortar para pegar en otra página o cuaderno. Enderezar al sostener. Ver la sección 2.
 - Pinceles propios con editor, importar PDF y exportar a PDF.
 - Nube de favoritos: pinceles ilustrados, colores y herramientas (ver sección 4).
@@ -94,7 +94,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 | Barra de una línea | Fija arriba y con todas las herramientas; ya no se pone a un lado | Medio | Hecho |
 | Barra flotante de favoritos | Los instrumentos guardados a un toque, sobre la hoja | Medio | Hecho |
 | Ver dónde caerá el lápiz | Punto con el color y grosor al acercar el lápiz | Pequeño | Hecho |
-| Pasar de página deslizando | Sin buscar los botones; se puede desactivar | Medio | Hecho |
+| Hojas seguidas hacia abajo | Se baja de una a otra sin cortes, y al final siempre hay una en blanco que solo se guarda si se escribe en ella. Sustituye a pasar de página deslizando de lado | Grande | Hecho; falta medirlo en la tablet |
 | Páginas seguidas u hoja larga | Escribir sin saltar de página | Grande | 2 |
 | Bloquear el zoom | Para que la mano no lo cambie | Pequeño | Hecho |
 | Pantalla completa | Oculta las barras y deja solo la hoja | Pequeño | Hecho |

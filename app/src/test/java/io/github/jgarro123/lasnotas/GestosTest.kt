@@ -13,8 +13,6 @@ class GestosTest {
         var zoom = 1f
         var vx = 0f
         var vy = 0f
-        var avance = 0f
-        var alBorde = setOf<Int>()
 
         override fun empezar() { hechos += "empezar" }
         override fun mover(xAntes: Float, yAntes: Float, x: Float, y: Float, factor: Float) {
@@ -34,9 +32,6 @@ class GestosTest {
             this.vy = vy
         }
         override fun toque(dedos: Int) { hechos += "toque $dedos" }
-        override fun puedePasar(paso: Int) = paso in alBorde
-        override fun pasando(avance: Float) { this.avance = avance }
-        override fun pasar(paso: Int) { hechos += "pasar $paso" }
     }
 
     private val hoja = Hoja()
@@ -232,67 +227,11 @@ class GestosTest {
         assertTrue("toque 2" in hoja.hechos)
     }
 
-    // --- Pasar de página ---
-
-    @Test fun deslizarEnElBordePasaDePagina() {
-        hoja.alBorde = setOf(1)
-        gestos.bajar(0, 400f, 100f, 0)
-        llevar(0, 400f to 100f, 200f to 110f, 0, 300)
-        assertEquals(1f, hoja.avance, 0f)
-        gestos.levantar(0, 310)
-        assertEquals(listOf("soltar", "pasar 1"), hoja.hechos)
-        assertEquals(0f, hoja.avance, 0f)
-    }
-
-    @Test fun haciaElOtroLadoPasaALaAnterior() {
-        hoja.alBorde = setOf(-1, 1)
-        gestos.bajar(0, 100f, 100f, 0)
-        llevar(0, 100f to 100f, 300f to 100f, 0, 300)
-        assertEquals(-1f, hoja.avance, 0f)
-        gestos.levantar(0, 310)
-        assertTrue("pasar -1" in hoja.hechos)
-    }
-
-    @Test fun quedarseCortoOArrepentirseNoPasa() {
-        hoja.alBorde = setOf(1)
-        gestos.bajar(0, 400f, 100f, 0)
-        llevar(0, 400f to 100f, 330f to 100f, 0, 100)
-        gestos.levantar(0, 110)
-        gestos.bajar(0, 400f, 100f, 500)
-        llevar(0, 400f to 100f, 200f to 100f, 500, 100)
-        llevar(0, 200f to 100f, 390f to 100f, 600, 100)
-        gestos.levantar(0, 710)
-        assertEquals(listOf("soltar", "soltar"), hoja.hechos)
-    }
-
-    @Test fun enDiagonalOLejosDelBordeSeMueveLaHoja() {
-        hoja.alBorde = setOf(1)
-        gestos.bajar(0, 400f, 100f, 0)
-        llevar(0, 400f to 100f, 200f to 260f, 0, 300)
-        gestos.levantar(0, 310)
-        hoja.alBorde = emptySet()
-        gestos.bajar(0, 400f, 100f, 500)
-        llevar(0, 400f to 100f, 200f to 100f, 500, 300)
-        gestos.levantar(0, 810)
-        assertEquals(listOf("empezar", "soltar", "empezar", "soltar"), hoja.hechos)
-    }
-
-    @Test fun elGestoDelSistemaOElLapizCancelanElPaso() {
-        hoja.alBorde = setOf(1)
+    @Test fun deLadoTambienSeMueveLaHoja() {
         gestos.bajar(0, 400f, 100f, 0)
         llevar(0, 400f to 100f, 200f to 100f, 0, 300)
-        gestos.abandonar(310)
-        assertEquals(listOf("soltar"), hoja.hechos)
-        assertEquals(0f, hoja.avance, 0f)
-    }
-
-    // --- Límites de la hoja ---
-
-    @Test fun laHojaNoSeAlejaDeLosMargenes() {
-        assertEquals("cabe: centrada", 100f, limitarOrigen(-50f, 800f, 1000f), 0f)
-        assertEquals("cabe, pero la barra tapa el centro", 150f, limitarOrigen(0f, 800f, 1000f, antes = 150f), 0f)
-        assertEquals(0f, limitarOrigen(40f, 2000f, 1000f), 0f)
-        assertEquals("se puede bajar lo que tapa la barra", 40f, limitarOrigen(40f, 2000f, 1000f, antes = 60f), 0f)
-        assertEquals(-1050f, limitarOrigen(-9000f, 2000f, 1000f, despues = 50f), 0f)
+        gestos.levantar(0, 310)
+        assertEquals(listOf("empezar", "soltar"), hoja.hechos)
+        assertTrue(hoja.x < -100f)
     }
 }

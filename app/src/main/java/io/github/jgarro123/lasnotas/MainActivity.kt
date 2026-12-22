@@ -57,8 +57,7 @@ class MainActivity : ComponentActivity() {
         pagina.borrador = AjusteBorrador.leer(this)
 
         lienzo = LienzoView(this, pagina)
-        lienzo.hayPagina = { paso -> vecina(paso) != null }
-        lienzo.irAPagina = { paso -> vecina(paso)?.let { libreta.irA(it, pagina) } }
+        lienzo.alVer = libreta::acercar
         mando = Mando(pagina, libreta, exportacion, lienzo::ajustar)
         barra = compose(R.id.zona_barra) {
             Barra(mando)
@@ -150,14 +149,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** La página de al lado: siguiente (1) o anterior (-1). */
-    private fun vecina(paso: Int): String? {
-        val biblioteca = libreta.biblioteca ?: return null
-        val actual = biblioteca.paginas[pagina.hoja?.paginaId] ?: return null
-        val paginas = biblioteca.paginasDe(actual.cuadernoId)
-        return paginas.getOrNull(paginas.indexOfFirst { it.id == actual.id } + paso)?.id
-    }
-
     /** Muestra u oculta las barras del sistema. */
     private fun colocarBarras() {
         val escribiendo = pagina.hoja != null
@@ -184,7 +175,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         pagina.seleccion.terminar() // lo último movido o pegado también se guarda
-        pagina.hoja?.consolidar()
+        pagina.cargadas.values.forEach { it.consolidar() }
         Escritura.terminar()
         if (!isChangingConfigurations) Drive.programar(applicationContext)
         super.onStop()

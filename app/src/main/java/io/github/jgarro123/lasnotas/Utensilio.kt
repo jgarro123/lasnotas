@@ -28,6 +28,9 @@ interface Mesa {
  */
 interface Utensilio {
     fun bajar(x: Float, y: Float)
+
+    /** Ahí hay algo de lo ya elegido, aunque caiga fuera de la hoja: un control del recuadro puede asomar sobre la siguiente. */
+    fun agarra(x: Float, y: Float): Boolean = false
     fun mover(x: Float, y: Float)
     fun levantar()
 

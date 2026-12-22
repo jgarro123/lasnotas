@@ -150,7 +150,7 @@ class FondoHoja(
  * El fondo tal como lo ve el lienzo. Todo el trabajo con el PDF ocurre en un hilo de prioridad baja;
  * el de la interfaz solo encarga y muestra imágenes ya terminadas, así que el lápiz nunca espera.
  *
- * Guarda como mucho dos imágenes: la página entera y, si está ampliada, la zona visible con la
+ * Hay uno por hoja a la vista, y todos comparten el PDF abierto. Guarda como mucho dos imágenes: la página entera y, si está ampliada, la zona visible con la
  * nitidez de la pantalla. Mientras llega la segunda se ve la primera.
  */
 class FondoLienzo(private val alCambiar: () -> Unit) {
@@ -165,8 +165,7 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
     @Volatile
     private var turno = 0
 
-    // Solo los toca [hilo].
-    private val dibujante = DibujantePdf()
+    /** Solo la toca [hilo]. */
     private var hecha: Pair<FondoHoja, Float>? = null
 
     private val principal = Handler(Looper.getMainLooper())
@@ -188,10 +187,7 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
         val archivo = nuevo?.archivo
         if (archivo == null) {
             if (nuevo != null) aviso = listOf("Falta el PDF original.", "Lo que escribiste está a salvo.", "Vuelve a importar el mismo PDF y reaparecerá.")
-            hilo.execute {
-                hecha = null
-                dibujante.close()
-            }
+            hilo.execute { hecha = null }
             return
         }
         if (anchoVista == 0 || altoVista == 0) return
@@ -238,7 +234,7 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
         }
     }
 
-    /** Deja de usar memoria y cierra el PDF. */
+    /** Deja de usar memoria. */
     fun soltar() = encargar(null, 0f, 0f, 0f, 0, 0)
 
     /** Dibuja lo que haya listo. [lienzo] ya está en unidades de página. */
@@ -283,15 +279,21 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
         return copia
     }
 
-    private companion object {
+    companion object {
         /** Unos 24 MB: la página entera se ve bien y la nitidez la pone el detalle. */
-        const val MAXIMO_PIXELES = 6_000_000f
+        private const val MAXIMO_PIXELES = 6_000_000f
 
         /** Lo mayor que aceptan todas las tarjetas gráficas. */
-        const val MAXIMO_LADO = 4096f
+        private const val MAXIMO_LADO = 4096f
+
+        /** Solo lo toca [hilo]. Las hojas de un cuaderno suelen ser del mismo PDF: se abre una vez para todas. */
+        private val dibujante = DibujantePdf()
+
+        /** Cierra el PDF: ya no se ve ninguna hoja. */
+        fun cerrar() = hilo.execute(dibujante::close)
 
         /** Uno para toda la app: al girar la tableta no quedan dos dibujando a la vez. */
-        val hilo = Executors.newSingleThreadExecutor { tarea ->
+        private val hilo = Executors.newSingleThreadExecutor { tarea ->
             Thread({
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 tarea.run()

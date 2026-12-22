@@ -38,7 +38,8 @@ sealed interface EstadoExportar {
         val cuaderno: String,
         val paginas: List<PaginaGuardada>,
         val actual: Int?,
-        val hoja: Hoja<*>?,
+        /** Las que pueden tener algo sin guardar. */
+        val hojas: List<Hoja<*>>,
     ) : EstadoExportar
 
     /** [total] es null al copiar el archivo a su destino, que no se cuenta por páginas. */
@@ -71,19 +72,19 @@ class Exportacion(app: Application, private val guardado: SavedStateHandle) : An
         viewModelScope.launch(Dispatchers.IO) { archivos.limpiar() }
     }
 
-    /** [hoja]: la página abierta, si la hay. */
-    fun elegir(biblioteca: Biblioteca?, cuadernoId: String?, hoja: Hoja<*>? = null) {
+    /** [hoja]: la página abierta, si la hay. [cargadas]: las que pueden tener algo sin guardar. */
+    fun elegir(biblioteca: Biblioteca?, cuadernoId: String?, hoja: Hoja<*>? = null, cargadas: Collection<Hoja<*>> = listOfNotNull(hoja)) {
         val cuaderno = biblioteca?.cuadernos?.get(cuadernoId) ?: return
         val paginas = biblioteca.paginasDe(cuaderno.id)
         val actual = paginas.indexOfFirst { it.id == hoja?.paginaId } + 1
         estado = if (paginas.isEmpty()) EstadoExportar.Aviso("Este cuaderno no tiene páginas.")
-        else EstadoExportar.Elegir(cuaderno.nombre, paginas, actual.takeIf { it > 0 }, hoja)
+        else EstadoExportar.Elegir(cuaderno.nombre, paginas, actual.takeIf { it > 0 }, cargadas.toList())
     }
 
     fun exportar(paginas: IntRange, compartir: Boolean) {
         val pedido = estado as? EstadoExportar.Elegir ?: return
         trabajar(paginas.count()) {
-            pedido.hoja?.let { guardar(it) }
+            guardar(pedido.hojas)
             val archivo = enSegundoPlano { comprobar -> crear(pedido, paginas, comprobar) }
             listo = PdfListo(archivo, compartir)
         }
@@ -136,13 +137,13 @@ class Exportacion(app: Application, private val guardado: SavedStateHandle) : An
     }
 
     /** Lo último escrito tiene que salir en el PDF. */
-    private suspend fun guardar(hoja: Hoja<*>) {
-        hoja.consolidar()
+    private suspend fun guardar(hojas: List<Hoja<*>>) {
+        hojas.forEach { it.consolidar() }
         // El error llega por [principal]: pasando por el mismo sitio, al seguir ya se conoce.
         suspendCancellableCoroutine { espera ->
             Disco.hilo.execute { principal.post { espera.resume(Unit) } }
         }
-        if (hoja.error.value != null) {
+        if (hojas.any { it.error.value != null }) {
             throw FalloAlExportar(
                 "Lo último que escribiste aún no se ha podido guardar, y faltaría en el PDF. " +
                     "Toca Reintentar en la barra de la página y vuelve a exportar.",

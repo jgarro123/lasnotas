@@ -23,7 +23,7 @@ class ObjetosLienzoTest {
     @Test fun muchasImagenesNoPasanDelLimiteDeMemoria() {
         val lados = repartirNitidez((1..50).associate { "$it" to (2000f to 1500f) })
         val pixeles = lados.values.sumOf { it.toLong() * it * 3 / 4 }
-        assertTrue("$pixeles", pixeles in 14_000_000..16_200_000)
+        assertTrue("$pixeles", pixeles in 7_000_000..8_100_000)
     }
 
     @Test fun noSeVuelveALeerPorUnCambioPequeno() {

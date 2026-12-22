@@ -172,7 +172,7 @@ private fun Paginas(mando: Mando) {
     val lugar = mando.lugar() ?: return
     val sitio = remember { IntArray(1) }
     Text(
-        "${lugar.i + 1} de ${lugar.paginas.size}",
+        lugar.corto,
         Modifier.onGloballyPositioned { sitio[0] = (it.positionInWindow().x + it.size.width / 2f).roundToInt() }
             .heightIn(min = BOTON).clickable(role = Role.Button) { mando.alternar(Panel.PAGINAS, sitio[0]) }
             .semantics { contentDescription = lugar.texto }.wrapContentHeight().padding(horizontal = 12.dp),
@@ -186,7 +186,8 @@ private fun Paginas(mando: Mando) {
 fun AvisosHoja(mando: Mando) {
     val (pagina, libreta) = mando.pagina to mando.libreta
     val hoja = pagina.hoja ?: return
-    val error = hoja.error.value
+    val sinGuardar = pagina.conError // puede ser otra que no sea la activa
+    val error = sinGuardar?.error?.value
     val enlazado = mando.lugar()?.cuaderno?.id?.takeIf { esEnlazado(it) && !pagina.pantallaCompleta }
     if (error == null && enlazado == null) return
     // La barra ya aparta la de estado. En pantalla completa le toca a esto, y se deja libre el botón de salir.
@@ -196,11 +197,11 @@ fun AvisosHoja(mando: Mando) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (enlazado != null) FranjaLector(remember(hoja, enlazado, libreta.atendidas) { libreta.origenDe(enlazado).cita }) { libreta.volverAlLibro(pagina) }
-        if (error != null) {
+        if (sinGuardar != null) {
             Surface(Modifier.padding(8.dp), MaterialTheme.shapes.large, shadowElevation = 4.dp) {
                 Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Sin guardar: $error", Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.error)
-                    TextButton(hoja::reintentar) { Text("Reintentar") }
+                    TextButton(sinGuardar::reintentar) { Text("Reintentar") }
                 }
             }
         }

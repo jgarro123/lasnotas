@@ -95,10 +95,15 @@ class Lazo(private val mesa: Mesa) : Utensilio {
 
     // --- Toques ---
 
+    private fun controlEn(x: Float, y: Float) =
+        seleccion.recuadro?.let(::marcoDe)?.let { it.controlEn(x, y, RADIO * dp, SEPARACION * dp, ladoGiro(it)) }
+
+    override fun agarra(x: Float, y: Float) = controlEn(x, y) != null
+
     override fun bajar(x: Float, y: Float) {
         seleccion.terminar()
         val marco = seleccion.recuadro?.let(::marcoDe)
-        val control = marco?.controlEn(x, y, RADIO * dp, SEPARACION * dp, ladoGiro(marco))
+        val control = controlEn(x, y)
         if (marco != null && control != null) agarre = Agarre(control, marco, x, y)
         else camino = Camino(x, y)
         mesa.redibujar()

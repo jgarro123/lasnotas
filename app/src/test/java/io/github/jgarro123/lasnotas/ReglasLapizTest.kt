@@ -70,6 +70,14 @@ class ReglasLapizTest {
         assertFalse(Regex("invalidate\\(|redibujar").containsMatchIn(funcion("LienzoView.kt", "onHoverEvent")))
     }
 
+    /** Cambiar de hoja al apoyar el lápiz no lee el disco, no redibuja y no avisa a la interfaz hasta levantarlo. */
+    @Test fun apoyarElLapizEnOtraHojaNoCuestaNada() {
+        for (nombre in listOf("apoyarEn", "cambiarActiva")) {
+            assertFalse(nombre, Regex("invalidate\\(|redibujar|encargar|aclarar\\(|congelar|alVer").containsMatchIn(funcion("LienzoView.kt", nombre)))
+        }
+        assertTrue("if (!tocando) avisarHoja()" in funcion("Pagina.kt", "activar"))
+    }
+
     /** Las cuentas del medidor no se hacen mientras se escribe. */
     @Test fun elPanelDelMedidorEsperaALaPausa() {
         val panel = funcion("Interfaz.kt", "PanelMedidor")

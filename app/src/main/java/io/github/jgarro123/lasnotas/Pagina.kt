@@ -11,7 +11,6 @@ import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.lifecycle.ViewModel
 import io.github.jgarro123.lasnotas.almacen.Objeto
-import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.Texto
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
@@ -67,9 +66,58 @@ else TrazoGuardado(id, orden, creadoEn, pincel, puntos, entrada, semilla, cmPorU
 
 /** Lo que hay sobre la mesa: la hoja abierta y las herramientas. Vive más que la pantalla: resiste los giros. */
 class Pagina : ViewModel() {
-    /** Null cuando se están viendo los cuadernos. */
-    var hoja by mutableStateOf<Hoja<Trazo>?>(null)
+    /** La activa: donde se escribe y sobre la que actúan las herramientas. Null cuando se ven los cuadernos. */
+    val hoja: Hoja<Trazo>?
+        get() {
+            hojaAvisada // para que la interfaz se entere, cuando toque
+            return activa
+        }
+    private var activa: Hoja<Trazo>? = null
+
+    /** La última que conoce la interfaz. Va por detrás si se apoya el lápiz en otra: rehacer la barra espera a que se levante. */
+    private var hojaAvisada by mutableStateOf<Hoja<Trazo>?>(null)
+
+    /** Las hojas del cuaderno, seguidas. */
+    var tira = Tira("", emptyList())
         private set
+
+    /** Las listas para verse y escribir en ellas, por su id: la activa, las que se ven y sus vecinas. */
+    var cargadas by mutableStateOf<Map<String, Hoja<Trazo>>>(emptyMap())
+        private set
+
+    /** La hoja en blanco que sigue a la última. No existe en el disco hasta que se escribe en ella. */
+    var estreno: Hoja<Trazo>? = null
+        private set
+    private val sinLeer = HashSet<String>()
+    val ilegibles: Set<String> get() = sinLeer
+
+    /** Sube al abrir o cerrar: lo que se empezó a leer antes ya no sirve. */
+    var turno = 0
+        private set
+
+    /** Alguna no se pudo guardar. */
+    val conError get() = cargadas.values.find { it.error.value != null }
+
+    /** El lápiz, o el dedo que escribe, está apoyado. Lo pone el lienzo. */
+    var tocando = false
+        private set
+    private val esperas = ArrayList<() -> Unit>()
+
+    /** Lo hace ya o, si se está escribiendo, al levantar el lápiz. */
+    fun alLevantar(accion: () -> Unit) {
+        if (tocando) esperas += accion else accion()
+    }
+
+    fun apoyado() {
+        tocando = true
+    }
+
+    fun levantado() {
+        tocando = false
+        avisarHoja()
+        while (!tocando) (esperas.removeFirstOrNull() ?: return)()
+    }
+
     val medidor = MedidorLapiz()
 
     /**
@@ -160,8 +208,8 @@ class Pagina : ViewModel() {
         puedeRehacer = hoja?.puedeRehacer == true
     }
 
-    /** El lienzo se suscribe aquí para redibujarse. */
-    var alCambiar: (() -> Unit)? = null
+    /** El lienzo se suscribe aquí para redibujar esa hoja o, si es null, todas. */
+    var alCambiar: ((Hoja<Trazo>?) -> Unit)? = null
 
     /** El lienzo se suscribe aquí para recoger la herramienta anterior. */
     var alCambiarHerramienta: (() -> Unit)? = null
@@ -169,19 +217,85 @@ class Pagina : ViewModel() {
     /** La pantalla se suscribe aquí para guardar los ajustes y colocar las barras. */
     var alCambiarAjustes: (() -> Unit)? = null
 
-    /** La pantalla se suscribe aquí para pasar de los cuadernos a la hoja y al revés. */
+    /** La pantalla se suscribe aquí para pasar de los cuadernos a la hoja y al revés, o para ir a otra hoja. */
     var alCambiarHoja: (() -> Unit)? = null
 
-    fun mostrar(nueva: Hoja<Trazo>?) {
+    /** El lienzo se suscribe aquí: va a cambiar la hoja activa y las herramientas deben soltar lo que tengan. */
+    var alDejarHoja: (() -> Unit)? = null
+
+    /** El lienzo se suscribe aquí: cambió la hoja activa, sin mover nada de sitio. */
+    var alActivar: (() -> Unit)? = null
+
+    /** El lienzo se suscribe aquí: hay otras hojas cargadas, o en otro orden. */
+    var alCambiarTira: (() -> Unit)? = null
+
+    /** La libreta se suscribe aquí para recordar por dónde se iba. */
+    var alVerHoja: ((id: String) -> Unit)? = null
+
+    /** Abre [nueva] y deja solo esa. Lo demás de la [tira] se carga después. */
+    fun mostrar(nueva: Hoja<Trazo>?, tira: Tira? = null, estreno: Hoja<Trazo>? = null) {
         seleccion.quitar() // no pasa de una hoja a otra
-        hoja?.consolidar() // por si se escribió algo mientras se abría la otra
-        hoja = nueva
+        cargadas.values.forEach { it.consolidar() } // por si se escribió algo mientras se abría la otra
+        turno++
+        sinLeer.clear()
+        activa = nueva
+        this.estreno = estreno
+        this.tira = tira ?: nueva?.let(Tira::de) ?: Tira("", emptyList())
+        cargadas = listOfNotNull(nueva, estreno).associateBy { it.paginaId }
         abierto = null
-        revisarHistorial()
-        revision++
+        avisarHoja()
         alCambiarHerramienta?.invoke()
         alCambiarHoja?.invoke()
-        alCambiar?.invoke()
+        alCambiar?.invoke(null)
+    }
+
+    /** Pasa a trabajar en otra hoja cargada. No lee el disco ni espera a nadie: se llama al apoyar el lápiz. */
+    fun activar(otra: Hoja<Trazo>) {
+        if (otra === activa || cargadas[otra.paginaId] !== otra) return
+        seleccion.quitar()
+        alDejarHoja?.invoke()
+        activa = otra
+        zonaVisible = null
+        alActivar?.invoke()
+        if (!tocando) avisarHoja()
+    }
+
+    /** Va a una hoja que ya está cargada. */
+    fun saltar(otra: Hoja<Trazo>) {
+        activar(otra)
+        alCambiarHoja?.invoke()
+    }
+
+    private fun avisarHoja() {
+        if (hojaAvisada === activa) return
+        hojaAvisada = activa
+        revisarHistorial()
+        revision++
+        activa?.let { alVerHoja?.invoke(it.paginaId) }
+    }
+
+    fun cargar(hoja: Hoja<Trazo>) {
+        cargadas = cargadas + (hoja.paginaId to hoja)
+        alCambiarTira?.invoke()
+    }
+
+    fun descargar(hoja: Hoja<Trazo>) {
+        if (hoja === activa) return
+        cargadas = cargadas - hoja.paginaId
+        alCambiarTira?.invoke()
+    }
+
+    fun noSeLee(id: String) {
+        sinLeer += id
+        alCambiarTira?.invoke()
+    }
+
+    /** El cuaderno tiene otras hojas o en otro orden. La activa debe seguir en él. */
+    fun ponerTira(nueva: Tira, estreno: Hoja<Trazo>) {
+        tira = nueva
+        this.estreno = estreno
+        if (estreno.paginaId !in cargadas) cargadas = cargadas + (estreno.paginaId to estreno)
+        alCambiarTira?.invoke()
     }
 
     /** [en]: la hoja donde se escribió, que puede no ser ya la abierta. */
@@ -215,19 +329,13 @@ class Pagina : ViewModel() {
     fun traerAlFrente(objeto: Objeto) = cambiar { traerAlFrente(objeto) }
     fun borrarObjeto(objeto: Objeto) = cambiar { borrarObjeto(objeto) }
 
-    /** Solo cambia lo que se ve: guardarlo es cosa de [Libreta.cambiarPapel]. */
-    fun mostrarPapel(papel: Papel) {
-        hoja?.papel = papel
-        alCambiar?.invoke()
-    }
-
     private fun cambiar(en: Hoja<Trazo>? = hoja, accion: Hoja<Trazo>.() -> Unit) {
         seleccion.terminar()
         en?.accion()
         seleccion.revisar()
         revisarHistorial()
         revision++
-        alCambiar?.invoke()
+        alCambiar?.invoke(en)
     }
 }
 

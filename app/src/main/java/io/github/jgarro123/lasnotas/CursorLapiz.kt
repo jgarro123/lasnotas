@@ -2,10 +2,8 @@ package io.github.jgarro123.lasnotas
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
-import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
@@ -69,30 +67,3 @@ class CursorLapiz(context: Context) : View(context) {
 
 /** Cuánto debe medir la vista del cursor: el círculo, su borde y un píxel de suavizado a cada lado. */
 fun ladoCursor(radio: Float, borde: Float) = ceil(2 * radio + borde).toInt() + 2
-
-/** La flecha que asoma por el borde al deslizar para pasar de página. Se llena cuando ya basta con soltar. */
-class AvisoPagina(private val dp: Float) {
-    /** De 0 a 1 hacia la siguiente, de 0 a -1 hacia la anterior. */
-    var avance = 0f
-
-    private val fondo = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val flecha = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 3 * dp
-        strokeCap = Paint.Cap.ROUND
-        color = Color.WHITE
-    }
-
-    fun dibujar(canvas: Canvas, ancho: Int, alto: Int) {
-        if (avance == 0f) return
-        val parte = abs(avance)
-        val sentido = if (avance > 0) 1 else -1
-        val asoma = (56 * parte - 24) * dp // el centro empieza fuera de la pantalla
-        val x = if (sentido > 0) ancho - asoma else asoma
-        val y = alto / 2f
-        fondo.color = if (parte >= 1f) 0xFF1E66D0.toInt() else 0x99606672.toInt()
-        canvas.drawCircle(x, y, 24 * dp, fondo)
-        canvas.drawLine(x - 4 * dp * sentido, y - 8 * dp, x + 4 * dp * sentido, y, flecha)
-        canvas.drawLine(x + 4 * dp * sentido, y, x - 4 * dp * sentido, y + 8 * dp, flecha)
-    }
-}

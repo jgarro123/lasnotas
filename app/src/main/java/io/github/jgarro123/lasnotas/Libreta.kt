@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,7 @@ import io.github.jgarro123.lasnotas.almacen.NotaPedida
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
+import java.util.UUID
 
 /** Los cuadernos y carpetas, y qué se está viendo de ellos. */
 class Libreta(app: Application) : AndroidViewModel(app) {
@@ -25,6 +27,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     /** Null mientras se abre, o si no se pudo abrir. */
     var biblioteca by mutableStateOf<Biblioteca?>(null)
         private set
+
+    /** Donde se ven las hojas del cuaderno abierto. Lo pone [abrir]. */
+    private var abierta: Pagina? = null
+    private var carga: CargaHojas? = null
     var aviso by mutableStateOf<String?>(null)
     var ocupada by mutableStateOf(false)
         private set
@@ -75,7 +81,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     fun cambiarPapel(paginaId: String, papel: Papel, todas: Boolean, pagina: Pagina) = enDisco({
         if (todas) it.cambiarPapelDelCuaderno(it.biblioteca.paginas.getValue(paginaId).cuadernoId, papel)
         else it.cambiarPapel(paginaId, papel)
-    }) { if (pagina.hoja?.paginaId == paginaId) pagina.mostrarPapel(papel) }
+    }) {}
 
     /** Abre el cuaderno por su última página o, si es de un PDF, por donde se dejó. */
     fun abrirCuaderno(id: String, pagina: Pagina) = abrir(pagina) {
@@ -127,7 +133,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun cuadernoAbierto(pagina: Pagina) = biblioteca?.paginas?.get(pagina.hoja?.paginaId)?.cuadernoId
+    private fun cuadernoAbierto(pagina: Pagina) = pagina.tira.cuadernoId.takeIf { pagina.hoja != null }
 
     fun origenDe(cuadernoId: String): Origen = origenes.de(cuadernoId)
 
@@ -167,25 +173,41 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Copia la imagen y la pone en la página abierta. Mientras tanto no se puede cambiar de página. */
+    /** Copia la imagen y la pone en la página abierta. Mientras tanto no se puede cerrar el cuaderno. */
     fun insertarImagen(uri: Uri, pagina: Pagina) {
         if (ocupada || pagina.hoja == null) {
             aviso = "Espera un momento y vuelve a elegir la imagen."
             return
         }
-        val hoja = pagina.hoja
         ocupada = true
         insercion.empezar(uri) { imagen, error ->
             liberar()
             if (error != null) aviso = error
-            if (imagen != null) if (pagina.hoja === hoja) pagina.ponerImagen(imagen) else insercion.descartar(imagen)
+            // Mientras se copiaba se pudo pasar a otra hoja: va donde se está mirando.
+            if (imagen != null) pagina.alLevantar { if (pagina.hoja != null) pagina.ponerImagen(imagen) else insercion.descartar(imagen) }
         }
     }
 
     fun nuevaPagina(cuadernoId: String, posicion: Int, pagina: Pagina) =
         dejar(pagina) { abrir(pagina) { it.crearPagina(cuadernoId, posicion).id } }
 
-    fun irA(paginaId: String, pagina: Pagina) = dejar(pagina) { abrir(pagina) { paginaId } }
+    fun irA(paginaId: String, pagina: Pagina) {
+        val cargada = pagina.cargadas[paginaId]
+        if (cargada != null) pagina.saltar(cargada) else dejar(pagina) { abrir(pagina) { paginaId } }
+    }
+
+    /** Lo llama el lienzo con las hojas que se ven y sus vecinas, de la más cercana a la más lejana. */
+    fun acercar(ids: List<String>) {
+        carga?.ver(ids)
+    }
+
+    /** Si la activa es la hoja en blanco del final, la crea: hay que cambiarle algo que se guarda en su ficha. */
+    fun estrenar(pagina: Pagina, luego: () -> Unit) {
+        val hoja = pagina.hoja ?: return
+        if (biblioteca?.paginas?.containsKey(hoja.paginaId) == true) return luego()
+        val cuadernoId = pagina.tira.cuadernoId
+        enDisco({ it.estrenarPagina(hoja.paginaId, cuadernoId, hoja.papel) }) { luego() }
+    }
 
     fun cerrarCuaderno(pagina: Pagina) = dejar(pagina) { cerrar(pagina) }
 
@@ -220,14 +242,14 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     /** Sigue solo si lo escrito ya está en el disco; si no, pregunta. */
     private fun dejar(pagina: Pagina, luego: () -> Unit) {
         if (ocupada) return
-        val hoja = pagina.hoja ?: return luego()
+        if (pagina.hoja == null) return luego()
         pagina.seleccion.terminar() // lo último movido o pegado también se guarda
         ocupada = true
-        hoja.consolidar()
+        pagina.cargadas.values.forEach { it.consolidar() }
         Disco.hilo.execute {
             principal.post {
                 liberar()
-                if (hoja.error.value == null) luego() else salidaPendiente = luego
+                if (pagina.conError == null) luego() else salidaPendiente = luego
             }
         }
     }
@@ -240,24 +262,104 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     private fun abrir(pagina: Pagina, elegir: (AlmacenNotas) -> String) = enDisco({ almacen ->
         val id = elegir(almacen)
+        leerHoja(almacen, id)
+    }) { (hoja, sinDibujar) ->
+        val biblioteca = biblioteca ?: return@enDisco
+        val cuadernoId = biblioteca.paginas.getValue(hoja.paginaId).cuadernoId
+        abierta = pagina
+        carga = CargaHojas(pagina, Disco.hilo, { principal.post(it) }, ::leerVecina)
+        pagina.alVerHoja = { vista ->
+            // La que aún no existe no se puede recordar.
+            if (this.biblioteca?.paginas?.containsKey(vista) == true) vistas.edit().putString(pagina.tira.cuadernoId, vista).apply()
+        }
+        val estreno = hojaDeEstreno(biblioteca, cuadernoId)
+        pagina.mostrar(hoja, tiraDe(biblioteca, cuadernoId, estreno), estreno)
+        if (sinDibujar > 0) avisarSinDibujar(hoja.paginaId, sinDibujar)
+    }
+
+    private val avisadas = HashSet<String>()
+
+    /** Una vez por hoja: al ir y venir se vuelve a leer. */
+    private fun avisarSinDibujar(id: String, cuantos: Int) {
+        if (avisadas.add(id)) aviso = "$cuantos trazos no se pueden mostrar en esta versión. Siguen guardados."
+    }
+
+    /** En el hilo del disco. Null si falla: las demás hojas del cuaderno se siguen viendo. */
+    private fun leerVecina(id: String): Hoja<Trazo>? = try {
+        val (hoja, sinDibujar) = leerHoja(Disco.abrir(getApplication()), id)
+        if (sinDibujar > 0) principal.post { avisarSinDibujar(id, sinDibujar) }
+        hoja
+    } catch (e: Exception) {
+        Log.e("Libreta", "No se pudo abrir una hoja vecina", e)
+        null
+    }
+
+    /** Una hoja y cuántos de sus trazos no se pudieron preparar. En el hilo del disco. */
+    private fun leerHoja(almacen: AlmacenNotas, id: String): Pair<Hoja<Trazo>, Int> {
         val contenido = almacen.leerPagina(id)
         val guardados = contenido.trazos
-        vistas.edit().putString(contenido.cuadernoId, id).apply()
         // Preparar los trazos aquí evita que la pantalla se congele con una página llena.
         val trazos = guardados.mapNotNull { it.aTrazo() }
         val error = mutableStateOf<String?>(null)
-        val sesion = SesionPagina(almacen, id, Disco.hilo) { e ->
-            if (e != null) Log.e("Libreta", "No se pudo guardar", e)
-            principal.post { error.value = e?.let { it.message ?: "Error desconocido" } }
-        }
+        val sesion = SesionPagina(almacen, id, Disco.hilo, { anotarError(error, it) })
         val fondo = contenido.fondo?.let { FondoHoja(almacen.documento(it.documentoId), it.pagina) }
-        Hoja(
+        return Hoja(
             id, trazos, sesion, (guardados.maxOfOrNull { it.orden } ?: -1) + 1, error, contenido.ancho, contenido.alto, fondo,
             contenido.papel, contenido.objetos, almacen::imagen,
         ) to guardados.size - trazos.size
-    }) { (hoja, sinDibujar) ->
-        pagina.mostrar(hoja)
-        if (sinDibujar > 0) aviso = "$sinDibujar trazos no se pueden mostrar en esta versión. Siguen guardados."
+    }
+
+    private fun anotarError(error: MutableState<String?>, e: Exception?) {
+        if (e != null) Log.e("Libreta", "No se pudo guardar", e)
+        principal.post { error.value = e?.let { it.message ?: "Error desconocido" } }
+    }
+
+    // --- Las hojas seguidas ---
+
+    /** La que sigue a la última. Se ve como ella, y no existe en el disco hasta que se escribe algo. */
+    private fun hojaDeEstreno(biblioteca: Biblioteca, cuadernoId: String): Hoja<Trazo> {
+        val almacen = Disco.abrir(getApplication()) // con un cuaderno a la vista ya está abierto: no espera
+        val id = UUID.randomUUID().toString()
+        val error = mutableStateOf<String?>(null)
+        lateinit var hoja: Hoja<Trazo>
+        val sesion = SesionPagina(almacen, id, Disco.hilo, { anotarError(error, it) }) {
+            almacen.estrenarPagina(id, cuadernoId, hoja.papel)
+            principal.post {
+                abierta?.alLevantar {
+                    this.biblioteca = almacen.biblioteca
+                    rehacerTira()
+                }
+            }
+        }
+        hoja = Hoja(id, emptyList(), sesion, 0, error, papel = papelDeEstreno(biblioteca, cuadernoId), original = almacen::imagen)
+        return hoja
+    }
+
+    private fun papelDeEstreno(biblioteca: Biblioteca, cuadernoId: String): Papel {
+        val ultima = biblioteca.paginasDe(cuadernoId).lastOrNull { it.fondo == null }
+        return ultima?.let(biblioteca::papelDe) ?: biblioteca.cuadernos[cuadernoId]?.papel ?: Papel.BLANCA
+    }
+
+    private fun tiraDe(biblioteca: Biblioteca, cuadernoId: String, estreno: Hoja<Trazo>) = Tira(
+        cuadernoId,
+        biblioteca.paginasDe(cuadernoId).filter { it.id != estreno.paginaId }.map {
+            FichaTira(it.id, it.ancho, it.alto, if (it.fondo == null) biblioteca.papelDe(it).colorHoja else Papel.BLANCO)
+        } + FichaTira(estreno.paginaId, estreno.ancho, estreno.alto, estreno.colorHoja),
+    )
+
+    /** La biblioteca cambió: puede haber otra hoja al final, o hojas con otro papel. */
+    private fun rehacerTira() {
+        val pagina = abierta ?: return
+        val biblioteca = biblioteca ?: return
+        val cuadernoId = cuadernoAbierto(pagina) ?: return
+        val activa = pagina.hoja ?: return
+        var estreno = pagina.estreno ?: return
+        for (hoja in pagina.cargadas.values) biblioteca.paginas[hoja.paginaId]?.let { hoja.papel = biblioteca.papelDe(it) }
+        if (estreno.paginaId in biblioteca.paginas) estreno = hojaDeEstreno(biblioteca, cuadernoId)
+        else if (estreno.cambios == 0) estreno.papel = papelDeEstreno(biblioteca, cuadernoId)
+        val tira = tiraDe(biblioteca, cuadernoId, estreno)
+        if (tira.indiceDe(activa.paginaId) >= 0) pagina.ponerTira(tira, estreno) // si se borró, enseguida se abre otra
+        pagina.alCambiar?.invoke(null)
     }
 
     private fun <R> enDisco(accion: (AlmacenNotas) -> R, luego: (R) -> Unit) {
@@ -279,7 +381,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             }
             principal.post {
                 liberar()
-                nueva?.let { biblioteca = it }
+                nueva?.let {
+                    biblioteca = it
+                    abierta?.alLevantar(::rehacerTira)
+                }
                 terminar()
             }
         }

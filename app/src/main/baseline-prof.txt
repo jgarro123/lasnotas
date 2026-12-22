@@ -2,6 +2,8 @@
 # actualización va interpretado hasta que la tablet ve qué se usa. androidx.ink 1.0.0 no trae su propia lista.
 # Ver docs/rendimiento.md.
 HSPLio/github/jgarro123/lasnotas/LienzoView**;->**(**)**
+HSPLio/github/jgarro123/lasnotas/CapaHoja**;->**(**)**
+HSPLio/github/jgarro123/lasnotas/Tira**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/CursorLapiz**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/MedidorLapiz**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/Gestos**;->**(**)**

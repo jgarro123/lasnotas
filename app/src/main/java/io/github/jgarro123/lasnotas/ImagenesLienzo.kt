@@ -92,8 +92,8 @@ fun reducirImagen(archivo: File, lado: Int = 1600, sobre: Int? = null): Reducida
     null
 }
 
-/** Memoria para todas las imágenes de una página: 16 millones de píxeles son 64 MB. */
-private const val MAXIMO_PIXELES = 16_000_000f
+/** Memoria para las imágenes de una hoja: 8 millones de píxeles son 32 MB, y puede haber varias hojas a la vista. */
+private const val MAXIMO_PIXELES = 8_000_000f
 
 /** Lo mayor que aceptan todas las tarjetas gráficas. */
 private const val MAXIMO_LADO = 4096f
@@ -116,7 +116,7 @@ internal fun repartirNitidez(enPantalla: Map<String, Pair<Float, Float>>, maximo
 internal fun sirveNitidez(cargada: Int, pedida: Int) = cargada >= pedida * 0.9f && cargada <= pedida * 3f
 
 /**
- * Las imágenes y los textos de la página abierta, entre la hoja y la tinta. Leer imágenes ocurre en un
+ * Las imágenes y los textos de una hoja, entre la hoja y la tinta. Leer imágenes ocurre en un
  * hilo de prioridad baja: el de la interfaz solo muestra las que ya están listas.
  */
 class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Unit) {
@@ -151,7 +151,12 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
     private val zona = RectF()
 
     /** Prepara lo que se ve ahora. Llamar al cambiar de hoja y al terminar de mover o ampliar. */
-    fun encargar(escala: Float, origenX: Float, origenY: Float, ancho: Int, alto: Int) {
+    fun encargar(nueva: Hoja<Trazo>, escala: Float, origenX: Float, origenY: Float, ancho: Int, alto: Int) {
+        if (nueva !== hoja) {
+            turno++
+            olvidar()
+            hoja = nueva
+        }
         if (ancho == 0 || alto == 0 || escala <= 0f) return
         vista = Vista(escala, origenX, origenY, ancho, alto)
         cargadas.values.removeAll { it.mapa == null } // quizá ahora sí
@@ -173,29 +178,21 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
 
     /** Pide las imágenes que falten o que se vean borrosas. Sin imágenes no cuesta nada. */
     private fun revisar() {
-        val actual = pagina.hoja
-        if (actual !== hoja) {
-            turno++
-            olvidar()
-            hoja = actual
-        }
+        val actual = hoja ?: return
         val v = vista ?: return
-        pagina.zonaVisible = actual?.let {
-            Limites(
-                max(0f, -v.origenX / v.escala), max(0f, -v.origenY / v.escala),
-                minOf(it.ancho, (v.ancho - v.origenX) / v.escala), minOf(it.alto, (v.alto - v.origenY) / v.escala),
-            )
-        }
         revisada = pagina.revision
-        val visible = pagina.zonaVisible
+        val visible = Limites(
+            max(0f, -v.origenX / v.escala), max(0f, -v.origenY / v.escala),
+            minOf(actual.ancho, (v.ancho - v.origenX) / v.escala), minOf(actual.alto, (v.alto - v.origenY) / v.escala),
+        )
         val enPantalla = HashMap<String, Pair<Float, Float>>()
-        for (objeto in actual?.objetos.orEmpty()) {
+        for (objeto in actual.objetos) {
             val archivo = objeto.imagen ?: continue
             val marco = objeto.marco ?: continue
             // Lo que queda fuera de la vista se guarda como si se viera la hoja entera.
             val l = marco.limites()
-            val seVe = l.derecha > visible!!.izquierda && l.izquierda < visible.derecha && l.abajo > visible.arriba && l.arriba < visible.abajo
-            val escala = if (seVe) v.escala else minOf(v.escala, v.ancho / actual!!.ancho)
+            val seVe = l.derecha > visible.izquierda && l.izquierda < visible.derecha && l.abajo > visible.arriba && l.arriba < visible.abajo
+            val escala = if (seVe) v.escala else minOf(v.escala, v.ancho / actual.ancho)
             val otra = enPantalla[archivo] ?: (0f to 0f)
             enPantalla[archivo] = max(otra.first, marco.ancho * escala) to max(otra.second, marco.alto * escala)
         }
@@ -210,7 +207,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         pendientes = pedidas
         val mio = ++turno
         for ((archivo, lado) in pedidas) hilo.execute {
-            if (mio == turno) leer(actual!!, archivo, lado)
+            if (mio == turno) leer(actual, archivo, lado)
         }
     }
 
@@ -242,7 +239,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
      * @param cambiados los que una herramienta está moviendo, por su id: se ven así y no como están guardados.
      */
     fun dibujar(lienzo: Canvas, cambiados: Map<String, Objeto>) {
-        if (pagina.revision != revisada || pagina.hoja !== hoja) revisar()
+        if (pagina.revision != revisada) revisar()
         val objetos = hoja?.objetos.orEmpty()
         if (objetos.isEmpty()) return
         for (objeto in objetos.sortedBy { it.orden }) dibujar(lienzo, cambiados[objeto.id] ?: objeto)

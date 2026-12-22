@@ -1,6 +1,5 @@
 package io.github.jgarro123.lasnotas
 
-import kotlin.math.abs
 import kotlin.math.hypot
 
 /** Lo que hace la hoja con los [Gestos] reconocidos. Las posiciones y velocidades están en píxeles. */
@@ -19,13 +18,6 @@ interface RespuestaGestos {
 
     /** Un toque breve con dos o tres dedos a la vez. */
     fun toque(dedos: Int)
-
-    /** Si deslizar puede llevar a la página siguiente (1) o a la anterior (-1). */
-    fun puedePasar(paso: Int): Boolean
-
-    /** Cuánto falta para pasar de página: de 0 a 1 hacia la siguiente, de 0 a -1 hacia la anterior. */
-    fun pasando(avance: Float)
-    fun pasar(paso: Int)
 }
 
 /**
@@ -45,7 +37,7 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         val y0 = y
     }
 
-    private enum class Fase { ESPERA, MUEVE, PASA }
+    private enum class Fase { ESPERA, MUEVE }
 
     private val dedos = ArrayList<Dedo>()
     private var fase = Fase.ESPERA
@@ -55,8 +47,6 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
     private var puedeSerToque = false
 
     private var empezoAMover = 0L
-    private var paso = 0
-    private var desdeX = 0f
 
     // Centro de los dedos y separación media respecto a él, en el último movimiento.
     private var centroX = 0f
@@ -93,10 +83,6 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         dedos += Dedo(id, x, y)
         masDedos = maxOf(masDedos, dedos.size)
         if (t - primerToque > ENTRE_DEDOS) puedeSerToque = false
-        if (fase == Fase.PASA) { // con otro dedo ya no se pasa de página: se amplía
-            respuesta.pasando(0f)
-            fase = Fase.ESPERA
-        }
         tomarReferencia()
     }
 
@@ -110,7 +96,6 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
     fun mover(t: Long) {
         if (dedos.isEmpty()) return
         if (fase == Fase.ESPERA && !decidir(t)) return
-        if (fase == Fase.PASA) return respuesta.pasando(avance())
         if (dedos.size == 1 && !unDedoMueve) return
 
         val xAntes = centroX
@@ -125,20 +110,9 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
 
     /** Elige qué gesto es en cuanto un dedo se aparta de donde cayó. Mientras tanto devuelve falso. */
     private fun decidir(t: Long): Boolean {
-        val movido = dedos.filter { hypot(it.x - it.x0, it.y - it.y0) > MARGEN * dp }.ifEmpty { return false }.first()
+        if (dedos.none { hypot(it.x - it.x0, it.y - it.y0) > MARGEN * dp }) return false
         puedeSerToque = false
-        if (dedos.size == 1) {
-            if (!unDedoMueve) return false
-            val dx = movido.x - movido.x0
-            val hacia = if (dx < 0) 1 else -1
-            if (abs(dx) > 2 * abs(movido.y - movido.y0) && respuesta.puedePasar(hacia)) {
-                fase = Fase.PASA
-                paso = hacia
-                desdeX = movido.x
-                muestras.clear()
-                return true
-            }
-        }
+        if (dedos.size == 1 && !unDedoMueve) return false
         fase = Fase.MUEVE
         empezoAMover = t
         muestras.clear()
@@ -147,13 +121,10 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         return true
     }
 
-    private fun avance() = paso * ((desdeX - dedos[0].x) * paso / (RECORRIDO_PASAR * dp)).coerceIn(0f, 1f)
-
     /** [cancelado]: Android decidió que ese contacto era la palma. */
     fun levantar(id: Int, t: Long, cancelado: Boolean = false) {
         val dedo = dedos.find { it.id == id } ?: return
         if (cancelado) return descartar(volver = true)
-        val avance = if (fase == Fase.PASA) avance() else 0f
         dedos -= dedo
         if (dedos.isNotEmpty()) {
             // Los dedos nunca se levantan a la vez: lo que queda no debe dar un tirón ni un impulso.
@@ -172,11 +143,6 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
                 if (dura < MINIMO_VELOCIDAD || t - ultima!!.t > PARADO) respuesta.soltar(0f, 0f)
                 else respuesta.soltar((ultima.x - primera!!.x) * 1000 / dura, (ultima.y - primera.y) * 1000 / dura)
             }
-            Fase.PASA -> {
-                respuesta.pasando(0f)
-                respuesta.soltar(0f, 0f)
-                if (abs(avance) >= 1f) respuesta.pasar(paso)
-            }
         }
     }
 
@@ -191,7 +157,6 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         if (dedos.isEmpty()) return
         dedos.clear()
         if (fase == Fase.MUEVE && volver) respuesta.volver()
-        if (fase == Fase.PASA) respuesta.pasando(0f)
         respuesta.soltar(0f, 0f)
     }
 
@@ -215,9 +180,6 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         /** Lo que puede temblar un dedo sin que se considere movimiento, en dp. */
         const val MARGEN = 10f
 
-        /** Lo que hay que deslizar para pasar de página, en dp. */
-        const val RECORRIDO_PASAR = 110f
-
         // Tiempos en milisegundos.
         const val ENTRE_DEDOS = 150L
         const val DURA_TOQUE = 300L
@@ -227,13 +189,4 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         const val MINIMO_VELOCIDAD = 15L
         const val PARADO = 60L
     }
-}
-
-/**
- * Dónde queda el borde de la página en una dirección. Si cabe entre los márgenes, la centra; si no,
- * impide que se aleje de ellos. Los márgenes son lo que tapan las barras a cada lado.
- */
-fun limitarOrigen(origen: Float, tamano: Float, espacio: Float, antes: Float = 0f, despues: Float = 0f): Float {
-    val minimo = espacio - despues - tamano
-    return if (minimo >= antes) ((espacio - tamano) / 2).coerceIn(antes, minimo) else origen.coerceIn(minimo, antes)
 }

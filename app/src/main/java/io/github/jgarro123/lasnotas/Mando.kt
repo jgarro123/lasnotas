@@ -9,9 +9,11 @@ import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
 /** Lo que se despliega bajo la barra. Solo hay uno abierto a la vez. */
 enum class Panel { PINCEL, BORRADOR, COLOR, GROSOR, PAGINAS, NUBE, MENU }
 
-/** Dónde estamos: el cuaderno y la página [i] de [paginas]. */
+/** Dónde estamos: el cuaderno y la página [i] de [paginas], o la hoja en blanco que va después de la última. */
 class Lugar(val cuaderno: Cuaderno, val paginas: List<PaginaGuardada>, val i: Int) {
-    val texto get() = "Página ${i + 1} de ${paginas.size}"
+    val esNueva get() = i == paginas.size
+    val corto get() = if (esNueva) "Nueva" else "${i + 1} de ${paginas.size}"
+    val texto get() = if (esNueva) "Hoja nueva" else "Página $corto"
     val anterior get() = paginas.getOrNull(i - 1)?.id
     val siguiente get() = paginas.getOrNull(i + 1)?.id
 }
@@ -28,10 +30,10 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
 
     fun lugar(): Lugar? {
         val biblioteca = libreta.biblioteca ?: return null
-        val ficha = biblioteca.paginas[pagina.hoja?.paginaId] ?: return null
-        val cuaderno = biblioteca.cuadernos[ficha.cuadernoId] ?: return null
+        val hoja = pagina.hoja ?: return null
+        val cuaderno = biblioteca.cuadernos[pagina.tira.cuadernoId] ?: return null
         val paginas = biblioteca.paginasDe(cuaderno.id)
-        return Lugar(cuaderno, paginas, paginas.indexOfFirst { it.id == ficha.id })
+        return Lugar(cuaderno, paginas, paginas.indexOfFirst { it.id == hoja.paginaId }.let { if (it < 0) paginas.size else it })
     }
 
     /** Abre [panel] bajo [ancla], o lo cierra si ya era el abierto. */
@@ -76,11 +78,11 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
             Util.BORRADOR -> pagina.herramienta = Herramienta.BORRADOR
             Util.LAZO -> pagina.herramienta = Herramienta.LAZO
             Util.IMAGEN, Util.TEXTO -> objetos(util)
-            Util.HOJA -> configurandoHoja = pagina.hoja?.paginaId
+            Util.HOJA -> libreta.estrenar(pagina) { configurandoHoja = pagina.hoja?.paginaId }
             Util.NUEVA_PAGINA -> lugar()?.let { libreta.nuevaPagina(it.cuaderno.id, it.i + 1, pagina) }
             Util.ZOOM -> pagina.ajustes = pagina.ajustes.copy(zoomFijo = !pagina.ajustes.zoomFijo)
             Util.DEDO -> pagina.conDedo = !pagina.conDedo
-            Util.PDF -> lugar()?.let { exportacion.elegir(libreta.biblioteca, it.cuaderno.id, pagina.hoja) }
+            Util.PDF -> lugar()?.let { exportacion.elegir(libreta.biblioteca, it.cuaderno.id, pagina.hoja, pagina.cargadas.values) }
             Util.PANTALLA_COMPLETA -> pagina.pantallaCompleta = !pagina.pantallaCompleta
         }
         pagina.cerrarPanel()

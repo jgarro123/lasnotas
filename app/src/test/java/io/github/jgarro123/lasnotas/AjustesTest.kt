@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AjustesTest {
     @Test fun seGuardanYSeRecuperanIguales() {
-        val ajustes = Ajustes(BotonLapiz.ULTIMO_PINCEL, zoomFijo = true, pasarDeslizando = false,
+        val ajustes = Ajustes(BotonLapiz.ULTIMO_PINCEL, zoomFijo = true,
             hojaNueva = Papel(TipoPapel.PUNTOS, 50f, 0x80112233.toInt(), 2f, 0xFFFFFAEE.toInt()),
             favoritos = AjustesFavoritos(visible = false, plegada = true, horizontal = true, x = 0.3f, y = 0.123f))
         assertEquals(ajustes, Ajustes.deTexto(ajustes.aTexto()))
@@ -22,8 +22,8 @@ class AjustesTest {
     }
 
     @Test fun loGuardadoPorVersionesAnterioresNoSePierde() {
-        // La barra podía ir a un lado y sus opciones plegarse: ya no existe, pero lo demás se conserva.
-        val anterior = """{"lado":"IZQUIERDA","boton":"LAZO","opciones":false,"favoritos":{"visible":false,"x":0.3,"y":0.2}}"""
+        // La barra podía ir a un lado, y la página pasarse deslizando: ya no existe, pero lo demás se conserva.
+        val anterior = """{"lado":"IZQUIERDA","boton":"LAZO","opciones":false,"pasarDeslizando":false,"favoritos":{"visible":false,"x":0.3,"y":0.2}}"""
         assertEquals(Ajustes(BotonLapiz.LAZO, favoritos = AjustesFavoritos(visible = false, x = 0.3f, y = 0.2f)), Ajustes.deTexto(anterior))
     }
 

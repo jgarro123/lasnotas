@@ -9,7 +9,7 @@ Dos reglas por encima de todas: **nada añade trabajo mientras el lápiz se muev
 | Momento | Qué se hace | Dónde |
 |---|---|---|
 | Flota sobre la hoja | Al escribir, nada. Con el borrador, mover su círculo, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
-| Se apoya | Detener lo que se movía, elegir pincel (ya preparado) y empezar el trazo | `alBajar` |
+| Se apoya | Detener lo que se movía, hacer activa la hoja que hay debajo (solo cuentas), elegir pincel (ya preparado) y empezar el trazo | `alBajar` |
 | Cada punto | Anotarlo en el medidor, predecir el siguiente y entregarlo a `androidx.ink`. **Nada más** | `alMover` |
 | Se levanta | Cerrar el trazo | `alLevantar`, `soltar` |
 | Pasa a la hoja | Ink entrega juntos los trazos seguidos. Se añaden, se anotan en el historial, se encarga el guardado y se redibuja la hoja una vez | `onStrokesFinished`, `Pagina.agregar` |
@@ -30,6 +30,17 @@ Las marcadas con ✔ las vigila una prueba en el PC.
 7. Lo que tarde (preparar un pincel, leer, calcular una textura) se hace antes de apoyar el lápiz y en otro hilo.
 8. Guardar, sincronizar y buscar actualizaciones, en otro hilo y con poca prioridad. `Escritura.quieta` dice si hay pausa.
 9. No se cambia de versión ninguna biblioteca del lápiz sin comparar antes y después en la tablet.
+
+## Las hojas seguidas
+
+Las hojas van una debajo de otra (`Tira`), y cada una tiene su capa (`CapaHoja`). Para que eso no lo pague el lápiz:
+
+- **Solo hay cargadas unas pocas:** las que se ven y una a cada lado. `CargaHojas` lee de una en una y suelta las lejanas, primero guardadas. Si una no se pudo guardar, no se suelta.
+- **Nada llega con el lápiz apoyado.** Hojas, fondos, imágenes y cambios de la barra esperan en `Pagina.alLevantar`.
+- **Las hojas donde no se escribe son una foto** (`CapaHoja.congelar`) mientras están quietas: volver a pintarlas no depende de lo llenas que estén.
+- **Apoyar el lápiz en otra hoja** solo cambia desde cuál se cuentan las posiciones: `ReglasLapizTest` vigila que no lea, no redibuje y no avise a la interfaz.
+
+**Sin medir en la tablet.** Hay que comparar con la 0.11.0: retraso con dos hojas llenas a la vista, primer trazo al pasar de una a otra y memoria en un PDF largo. Al bajar deprisa hacia una hoja muy llena puede haber un tirón la primera vez que aparece.
 
 ## Lista para revisar una rama
 

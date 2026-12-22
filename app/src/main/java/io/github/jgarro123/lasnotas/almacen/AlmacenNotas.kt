@@ -169,11 +169,20 @@ class AlmacenNotas(
 
     // --- Páginas ---
 
-    /** Crea una página en [posicion], o al final si no se indica. */
+    /** Crea una página en [posicion], o al final si no se indica. Con [papel] null usa el de su cuaderno. */
     @Synchronized
-    fun crearPagina(cuadernoId: String, posicion: Int = Int.MAX_VALUE): PaginaGuardada {
+    fun crearPagina(cuadernoId: String, posicion: Int = Int.MAX_VALUE, papel: Papel? = null): PaginaGuardada =
+        crear(nuevoId(), cuadernoId, posicion, papel)
+
+    /** Crea al final la página que ya se estaba viendo con ese [id]. Si ya existe, no hace nada. */
+    @Synchronized
+    fun estrenarPagina(id: String, cuadernoId: String, papel: Papel) {
+        if (id !in biblioteca.paginas) crear(Formato.identificador(id), cuadernoId, Int.MAX_VALUE, papel)
+    }
+
+    private fun crear(id: String, cuadernoId: String, posicion: Int, papel: Papel?): PaginaGuardada {
         exigirCuaderno(cuadernoId)
-        val nueva = PaginaGuardada(nuevoId(), cuadernoId, orden = 0, creadoEn = ahora())
+        val nueva = PaginaGuardada(id, cuadernoId, orden = 0, creadoEn = ahora(), papel = papel?.let { excepcion(it, cuadernoId) })
         guardar(biblioteca.copy(paginas = biblioteca.paginas + colocar(nueva, posicion)))
         return biblioteca.paginas.getValue(nueva.id)
     }

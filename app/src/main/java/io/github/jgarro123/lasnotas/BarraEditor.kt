@@ -232,9 +232,8 @@ fun DialogoAjustes(ajustes: Ajustes, cerrar: () -> Unit, cambiar: (Ajustes) -> U
             )
             Grupo("Gestos")
             Interruptor("Bloquear el zoom", ajustes.zoomFijo) { cambiar(ajustes.copy(zoomFijo = it)) }
-            Interruptor("Pasar de página al deslizar", ajustes.pasarDeslizando) { cambiar(ajustes.copy(pasarDeslizando = it)) }
             Text(
-                "Un dedo mueve la hoja. Un toque con dos dedos deshace y con tres rehace.",
+                "Un dedo mueve las hojas: sigue bajando para llegar a la siguiente. Un toque con dos dedos deshace y con tres rehace.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }

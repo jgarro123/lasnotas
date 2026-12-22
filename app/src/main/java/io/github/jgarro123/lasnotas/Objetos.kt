@@ -33,13 +33,16 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     }
     private val relleno = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
+    private fun controlEn(elegido: Objeto?, x: Float, y: Float) = elegido?.marco?.let {
+        it.controlEn(x, y, ALCANCE * mesa.dp, SEPARACION * mesa.dp, ladoGiro(it), controles(elegido))
+    }
+
+    override fun agarra(x: Float, y: Float) = controlEn(pagina.elegido, x, y) != null
+
     override fun bajar(x: Float, y: Float) {
         val elegido = pagina.elegido
-        val marco = elegido?.marco
-        val control = marco?.controlEn(
-            x, y, ALCANCE * mesa.dp, SEPARACION * mesa.dp, ladoGiro(marco), controles(elegido),
-        )
-        if (control != null) {
+        val control = controlEn(elegido, x, y)
+        if (elegido != null && control != null) {
             arrastre = Arrastre(elegido, control, x, y, yaEstabaElegido = true)
             return
         }

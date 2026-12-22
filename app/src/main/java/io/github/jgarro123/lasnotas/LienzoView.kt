@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.RenderNode
 import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
@@ -30,20 +29,25 @@ import io.github.jgarro123.lasnotas.almacen.Papel
 import kotlin.math.abs
 
 /**
- * El lienzo. Tiene dos capas: los trazos terminados y, encima, el trazo en curso, que
- * androidx.ink dibuja por la vía de menor retraso. Recibe los toques directamente de Android,
+ * El lienzo, con las hojas del cuaderno una debajo de otra. Lo ya escrito está en una [CapaHoja] por hoja y,
+ * encima de todas, el trazo en curso, que androidx.ink dibuja por la vía de menor retraso. Recibe los toques directamente de Android,
  * sin pasar por Compose.
  *
- * El lápiz escribe; los dedos mueven y amplían la página. Qué hace cada toque lo decide [Gestos].
+ * Todo lo que aquí se llama «página» sin más es la hoja activa: la última que tocó el lápiz o, si ya no se
+ * ve, la que ocupa la pantalla. La posición de las demás se calcula desde ella.
+ *
+ * El lápiz escribe; los dedos mueven y amplían. Qué hace cada toque lo decide [Gestos].
  */
 @SuppressLint("ViewConstructor")
 class LienzoView(context: Context, private val pagina: Pagina) :
     FrameLayout(context), InProgressStrokesFinishedListener {
 
-    private val trazosTerminados = CapaTerminada(context)
     private val trazoEnCurso = InProgressStrokesView(context)
-    private val fondo = FondoLienzo(trazosTerminados::invalidate)
-    private val objetos = ImagenesLienzo(pagina, trazosTerminados::invalidate)
+    private val pintor = CanvasStrokeRenderer.create(Texturas)
+    private val capas = ArrayList<CapaHoja>()
+
+    /** Las que se quieren tener listas, de la más cercana a la más lejana. */
+    private var deseadas: List<String> = emptyList()
     private val predictor = MotionEventPredictor.newInstance(this)
 
     // De unidades de página a píxeles de la vista, y al revés.
@@ -84,13 +88,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         override val pagina get() = this@LienzoView.pagina
         override val dp get() = resources.displayMetrics.density / escala
         override val visible get() = Limites(
-            (-origenX / escala).coerceAtLeast(0f),
-            (-origenY / escala).coerceAtLeast(0f),
-            ((width - origenX) / escala).coerceAtMost(ancho),
-            ((height - origenY) / escala).coerceAtMost(alto),
+            (-origenX / escala).coerceIn(0f, ancho),
+            (-origenY / escala).coerceIn(0f, alto),
+            ((width - origenX) / escala).coerceIn(0f, ancho),
+            ((height - origenY) / escala).coerceIn(0f, alto),
         )
         override fun redibujar() = this@LienzoView.invalidate()
-        override fun redibujarTrazos() = trazosTerminados.invalidate()
+        override fun redibujarTrazos() {
+            capaDe(this@LienzoView.pagina.hoja)?.invalidate()
+        }
     }
 
     /** Las herramientas que no dejan tinta. Una nueva solo necesita su línea aquí. */
@@ -105,9 +111,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val utensilioVisible get() = enUso ?: utensilios[pagina.herramienta]
     private val punto = FloatArray(2)
 
-    /** Si hay página siguiente (1) o anterior (-1), y cómo ir. Lo pone la pantalla. */
-    var hayPagina: (paso: Int) -> Boolean = { false }
-    var irAPagina: (paso: Int) -> Unit = {}
+    /** Qué hojas hay que tener listas: las que se ven y sus vecinas, de la más cercana a la más lejana. */
+    var alVer: (ids: List<String>) -> Unit = {}
 
     /** Empieza o termina un toque que no es de la mano apoyada. Al empezar no se puede hacer nada que tarde. */
     var alTocar: () -> Unit = {}
@@ -126,13 +131,19 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val densidad = resources.displayMetrics.density
     private val gestos = Gestos(densidad, Movimiento())
     private val cursor = CursorLapiz(context)
-    private val avisoPagina = AvisoPagina(densidad)
+
+    private val papelVacio = Paint()
+    private val letraVacia = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.GRAY
+        textSize = 16 * densidad
+        textAlign = Paint.Align.CENTER
+    }
 
     init {
-        addView(trazosTerminados)
         addView(trazoEnCurso)
         addView(cursor)
-        setWillNotDraw(false) // para poder dibujar el círculo del borrador
+        repeat(CAPAS) { nuevaCapa() } // casi siempre bastan: añadirlas luego obliga a recolocar la pantalla
+        setWillNotDraw(false) // la mesa, y lo que muestran las herramientas
         trazoEnCurso.textureBitmapStore = Texturas // antes de arrancar: después ya no se admite
         trazoEnCurso.addFinishedStrokesListener(this)
         trazoEnCurso.eagerInit() // el primer trazo no paga el costo de arrancar
@@ -162,21 +173,33 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        pagina.alCambiar = {
-            trazosTerminados.invalidate()
+        pagina.alCambiar = { hoja ->
+            if (hoja == null) capas.forEach { it.invalidate() } else capaDe(hoja)?.invalidate()
             invalidate() // el recuadro de lo elegido sigue a lo que se deshace o se borra
         }
         pagina.alCambiarHerramienta = ::guardarUtensilios
-        if (width > 0) alQuedarQuieto()
+        pagina.alDejarHoja = { utensilioVisible?.guardar() } // al escribir no hay ninguna
+        pagina.alActivar = ::cambiarActiva
+        pagina.alCambiarTira = ::revisarCapas
+        indice = pagina.tira.indiceDe(pagina.hoja?.paginaId)
+        if (width > 0) {
+            actualizarMatrices()
+            alQuedarQuieto()
+        }
     }
 
     override fun onDetachedFromWindow() {
         pagina.alCambiar = null
         pagina.alCambiarHerramienta = null
+        pagina.alDejarHoja = null
+        pagina.alActivar = null
+        pagina.alCambiarTira = null
+        pagina.levantado()
         detener()
         removeCallbacks(nitidez)
-        fondo.soltar()
-        objetos.soltar()
+        capas.forEach { it.vaciar() }
+        deseadas = emptyList()
+        FondoLienzo.cerrar()
         super.onDetachedFromWindow()
     }
 
@@ -193,9 +216,133 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun alQuedarQuieto(soloSeMovio: Boolean = false) {
         removeCallbacks(nitidez)
         porAclarar = false
-        if (!soloSeMovio || trazosTerminados.cambioEscala()) trazosTerminados.volverAGrabar()
-        fondo.encargar(pagina.hoja, escala, origenX, origenY, width, height)
-        objetos.encargar(escala, origenX, origenY, width, height)
+        capas.forEach { it.aclarar(todo = !soloSeMovio, width, height) }
+        if (pagina.hoja != null) pagina.zonaVisible = mesa.visible
+        elegirActiva()
+        congelar()
+    }
+
+    // --- Las hojas, una debajo de otra ---
+
+    /** El puesto de la activa en la tira. */
+    private var indice = -1
+
+    /** Cuánto mide de ancho cualquier hoja, en píxeles. */
+    private val anchoHoja get() = width.toDouble() * aumento
+
+    /** Dónde empieza la hoja [i], en píxeles de la vista. */
+    private fun origenDe(i: Int): Double =
+        if (i == indice) origenY.toDouble() else origenY + (pagina.tira.arriba(i) - pagina.tira.arriba(indice)) * anchoHoja
+
+    /** De píxeles de la vista a la altura en la tira. */
+    private fun enTira(y: Float): Double = (y - origenY) / anchoHoja + pagina.tira.arriba(indice)
+
+    private fun capaDe(hoja: Hoja<Trazo>?) = if (hoja == null) null else capas.find { it.hoja === hoja }
+
+    /** La activa es otra: nada se mueve en la pantalla, solo se cuenta desde ella. */
+    private fun cambiarActiva() {
+        val nuevo = pagina.tira.indiceDe(pagina.hoja?.paginaId)
+        if (nuevo < 0 || indice < 0) return
+        val y = origenDe(nuevo)
+        indice = nuevo
+        escala = (anchoHoja / ancho).toFloat()
+        origenY = y.toFloat()
+        ponerMatrices()
+        if (escala > 0f) pagina.zonaVisible = mesa.visible
+        // Sin redibujar: ocurre al apoyar el lápiz, y en la pantalla no cambia nada.
+    }
+
+    /** Pasa a la hoja que se está mirando si la activa ya casi no se ve o, con algo elegido en ella, si no se ve nada. */
+    private fun elegirActiva() {
+        if (indice < 0 || width == 0 || height == 0 || puntero != NINGUNO || pagina.tecleando) return
+        fun seVe(i: Int): Double {
+            val arriba = origenDe(i)
+            val abajo = arriba + (pagina.tira.abajo(i) - pagina.tira.arriba(i)) * anchoHoja
+            return minOf(abajo, height.toDouble()) - maxOf(arriba, margenArriba.toDouble())
+        }
+        if ((pagina.seleccion.recuadro != null || pagina.objetoElegido != null) && seVe(indice) > 0) return
+        val altoActiva = (pagina.tira.abajo(indice) - pagina.tira.arriba(indice)) * anchoHoja
+        if (seVe(indice) >= minOf(altoActiva, height.toDouble()) / 4) return
+        val mejor = pagina.tira.entre(enTira(0f), enTira(height.toFloat())).maxByOrNull(::seVe) ?: return
+        pagina.cargadas[pagina.tira.hojas[mejor].id]?.let(pagina::activar)
+    }
+
+    /** Las hojas donde no se escribe se muestran como una foto. Con el lápiz apoyado no se cambia nada. */
+    private fun congelar() {
+        if (puntero != NINGUNO || porAclarar) return
+        capas.forEach { if (it.hoja != null) it.congelar(it.hoja !== pagina.hoja && it.visibility == VISIBLE) }
+    }
+
+    /** Qué hojas hacen falta para lo que se ve. Se llama en cada movimiento: solo avisa si cambian. */
+    private fun mirarHojas() {
+        val tira = pagina.tira
+        if (indice < 0 || width == 0 || height == 0) return
+        val visibles = tira.entre(enTira(0f), enTira(height.toFloat()))
+        val centro = tira.en(enTira(height / 2f))
+        val cerca = (maxOf(0, visibles.first - 1)..minOf(tira.hojas.lastIndex, visibles.last + 1)).sortedBy { abs(it - centro) }
+        val ids = cerca.map { tira.hojas[it].id }
+        // La activa, y las que esperan un trazo que aún no ha pasado a ellas, no se sueltan.
+        val nuevas = (ids + listOfNotNull(pagina.hoja?.paginaId) + origenes.values.mapNotNull { it.hoja?.paginaId }).distinct()
+        if (nuevas == deseadas) return
+        deseadas = nuevas
+        repartirCapas()
+        alVer(nuevas)
+    }
+
+    /** Llegó una hoja, o el cuaderno tiene otras. Nunca ocurre con el lápiz apoyado. */
+    private fun revisarCapas() {
+        indice = pagina.tira.indiceDe(pagina.hoja?.paginaId)
+        if (indice < 0 || escala <= 0f) return
+        mirarHojas()
+        repartirCapas()
+        colocarCapas()
+        invalidate()
+        if (!porAclarar) {
+            porAclarar = true
+            aclararLuego(ESPERA_QUIETA)
+        }
+    }
+
+    private fun repartirCapas() {
+        val hojas = deseadas.mapNotNull { pagina.cargadas[it] }
+        capas.forEach { if (it.hoja != null && it.hoja !in hojas) it.vaciar() }
+        for (hoja in hojas) {
+            if (capaDe(hoja) != null) continue
+            val capa = capas.find { it.hoja == null } ?: nuevaCapa()
+            capa.poner(hoja)
+            colocar(capa)
+            capa.aclarar(todo = false, width, height) // que el fondo y las imágenes vayan llegando
+        }
+    }
+
+    private fun nuevaCapa() = CapaHoja(context, pagina, pintor) { if (it === pagina.hoja) utensilioVisible else null }.also {
+        capas += it
+        addView(it, 0) // debajo de la tinta en curso
+    }
+
+    private fun colocarCapas() = capas.forEach(::colocar)
+
+    private fun colocar(capa: CapaHoja) {
+        val hoja = capa.hoja ?: return
+        val i = pagina.tira.indiceDe(hoja.paginaId)
+        if (i >= 0) capa.colocar((anchoHoja / hoja.ancho).toFloat(), origenX, origenDe(i).toFloat(), height)
+    }
+
+    /** La mesa y, donde una hoja aún no está lista, su papel en blanco. */
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(mesaColor)
+        val tira = pagina.tira
+        if (indice < 0 || pagina.hoja == null) return
+        for (i in tira.entre(enTira(0f), enTira(height.toFloat()))) {
+            val ficha = tira.hojas[i]
+            if (ficha.id in pagina.cargadas) continue
+            val arriba = origenDe(i).toFloat()
+            val abajo = arriba + ((tira.abajo(i) - tira.arriba(i)) * anchoHoja).toFloat()
+            papelVacio.color = ficha.colorHoja
+            canvas.drawRect(origenX, arriba, origenX + anchoHoja.toFloat(), abajo, papelVacio)
+            val texto = if (ficha.id in pagina.ilegibles) "Esta hoja no se pudo abrir. Lo escrito sigue guardado." else "Abriendo…"
+            canvas.drawText(texto, width / 2f, (maxOf(arriba, 0f) + minOf(abajo, height.toFloat())) / 2, letraVacia)
+        }
     }
 
     /** La hoja se movió y falta volver a dibujarla nítida. */
@@ -224,6 +371,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     private fun colocarArriba() {
         detener()
+        indice = pagina.tira.indiceDe(pagina.hoja?.paginaId)
+        deseadas = emptyList() // puede ser el mismo cuaderno recién abierto: hay que volver a pedirlas
+        if (indice < 0) {
+            capas.forEach { it.vaciar() }
+            FondoLienzo.cerrar()
+            return invalidate()
+        }
         escala = width / ancho * aumento
         origenX = 0f
         origenY = margenArriba
@@ -250,17 +404,26 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     private fun actualizarMatrices() {
+        if (indice < 0) return
         origenX = limitarX(origenX)
         origenY = limitarY(origenY)
+        ponerMatrices()
+        mirarHojas()
+        colocarCapas()
+        invalidate() // la mesa y lo que dibuja la herramienta se mueven con la hoja
+    }
+
+    private fun ponerMatrices() {
         aVista.setScale(escala, escala)
         aVista.postTranslate(origenX, origenY)
         aVista.invert(aPagina)
-        trazosTerminados.invalidate()
-        invalidate() // lo que dibuja la herramienta se mueve con la hoja
     }
 
-    private fun limitarX(origen: Float) = limitarOrigen(origen, ancho * escala, width.toFloat())
-    private fun limitarY(origen: Float) = limitarOrigen(origen, alto * escala, height.toFloat(), margenArriba, margenAbajo)
+    private fun limitarX(origen: Float) = limitarTira(origen, 0.0, anchoHoja, width.toFloat(), 0f, 0f)
+    private fun limitarY(origen: Float): Float {
+        val arriba = pagina.tira.arriba(indice)
+        return limitarTira(origen, arriba * anchoHoja, (pagina.tira.alto - arriba) * anchoHoja, height.toFloat(), margenArriba, margenAbajo)
+    }
 
     // --- Toques ---
 
@@ -317,6 +480,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         } else if (!escribeElDedo(evento, i)) {
             return
         }
+        // Una hoja que aún se está abriendo no puede recibir nada: iría a parar a otra.
+        if (!apoyarEn(evento.getX(i), evento.getY(i), utensilios[herramientaPara(evento, i)])) return
 
         puntero = evento.getPointerId(i)
         dispositivo = evento.deviceId
@@ -338,6 +503,23 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             pagina.pincelesUsados.usar(pincel)
             trazo = trazoEnCurso.startStroke(evento, puntero, brush, aPagina).also { origenes[it] = Origen(pincel, pagina.hoja) }
         }
+    }
+
+    /** Hace activa la hoja que hay ahí. Falso si todavía no está lista. */
+    private fun apoyarEn(x: Float, y: Float, utensilio: Utensilio?): Boolean {
+        if (indice < 0) return false
+        val tira = pagina.tira
+        val i = tira.en(enTira(y))
+        val hoja = pagina.cargadas[tira.hojas[i].id]
+        pagina.apoyado() // desde aquí la interfaz espera a que se levante el lápiz
+        if (i == indice) return true
+        if (utensilio != null) enPagina(x, y) { px, py -> if (utensilio.agarra(px, py)) return true }
+        if (hoja == null) {
+            pagina.levantado()
+            return false
+        }
+        pagina.activar(hoja)
+        return true
     }
 
     /** Un contacto que no es el lápiz: lo anota para los gestos y dice si además debe escribir. */
@@ -465,7 +647,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         trazo = null
         enUso = null
         if (porAclarar) aclararLuego(ESPERA_LAPIZ)
+        post(alLevantarse)
         if (habiaUtensilio) invalidate() // deja de verse; con el lápiz no hay nada que quitar
+    }
+
+    /** Lo que esperaba al lápiz. En su propio turno: lo recién escrito pasa antes. */
+    private val alLevantarse = Runnable {
+        if (puntero != NINGUNO) return@Runnable
+        pagina.levantado()
+        congelar()
     }
 
     fun pausar() = cancelar(null)
@@ -498,7 +688,6 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     override fun onDrawForeground(canvas: Canvas) {
         super.onDrawForeground(canvas)
-        avisoPagina.dibujar(canvas, width, height)
         val utensilio = utensilioVisible ?: return
         canvas.save()
         canvas.concat(aVista)
@@ -544,7 +733,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         return if (esLapiz) PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL) else super.onResolvePointerIcon(evento, i)
     }
 
-    // --- Mover, ampliar y pasar de página ---
+    // --- Mover y ampliar ---
 
     private val deslizador = OverScroller(context)
     private val deslizar = object : Runnable {
@@ -619,120 +808,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             if (dedos == 2 && pagina.puedeDeshacer) pagina.deshacer()
             if (dedos == 3 && pagina.puedeRehacer) pagina.rehacer()
         }
-
-        override fun puedePasar(paso: Int): Boolean {
-            val enElBorde = if (paso > 0) origenX <= limitarX(-LEJOS) + 1 else origenX >= limitarX(LEJOS) - 1
-            return pagina.ajustes.pasarDeslizando && enElBorde && hayPagina(paso)
-        }
-
-        override fun pasando(avance: Float) {
-            avisoPagina.avance = avance
-            invalidate()
-        }
-
-        override fun pasar(paso: Int) = irAPagina(paso)
-    }
-
-    /**
-     * Dibuja los trazos terminados en bloques ya grabados. Al escribir solo se mira lo nuevo ([Reparto]) y se
-     * vuelve a grabar el último bloque; al ampliar, ninguno. La tarjeta gráfica sí los dibuja todos cada vez
-     * que esta capa se repinta: por eso nada debe repintarla mientras se escribe.
-     */
-    private inner class CapaTerminada(context: Context) : View(context) {
-        private inner class Bloque(val trazos: List<Trazo>) {
-            val nodo = RenderNode("trazos").apply {
-                clipToBounds = false
-                setPosition(0, 0, this@CapaTerminada.width, this@CapaTerminada.height)
-                val lienzo = beginRecording()
-                try {
-                    dibujar(lienzo, trazos, grabadaEn)
-                } finally {
-                    endRecording()
-                }
-            }
-        }
-
-        private val pintor = CanvasStrokeRenderer.create(Texturas)
-        private val papel = Paint().apply { color = Color.WHITE }
-        private val papelHoja = PapelLienzo()
-        private val resaltados = ArrayList<Bloque>()
-        private val escritos = ArrayList<Bloque>()
-        private val reparto = Reparto<Trazo>(TRAZOS_POR_BLOQUE) { it.pincel.tipo == TipoPincel.RESALTADOR }
-        private val grabadaEn = Matrix()
-        private var grabadaSobre = Papel.BLANCO
-        private val ajuste = Matrix()
-
-        /** Si lo grabado se hizo con otra ampliación. Si la hoja solo se movió, sigue nítido. */
-        fun cambioEscala() = abs(grabadaEn.mapRadius(1f) / escala - 1f) > 0.001f
-
-        /** Repite la grabación con la ampliación actual, para que los bordes queden nítidos. */
-        fun volverAGrabar() {
-            resaltados.clear()
-            escritos.clear()
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            canvas.drawColor(mesaColor)
-            canvas.save()
-            canvas.concat(aVista)
-            canvas.drawRect(0f, 0f, ancho, alto, papel)
-            canvas.clipRect(0f, 0f, ancho, alto)
-            pagina.hoja?.let { if (it.fondo == null) papelHoja.dibujar(canvas, it.papel, ancho, alto) }
-            fondo.dibujar(canvas)
-            objetos.dibujar(canvas, utensilioVisible?.cambiados.orEmpty())
-            canvas.restore()
-
-            if (grabadaSobre != colorHoja) { // la tinta puede verse de otro color
-                grabadaSobre = colorHoja
-                resaltados.clear()
-                escritos.clear()
-            }
-            if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)
-            // El resaltador va debajo de lo escrito, para que no destiña la tinta.
-            reparto.actualizar(pagina.trazos, pagina.hoja?.reordenes ?: 0)
-            dibujarBloques(canvas, resaltados, reparto.debajo)
-            dibujarBloques(canvas, escritos, reparto.encima)
-        }
-
-        private fun dibujarBloques(canvas: Canvas, bloques: MutableList<Bloque>, repartidos: List<List<Trazo>>) {
-            // Se agrupa antes de ocultar lo que tiene una herramienta: así solo cambia el bloque afectado.
-            val ocultos = utensilioVisible?.ocultos.orEmpty()
-            val sustitutos = utensilioVisible?.sustitutos.orEmpty()
-            val grupos = if (ocultos.isEmpty() && sustitutos.isEmpty()) repartidos else repartidos.map { grupo ->
-                if (sustitutos.isEmpty()) grupo.filter { it !in ocultos }
-                else grupo.flatMap { sustitutos[it] ?: if (it in ocultos) emptyList() else listOf(it) }
-            }
-            if (!canvas.isHardwareAccelerated) return grupos.forEach { dibujar(canvas, it, aVista) }
-
-            grupos.forEachIndexed { i, grupo ->
-                when {
-                    i >= bloques.size -> bloques.add(Bloque(grupo))
-                    bloques[i].trazos != grupo -> bloques[i] = Bloque(grupo)
-                }
-            }
-            while (bloques.size > grupos.size) bloques.removeAt(bloques.lastIndex)
-
-            // Lleva lo grabado con la ampliación anterior a la posición actual.
-            grabadaEn.invert(ajuste)
-            ajuste.postConcat(aVista)
-            canvas.save()
-            canvas.concat(ajuste)
-            for (bloque in bloques) canvas.drawRenderNode(bloque.nodo)
-            canvas.restore()
-        }
-
-        private fun dibujar(canvas: Canvas, trazos: List<Trazo>, matriz: Matrix) {
-            canvas.save()
-            canvas.concat(matriz)
-            for (trazo in trazos) pintor.draw(canvas, trazo.tintaSobre(colorHoja), matriz)
-            canvas.restore()
-        }
     }
 
     private companion object {
         const val NINGUNO = -1
-        const val TRAZOS_POR_BLOQUE = 100
+
+        /** Dos hojas a la vista y una a cada lado. */
+        const val CAPAS = 4
         const val LEJOS = 1e9f
 
         /** `MotionEvent.TOOL_TYPE_PALM`: algunas tabletas lo envían, pero Android no lo publica. */

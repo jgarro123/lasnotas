@@ -36,7 +36,7 @@ class Hoja<T : Guardable>(
     /** La página de PDF que va debajo, o null en una hoja en blanco. */
     val fondo: FondoHoja? = null,
     /** El tipo de hoja. Cambiarlo no se puede deshacer: no es algo escrito en ella. */
-    var papel: Papel = Papel.BLANCA,
+    @Volatile var papel: Papel = Papel.BLANCA, // al estrenarla se lee en el hilo de guardado
     objetosIniciales: List<Objeto> = emptyList(),
     /** Dónde está el original de una imagen, o null si falta. Se llama en un hilo de fondo. */
     val original: (archivo: String) -> File? = { null },
@@ -63,6 +63,9 @@ class Hoja<T : Guardable>(
 
     /** Imágenes y textos. Para dibujarlos hay que ordenarlos por [Objeto.orden]. */
     val objetos: List<Objeto> get() = historialObjetos.elementos
+    /** Cuántas veces se encargó guardar algo. Con 0 está como en el disco. */
+    var cambios = 0
+        private set
     val puedeDeshacer get() = hechos.isNotEmpty()
     val puedeRehacer get() = deshechos.isNotEmpty()
 
@@ -128,6 +131,7 @@ class Hoja<T : Guardable>(
     private fun guardarObjetos(cambio: Cambio<Objeto>?) {
         if (cambio == null) return
         // Un objeto cambiado conserva su id: se reemplaza, no se quita.
+        cambios++
         val salen = cambio.salieron.map { it.id } - cambio.entraron.mapTo(HashSet()) { it.id }
         sesion.cambiar(salen, cambio.entraron) { emptyList() }
     }
@@ -137,6 +141,7 @@ class Hoja<T : Guardable>(
         val salen = cambio.salieron.filter { it.seGuarda }.map { it.id }
         val entran = cambio.entraron.filter { it.seGuarda }.map { it to orden(it) }
         if (salen.isEmpty() && entran.isEmpty()) return
+        cambios++
         sesion.cambiar(salen) { entran.map { (trazo, orden) -> trazo.aGuardado(orden) } }
     }
 }

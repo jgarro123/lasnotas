@@ -21,6 +21,12 @@ class SesionPagina(
     private val hilo: Executor,
     /** Llega desde [hilo]: null cuando todo está guardado, o el error que lo impide. */
     private val alCambiarEstado: (Exception?) -> Unit = {},
+    /**
+     * Para una hoja que aún no existe: la crea en el disco. Se llama en [hilo] justo antes de guardar lo
+     * primero, así que una hoja donde no se escribe nunca llega a existir. Si falla se repite: no debe
+     * crearla dos veces.
+     */
+    private var crear: (() -> Unit)? = null,
 ) {
     // Solo los toca [hilo].
     private val pendientes = ArrayList<Operacion>()
@@ -55,7 +61,7 @@ class SesionPagina(
 
     /** Llamar en una pausa larga, al cambiar de página y al salir de la app. */
     fun consolidar() = hilo.execute {
-        if (vaciar()) intentar { almacen.consolidar(paginaId) }
+        if (vaciar() && crear == null) intentar { almacen.consolidar(paginaId) }
     }
 
     private fun encolar(crear: () -> Operacion) = hilo.execute {
@@ -63,6 +69,9 @@ class SesionPagina(
     }
 
     private fun vaciar() = intentar {
+        if (crear != null && pendientes.isEmpty()) return@intentar
+        crear?.invoke()
+        crear = null
         almacen.anotar(paginaId, pendientes)
         pendientes.clear()
     }

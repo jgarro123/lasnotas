@@ -16,7 +16,6 @@ enum class BotonLapiz(val nombre: String, val herramienta: Herramienta) {
 data class Ajustes(
     val boton: BotonLapiz = BotonLapiz.BORRADOR,
     val zoomFijo: Boolean = false,
-    val pasarDeslizando: Boolean = true,
     /** La hoja con que empiezan los cuadernos nuevos, o null si es la blanca. */
     val hojaNueva: Papel? = null,
     val favoritos: AjustesFavoritos = AjustesFavoritos(),
@@ -24,7 +23,6 @@ data class Ajustes(
     fun aTexto(): String = JSONObject()
         .put("boton", boton.name)
         .put("zoomFijo", zoomFijo)
-        .put("pasarDeslizando", pasarDeslizando)
         .putOpt("hojaNueva", hojaNueva?.let(Formato::papel))
         .put("favoritos", favoritos.aJson())
         .toString()
@@ -41,7 +39,6 @@ data class Ajustes(
             return Ajustes(
                 boton = BotonLapiz.entries.find { it.name == json.optString("boton") } ?: base.boton,
                 zoomFijo = json.optBoolean("zoomFijo", base.zoomFijo),
-                pasarDeslizando = json.optBoolean("pasarDeslizando", base.pasarDeslizando),
                 hojaNueva = Formato.leerPapel(json, "hojaNueva"),
                 favoritos = AjustesFavoritos.deJson(json.optJSONObject("favoritos")),
             )
