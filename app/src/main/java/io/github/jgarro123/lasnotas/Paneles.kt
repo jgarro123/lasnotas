@@ -233,16 +233,28 @@ private fun PanelBorrador(pagina: Pagina) {
 
     Titulo("Borrador")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TamanoBorrador.entries.forEach { tamano ->
-            FilterChip(
-                selected = ajuste.tamano == tamano,
-                onClick = { usar(ajuste.copy(tamano = tamano)) },
-                label = { Text(tamano.nombre) },
-                leadingIcon = { Box(Modifier.size((6 + 5 * tamano.ordinal).dp).background(MaterialTheme.colorScheme.outline, CircleShape)) },
-            )
-        }
+        FilterChip(!ajuste.rodear, { usar(ajuste.copy(rodear = false)) }, { Text("Pasar por encima") })
+        FilterChip(ajuste.rodear, { usar(ajuste.copy(rodear = true)) }, { Text("Rodear") })
     }
-    Interruptor("Borrar solo lo que toco", ajuste.parcial) { usar(ajuste.copy(parcial = it)) }
+    if (ajuste.rodear) {
+        Text(
+            "Rodea una zona y levanta el lápiz: se borra lo escrito dentro.",
+            Modifier.padding(vertical = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    } else {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TamanoBorrador.entries.forEach { tamano ->
+                FilterChip(
+                    selected = ajuste.tamano == tamano,
+                    onClick = { usar(ajuste.copy(tamano = tamano)) },
+                    label = { Text(tamano.nombre) },
+                    leadingIcon = { Box(Modifier.size((6 + 5 * tamano.ordinal).dp).background(MaterialTheme.colorScheme.outline, CircleShape)) },
+                )
+            }
+        }
+        Interruptor("Borrar solo lo que toco", ajuste.parcial) { usar(ajuste.copy(parcial = it)) }
+    }
     Interruptor("Borrar solo el resaltador", ajuste.soloResaltador) { usar(ajuste.copy(soloResaltador = it)) }
     Interruptor("Volver al pincel al levantar", ajuste.volver) { usar(ajuste.copy(volver = it)) }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))

@@ -14,6 +14,8 @@ enum class TamanoBorrador(val nombre: String, val radio: Float) {
 /** Cómo borra. Vale para la herramienta, el botón del lápiz y su punta de borrador. */
 data class AjusteBorrador(
     val tamano: TamanoBorrador = TamanoBorrador.MEDIANO,
+    /** Se rodea una zona y, al levantar, se borra lo de dentro. No usa [tamano] ni [parcial]. */
+    val rodear: Boolean = false,
     /** Quita solo lo que toca, en vez del trazo entero. */
     val parcial: Boolean = false,
     val soloResaltador: Boolean = false,
@@ -22,6 +24,7 @@ data class AjusteBorrador(
 ) {
     fun aTexto(): String = JSONObject()
         .put("tamano", tamano.name)
+        .put("rodear", rodear)
         .put("parcial", parcial)
         .put("soloResaltador", soloResaltador)
         .put("volver", volver)
@@ -42,6 +45,7 @@ data class AjusteBorrador(
                 val json = JSONObject(texto)
                 AjusteBorrador(
                     TamanoBorrador.entries.find { it.name == json.optString("tamano") } ?: TamanoBorrador.MEDIANO,
+                    json.optBoolean("rodear"),
                     json.optBoolean("parcial"),
                     json.optBoolean("soloResaltador"),
                     json.optBoolean("volver"),
