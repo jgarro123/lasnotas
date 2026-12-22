@@ -58,7 +58,12 @@ fun Barra(pagina: Pagina, verMedidor: Boolean, alternarMedidor: () -> Unit, ajus
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Opcion("Lápiz", pagina.herramienta == Herramienta.LAPIZ) { pagina.herramienta = Herramienta.LAPIZ }
+                TipoPincel.entries.forEach { tipo ->
+                    Opcion(tipo.nombre, pagina.herramienta == Herramienta.LAPIZ && pagina.estuche.elegido == tipo) {
+                        pagina.estuche = pagina.estuche.elegir(tipo)
+                        pagina.herramienta = Herramienta.LAPIZ
+                    }
+                }
                 Opcion("Borrador", pagina.herramienta == Herramienta.BORRADOR) {
                     pagina.herramienta = Herramienta.BORRADOR
                 }
@@ -69,6 +74,10 @@ fun Barra(pagina: Pagina, verMedidor: Boolean, alternarMedidor: () -> Unit, ajus
                 TextButton(ajustar) { Text("Ajustar zoom") }
                 Opcion("Escribir con el dedo", pagina.conDedo) { pagina.conDedo = !pagina.conDedo }
                 Opcion("Medidor", verMedidor, alternarMedidor)
+            }
+            BarraPincel(pagina.estuche) {
+                pagina.estuche = it
+                pagina.herramienta = Herramienta.LAPIZ
             }
         }
     }

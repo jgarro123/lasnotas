@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.ink.brush.Brush
 import androidx.ink.brush.InputToolType
-import androidx.ink.brush.StockBrushes
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.lifecycle.ViewModel
@@ -19,8 +18,8 @@ const val ALTO_PAGINA = 1414f
 
 enum class Herramienta { LAPIZ, BORRADOR }
 
-/** Un trazo terminado, con su contorno ya calculado para que borrar sea rápido. */
-class Trazo(val tinta: Stroke) {
+/** Un trazo terminado y el pincel con que se hizo. El contorno ya calculado hace que borrar sea rápido. */
+class Trazo(val tinta: Stroke, val pincel: AjustePincel) {
     val contorno: RectF? = tinta.shape.computeBoundingBox()?.let { RectF(it.xMin, it.yMin, it.xMax, it.yMax) }
 }
 
@@ -33,7 +32,20 @@ class Pagina : ViewModel() {
     var revision by mutableIntStateOf(0)
         private set
     var herramienta by mutableStateOf(Herramienta.LAPIZ)
+    var estuche by mutableStateOf(Estuche())
     var conDedo by mutableStateOf(false)
+
+    private var estucheCargado = false
+
+    /**
+     * Lee los pinceles guardados una sola vez por cada Pagina. Al girar la tableta ya están; si Android
+     * cerró la app en segundo plano, se leen de nuevo y no se pisan con los de fábrica.
+     */
+    fun cargarEstuche(leer: () -> String?) {
+        if (estucheCargado) return
+        estuche = Estuche.deTexto(leer())
+        estucheCargado = true
+    }
 
     val trazos: List<Trazo> get() = historial.elementos
     val puedeDeshacer get() = historial.puedeDeshacer
@@ -54,15 +66,14 @@ class Pagina : ViewModel() {
     }
 }
 
-val pincel: Brush = Brush.createWithColorIntArgb(
-    family = StockBrushes.pressurePen(),
-    colorIntArgb = 0xFF1B2440.toInt(),
-    size = 3.5f,
-    epsilon = 0.05f,
-)
-
 /** Mil garabatos del tamaño de una palabra, para probar el lápiz con la página cargada. */
-fun trazosDePrueba(): List<Trazo> = List(1000) { n ->
+fun trazosDePrueba(): List<Trazo> {
+    val pincel = AjustePincel(TipoPincel.PLUMA)
+    val brush = pincel.aBrush()
+    return List(1000) { n -> garabato(n, pincel, brush) }
+}
+
+private fun garabato(n: Int, pincel: AjustePincel, brush: Brush): Trazo {
     val x0 = 40f + (n % 20) * 46f
     val y0 = 40f + (n / 20) * 27f
     val puntos = MutableStrokeInputBatch()
@@ -75,5 +86,5 @@ fun trazosDePrueba(): List<Trazo> = List(1000) { n ->
             pressure = 0.5f,
         )
     }
-    Trazo(Stroke(pincel, puntos))
+    return Trazo(Stroke(brush, puntos), pincel)
 }

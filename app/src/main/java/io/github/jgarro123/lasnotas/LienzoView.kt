@@ -52,6 +52,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private var escribeElLapiz = false
     private var trazo: InProgressStrokeId? = null
 
+    /** Con qué pincel se hizo cada trazo que aún no ha pasado a la página. */
+    private val pinceles = HashMap<InProgressStrokeId, AjustePincel>()
+    private var pincel = pagina.estuche.actual
+    private var brush = pincel.aBrush()
+
     private val borrados = HashSet<Trazo>()
     private var borradorX = 0f
     private var borradorY = 0f
@@ -101,7 +106,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (w > 0 && h > 0) ajustar()
+        if (w == 0 || h == 0) return
+        if (w != oldw) return ajustar()
+        // Si solo cambia el alto (por ejemplo, aparece un aviso arriba), se conserva la ampliación.
+        actualizarMatrices()
+        trazosTerminados.volverAGrabar()
     }
 
     /** Muestra la página completa a lo ancho. */
@@ -191,7 +200,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             borrarHasta(borradorX, borradorY)
         } else {
             pagina.medidor.empezarTrazo(tiempoMs(evento))
-            trazo = trazoEnCurso.startStroke(evento, puntero, pincel, aPagina)
+            if (pincel != pagina.estuche.actual) {
+                pincel = pagina.estuche.actual
+                brush = pincel.aBrush()
+            }
+            trazo = trazoEnCurso.startStroke(evento, puntero, brush, aPagina).also { pinceles[it] = pincel }
         }
     }
 
@@ -234,7 +247,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     private fun cancelar(evento: MotionEvent?) {
-        trazo?.let { trazoEnCurso.cancelStroke(it, evento) }
+        trazo?.let {
+            trazoEnCurso.cancelStroke(it, evento)
+            pinceles.remove(it)
+        }
         soltar()
         terminarGesto()
     }
@@ -259,7 +275,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** El trazo pasa de una capa a la otra en el mismo fotograma, así no parpadea. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
-        pagina.agregar(strokes.values.map(::Trazo))
+        pagina.agregar(strokes.map { (id, tinta) -> Trazo(tinta, pinceles.remove(id) ?: pincel) })
         trazoEnCurso.removeFinishedStrokes(strokes.keys)
     }
 
@@ -361,13 +377,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
         private val pintor = CanvasStrokeRenderer.create()
         private val papel = Paint().apply { color = Color.WHITE }
-        private val bloques = ArrayList<Bloque>()
+        private val resaltados = ArrayList<Bloque>()
+        private val escritos = ArrayList<Bloque>()
         private val grabadaEn = Matrix()
         private val ajuste = Matrix()
 
         /** Repite la grabación con la ampliación actual, para que los bordes queden nítidos. */
         fun volverAGrabar() {
-            bloques.clear()
+            resaltados.clear()
+            escritos.clear()
             invalidate()
         }
 
@@ -378,11 +396,18 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             canvas.drawRect(0f, 0f, ANCHO_PAGINA, ALTO_PAGINA, papel)
             canvas.restore()
 
+            if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)
+            // El resaltador va debajo de lo escrito, para que no destiña la tinta.
+            val (debajo, encima) = pagina.trazos.partition { it.pincel.tipo == TipoPincel.RESALTADOR }
+            dibujarBloques(canvas, resaltados, debajo)
+            dibujarBloques(canvas, escritos, encima)
+        }
+
+        private fun dibujarBloques(canvas: Canvas, bloques: MutableList<Bloque>, trazos: List<Trazo>) {
             // Se agrupa antes de ocultar lo que toca el borrador: así solo cambia el bloque afectado.
-            val grupos = pagina.trazos.chunked(TRAZOS_POR_BLOQUE) { grupo -> grupo.filter { it !in borrados } }
+            val grupos = trazos.chunked(TRAZOS_POR_BLOQUE) { grupo -> grupo.filter { it !in borrados } }
             if (!canvas.isHardwareAccelerated) return grupos.forEach { dibujar(canvas, it, aVista) }
 
-            if (bloques.isEmpty()) grabadaEn.set(aVista)
             grupos.forEachIndexed { i, grupo ->
                 when {
                     i >= bloques.size -> bloques.add(Bloque(grupo))
