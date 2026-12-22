@@ -1,98 +1,71 @@
 package io.github.jgarro123.lasnotas
 
 import android.os.Bundle
-import android.util.Log
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.unit.dp
-import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONException
+import androidx.compose.ui.platform.ComposeView
 
 class MainActivity : ComponentActivity() {
+    private val pagina: Pagina by viewModels()
+    private lateinit var lienzo: LienzoView
+    private var verMedidor by mutableStateOf(true)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pedirPantallaRapida()
+
+        lienzo = LienzoView(this, pagina)
+        val barra = compose { Barra(pagina, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar) }
+        val medidor = compose { if (verMedidor) PanelMedidor(pagina) }
+
+        // Vistas de Android, no Compose: así el lápiz llega al lienzo sin intermediarios.
+        val zona = FrameLayout(this).apply {
+            addView(lienzo, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(medidor, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        }
+        setContentView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(barra, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(zona, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            },
+        )
+    }
+
+    override fun onPause() {
+        lienzo.pausar()
+        super.onPause()
+    }
+
+    /** Pide la mayor frecuencia que ofrezca la pantalla sin cambiar la resolución. */
+    @Suppress("DEPRECATION") // Activity.display exige Android 11; esto sirve desde Android 10.
+    private fun pedirPantallaRapida() {
+        val pantalla = windowManager.defaultDisplay
+        val actual = pantalla.mode
+        val mejor = pantalla.supportedModes
+            .filter { it.physicalWidth == actual.physicalWidth && it.physicalHeight == actual.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = mejor.modeId }
+    }
+
+    private fun compose(contenido: @Composable () -> Unit) = ComposeView(this).apply {
         setContent {
-            MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { PantallaInicio() }
-            }
+            MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = contenido)
         }
     }
-}
-
-private sealed interface Estado {
-    data object Comprobando : Estado
-    data object AlDia : Estado
-    data object SinRespuesta : Estado
-    data class HayNueva(val actualizacion: Actualizacion) : Estado
-}
-
-@Composable
-private fun PantallaInicio() {
-    var estado by remember { mutableStateOf<Estado>(Estado.Comprobando) }
-    var intento by remember { mutableIntStateOf(0) }
-    val navegador = LocalUriHandler.current
-
-    // Se ejecuta al abrir la app y cada vez que se toca «Comprobar de nuevo».
-    LaunchedEffect(intento) {
-        estado = Estado.Comprobando
-        estado = withContext(Dispatchers.IO) { comprobar() }
-    }
-
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Las notas", style = MaterialTheme.typography.displaySmall)
-        Text("Versión ${BuildConfig.VERSION_NAME}")
-        when (val actual = estado) {
-            Estado.Comprobando -> Text("Buscando actualizaciones…")
-            Estado.AlDia -> Text("Tienes la última versión.")
-            Estado.SinRespuesta -> Text("No se pudo comprobar si hay actualizaciones.")
-            is Estado.HayNueva -> {
-                Text("Hay una versión nueva: ${actual.actualizacion.version}")
-                Button({ navegador.openUri(actual.actualizacion.url) }) { Text("Descargar") }
-            }
-        }
-        if (estado != Estado.Comprobando) {
-            OutlinedButton({ intento++ }) { Text("Comprobar de nuevo") }
-        }
-    }
-}
-
-private fun comprobar(): Estado = try {
-    buscarActualizacion(BuildConfig.VERSION_NAME)?.let(Estado::HayNueva) ?: Estado.AlDia
-} catch (error: IOException) {
-    Log.w("Actualizaciones", "Sin respuesta de GitHub", error)
-    Estado.SinRespuesta
-} catch (error: JSONException) {
-    Log.w("Actualizaciones", "Respuesta de GitHub inesperada", error)
-    Estado.SinRespuesta
 }

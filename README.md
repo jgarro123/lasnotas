@@ -2,13 +2,15 @@
 
 App personal de notas manuscritas para tabletas Android. La prioridad es que el lápiz responda siempre con baja latencia.
 
-- Tecnología: Kotlin y Jetpack Compose.
+- Tecnología: Kotlin, Jetpack Compose y `androidx.ink`.
 - Descargar: [última versión](https://github.com/jgarro123/lasnotas/releases/latest)
 - Publicar una versión: [docs/publicar-version.md](docs/publicar-version.md)
 
 ## Estado
 
-Primera base: instala, muestra su versión y avisa cuando hay una nueva. Todavía no permite escribir notas.
+Prototipo del lápiz: escribir, borrar trazos, deshacer, rehacer y ampliar con dos dedos. **Lo escrito todavía no se guarda.**
+
+El medidor muestra cuántos puntos por segundo entrega el lápiz y el retraso estimado hasta la pantalla, y avisa si empeoran respecto al inicio de la sesión.
 
 ## Desarrollo
 

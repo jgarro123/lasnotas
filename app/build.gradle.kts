@@ -68,6 +68,14 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
 
+    // Tinta de baja latencia. Todas las piezas deben tener la misma versión.
+    implementation("androidx.ink:ink-authoring:1.0.0")
+    implementation("androidx.ink:ink-brush:1.0.0")
+    implementation("androidx.ink:ink-geometry:1.0.0")
+    implementation("androidx.ink:ink-rendering:1.0.0")
+    implementation("androidx.ink:ink-strokes:1.0.0")
+    implementation("androidx.input:input-motionprediction:1.0.1")
+
     testImplementation("junit:junit:4.13.2")
     // En las pruebas del PC, org.json de Android es un cascarón vacío: hace falta el real.
     testImplementation("org.json:json:20250517")
