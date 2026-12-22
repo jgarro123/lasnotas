@@ -1,28 +1,44 @@
 package io.github.jgarro123.lasnotas
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -32,17 +48,33 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
 import io.github.jgarro123.lasnotas.almacen.Carpeta
 import io.github.jgarro123.lasnotas.almacen.Cuaderno
@@ -67,76 +99,117 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
         if (libreta.enPapelera) libreta.enPapelera = false
         else libreta.carpeta = biblioteca?.carpetas?.get(libreta.carpeta)?.carpetaId
     }
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-            AvisoActualizacion(actualizador)
-            Column(Modifier.weight(1f)) {
-                when {
-                    biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
-                    biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion)
-                    libreta.ocupada -> Text("Abriendo tus notas…")
-                    else -> {
-                        Text("No se pudieron abrir tus notas. No se ha borrado nada.")
-                        Button(libreta::abrirBiblioteca) { Text("Reintentar") }
-                    }
+    Surface(Modifier.fillMaxSize(), color = if (isSystemInDarkTheme()) Color.Black else Color.White, contentColor = MaterialTheme.colorScheme.onSurface) {
+        when {
+            biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
+            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador)
+            else -> Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp)) {
+                if (libreta.ocupada) Text("Abriendo tus notas…")
+                else {
+                    Text("No se pudieron abrir tus notas. No se ha borrado nada.")
+                    Button(libreta::abrirBiblioteca) { Text("Reintentar") }
                 }
+                // Una versión nueva puede ser justo lo que lo arregle.
+                AvisoActualizacion(actualizador)
+                BuscarActualizaciones(actualizador)
             }
-            BuscarActualizaciones(actualizador)
         }
     }
     Avisos(libreta)
     ProcesoActualizacion(actualizador, libreta, pagina)
 }
 
+/** Cuántas columnas de doce ocupa cada cosa, y los márgenes, según el ancho. */
+private class Medidas(ancho: Dp) {
+    val margen = if (ancho < 700.dp) 24.dp else 40.dp
+    val carpeta = if (ancho < 1000.dp) 6 else 4
+    val cuaderno = if (ancho < 700.dp) 6 else if (ancho < 1000.dp) 4 else 3
+    val estrecha = ancho < 700.dp
+    val titulo = TextStyle(
+        fontSize = if (estrecha) 38.sp else 60.sp, lineHeight = 1.1.em, fontWeight = FontWeight.Light, letterSpacing = (-0.03).em,
+    )
+}
+
+private val nombre = TextStyle(fontSize = 22.sp, lineHeight = 1.25.em, fontWeight = FontWeight.Light, letterSpacing = (-0.01).em)
+
+/** El inicio o una carpeta abierta: primero las carpetas, con su dibujo; después los cuadernos, con su primera página. */
 @Composable
-private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, exportacion: Exportacion) {
+private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, exportacion: Exportacion, actualizador: Actualizador) {
     var verDrive by remember { mutableStateOf(false) }
     var dialogo by remember { mutableStateOf<Dialogo?>(null) }
-    val carpetas = remember(biblioteca, libreta.carpeta) { biblioteca.carpetasEn(libreta.carpeta) }
-    val cuadernos = remember(biblioteca, libreta.carpeta) { biblioteca.cuadernosEn(libreta.carpeta) }
-    val paginas = remember(biblioteca) {
-        biblioteca.paginas.values.filter { it.borradoEn == null }.groupingBy { it.cuadernoId }.eachCount()
-    }
+    val aqui = biblioteca.carpetas[libreta.carpeta]
+    val carpetas = remember(biblioteca, aqui?.id) { biblioteca.carpetasEn(aqui?.id) }
+    val cuadernos = remember(biblioteca, aqui?.id) { biblioteca.cuadernosEn(aqui?.id) }
+    val paginas = remember(biblioteca) { biblioteca.paginas.values.filter { it.borradoEn == null }.groupBy { it.cuadernoId } }
+    val obras = remember(biblioteca) { obrasDe(biblioteca) }
+    val detalles = remember(biblioteca) { detalleCarpetas(biblioteca) }
+    val importar = importadorPdf(libreta, pagina)
+    val nuevoCuaderno = { dialogo = Dialogo.NuevoCuaderno }
+    val nuevaCarpeta = { dialogo = Dialogo.NuevaCarpeta }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ libreta.carpeta = null }) { Text("Cuadernos", style = MaterialTheme.typography.titleLarge) }
-            biblioteca.ruta(libreta.carpeta).reversed().forEach { carpeta ->
-                Text("›")
-                TextButton({ libreta.carpeta = carpeta.id }) {
-                    Text(carpeta.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BoxWithConstraints {
+        val medidas = Medidas(maxWidth)
+        key(aqui?.id) { // cada carpeta empieza desde arriba
+            LazyVerticalGrid(
+                GridCells.Fixed(12),
+                Modifier.fillMaxSize(),
+                contentPadding = WindowInsets.safeDrawing.add(WindowInsets(medidas.margen, 8.dp, medidas.margen, 32.dp)).asPaddingValues(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                fun ancho(clave: String, contenido: @Composable () -> Unit) = item(clave, { GridItemSpan(maxLineSpan) }) { contenido() }
+                ancho("cabecera") {
+                    if (aqui == null) {
+                        CabeceraInicio(tituloInicio(biblioteca), medidas, actualizador, { verDrive = true }, { libreta.enPapelera = true }) {
+                            Pildora("Nueva carpeta", nuevaCarpeta)
+                            Pildora("Nuevo cuaderno", nuevoCuaderno)
+                            Pildora("Importar PDF", importar)
+                        }
+                    } else {
+                        val madre = biblioteca.carpetas[aqui.carpetaId]
+                        CabeceraCarpeta(aqui.nombre, detalles[aqui.id].orEmpty(), obras.getValue(aqui.id), madre?.nombre ?: "Inicio", medidas, { libreta.carpeta = madre?.id }) {
+                            TextButton(importar) { Text("Importar PDF") }
+                            TextButton(nuevaCarpeta) { Text("Nueva carpeta") }
+                        }
+                    }
                 }
+                items(carpetas, { it.id }, { GridItemSpan(medidas.carpeta) }) { carpeta ->
+                    val detalle = detalles[carpeta.id].orEmpty()
+                    Pieza(
+                        carpeta.nombre, detalle, "Abrir la carpeta ${carpeta.nombre}. $detalle", 4 / 3f, { libreta.carpeta = carpeta.id },
+                        listOf(
+                            "Cambiar nombre" to { dialogo = Dialogo.Renombrar(carpeta) },
+                            "Mover" to { dialogo = Dialogo.Mover(carpeta) },
+                            "Mandar a la papelera" to { libreta.cambiar { it.borrarCarpeta(carpeta.id) } },
+                        ),
+                    ) { DibujoCarpeta(obras.getValue(carpeta.id), Modifier.fillMaxSize()) }
+                }
+                if (carpetas.isNotEmpty() && cuadernos.isNotEmpty()) ancho("separacion") {
+                    Text(
+                        if (aqui == null) "Cuadernos sin carpeta" else "Cuadernos",
+                        Modifier.padding(top = 20.dp).semantics { heading() },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp,
+                    )
+                }
+                items(cuadernos, { it.id }, { GridItemSpan(medidas.cuaderno) }) { cuaderno ->
+                    val suyas = paginas[cuaderno.id].orEmpty()
+                    val detalle = paginasEnLetras(suyas.size)
+                    Pieza(
+                        cuaderno.nombre, detalle, "Abrir ${cuaderno.nombre}. $detalle", 4 / 5f, { libreta.abrirCuaderno(cuaderno.id, pagina) },
+                        listOf(
+                            "Cambiar nombre" to { dialogo = Dialogo.Renombrar(cuaderno) },
+                            "Mover" to { dialogo = Dialogo.Mover(cuaderno) },
+                            "Exportar a PDF" to { exportacion.elegir(biblioteca, cuaderno.id) },
+                            "Mandar a la papelera" to { libreta.cambiar { it.borrarCuaderno(cuaderno.id) } },
+                        ),
+                    ) { Portada(suyas.minWithOrNull(compareBy({ it.orden }, { it.id }))?.id, biblioteca) }
+                }
+                // En el inicio basta con el botón de arriba, salvo que no haya nada.
+                if (aqui != null || carpetas.isEmpty() && cuadernos.isEmpty()) {
+                    item("nuevo", { GridItemSpan(medidas.cuaderno) }) { HuecoCuaderno(nuevoCuaderno) }
+                }
+                if (aqui == null) ancho("version") { BuscarActualizaciones(actualizador) }
             }
-        }
-        TextButton({ verDrive = true }) { Text(if (Drive.pideRecuperar) "Drive: revisar" else "Drive") }
-        TextButton({ libreta.enPapelera = true }) { Text("Papelera") }
-        OutlinedButton({ dialogo = Dialogo.NuevaCarpeta }) { Text("Nueva carpeta") }
-        BotonImportarPdf(libreta, pagina)
-        Button({ dialogo = Dialogo.NuevoCuaderno }) { Text("Nuevo cuaderno") }
-    }
-
-    if (carpetas.isEmpty() && cuadernos.isEmpty()) {
-        Text("Aquí no hay nada todavía. Crea un cuaderno para empezar a escribir.", Modifier.padding(12.dp))
-    }
-    LazyVerticalGrid(
-        GridCells.Adaptive(260.dp),
-        Modifier.padding(top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(carpetas, key = { it.id }) { carpeta ->
-            Tarjeta(
-                carpeta.nombre, "Carpeta", { libreta.carpeta = carpeta.id },
-                { dialogo = Dialogo.Renombrar(carpeta) }, { dialogo = Dialogo.Mover(carpeta) },
-            ) { libreta.cambiar { it.borrarCarpeta(carpeta.id) } }
-        }
-        items(cuadernos, key = { it.id }) { cuaderno ->
-            val n = paginas[cuaderno.id] ?: 0
-            Tarjeta(
-                cuaderno.nombre, if (n == 1) "1 página" else "$n páginas", { libreta.abrirCuaderno(cuaderno.id, pagina) },
-                { dialogo = Dialogo.Renombrar(cuaderno) }, { dialogo = Dialogo.Mover(cuaderno) },
-                exportar = { exportacion.elegir(biblioteca, cuaderno.id) },
-            ) { libreta.cambiar { it.borrarCuaderno(cuaderno.id) } }
         }
     }
 
@@ -163,54 +236,146 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, 
 }
 
 @Composable
-private fun Tarjeta(
-    nombre: String,
+private fun CabeceraInicio(
+    titulo: String,
+    medidas: Medidas,
+    actualizador: Actualizador,
+    verDrive: () -> Unit,
+    verPapelera: () -> Unit,
+    acciones: @Composable FlowRowScope.() -> Unit,
+) = Column {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Las notas", Modifier.weight(1f), fontSize = 18.sp)
+        TextButton(verDrive) { Text(if (Drive.pideRecuperar) "Drive: revisar" else "Drive") }
+        TextButton(verPapelera) { Text("Papelera") }
+    }
+    AvisoActualizacion(actualizador)
+    val letrero = @Composable { modifier: Modifier -> Text(titulo, modifier.widthIn(max = 640.dp).semantics { heading() }, style = medidas.titulo) }
+    val botones = @Composable { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = acciones) }
+    if (medidas.carpeta == 4) {
+        Row(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 12.dp), Arrangement.spacedBy(32.dp), Alignment.Bottom) {
+            Box(Modifier.weight(1f)) { letrero(Modifier) }
+            botones()
+        }
+    } else {
+        letrero(Modifier.padding(top = 24.dp, bottom = 24.dp))
+        botones()
+    }
+}
+
+@Composable
+private fun CabeceraCarpeta(
+    titulo: String,
     detalle: String,
-    abrir: () -> Unit,
-    renombrar: () -> Unit,
-    mover: () -> Unit,
-    exportar: (() -> Unit)? = null,
-    borrar: () -> Unit,
+    obra: Obra,
+    volverA: String,
+    medidas: Medidas,
+    volver: () -> Unit,
+    acciones: @Composable () -> Unit,
+) = Column {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Volver(volverA, volver) }
+        acciones()
+    }
+    Row(Modifier.padding(top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(if (medidas.estrecha) 20.dp else 32.dp), Alignment.Bottom) {
+        DibujoCarpeta(obra, Modifier.size(if (medidas.estrecha) 112.dp else 180.dp))
+        Column(Modifier.weight(1f)) {
+            Text(titulo, Modifier.semantics { heading() }, style = medidas.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detalle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = nombre)
+        }
+    }
+}
+
+@Composable
+private fun Volver(a: String, alTocar: () -> Unit) = Row(
+    Modifier.heightIn(min = BOTON).clickable(onClickLabel = "Volver", role = Role.Button, onClick = alTocar).padding(end = 12.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    Card(abrir) {
-        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(nombre, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(detalle, style = MaterialTheme.typography.bodySmall)
-            }
-            Box {
-                TextButton({ menu = true }, Modifier.semantics { contentDescription = "Opciones de $nombre" }) { Text("⋮") }
-                DropdownMenu(menu, { menu = false }) {
-                    listOf("Cambiar nombre" to renombrar, "Mover" to mover, "Exportar a PDF" to exportar, "Mandar a la papelera" to borrar)
-                        .forEach { (texto, accion) ->
-                            if (accion != null) DropdownMenuItem({ Text(texto) }, {
-                                menu = false
-                                accion()
-                            })
-                        }
+    Icon(Iconos.Atras, null)
+    Text(a, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun Pildora(texto: String, alTocar: () -> Unit) = OutlinedButton(alTocar, border = BorderStroke(1.dp, LocalContentColor.current)) { Text(texto) }
+
+/** Una carpeta o un cuaderno: su imagen y, debajo, su nombre y sus opciones. */
+@Composable
+private fun Pieza(
+    titulo: String,
+    detalle: String,
+    descripcion: String,
+    proporcion: Float,
+    abrir: () -> Unit,
+    opciones: List<Pair<String, () -> Unit>>,
+    imagen: @Composable () -> Unit,
+) = Column {
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(proporcion).clip(RectangleShape).clickable(role = Role.Button, onClick = abrir)
+            .semantics { contentDescription = descripcion },
+    ) { imagen() }
+    Row(Modifier.padding(top = 8.dp)) {
+        Column(Modifier.weight(1f).padding(top = 4.dp)) {
+            Text(titulo, style = nombre, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detalle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            BotonIcono(Iconos.Mas, "Opciones de $titulo") { menu = true }
+            DropdownMenu(menu, { menu = false }) {
+                opciones.forEach { (texto, accion) ->
+                    DropdownMenuItem({ Text(texto) }, {
+                        menu = false
+                        accion()
+                    })
                 }
             }
         }
     }
 }
 
+/** La primera página, desde arriba. Mientras se dibuja se ve una hoja en blanco. */
 @Composable
-private fun Papelera(biblioteca: Biblioteca, libreta: Libreta) {
-    val borrados = remember(biblioteca) { biblioteca.papelera }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton({ libreta.enPapelera = false }) { Text("‹ Cuadernos") }
-        Text("Papelera", style = MaterialTheme.typography.titleLarge)
+private fun Portada(paginaId: String?, biblioteca: Biblioteca) {
+    val imagen = portadaDe(paginaId, biblioteca)
+    Box(Modifier.fillMaxSize().background(Color.White).border(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        if (imagen != null) Image(imagen, null, Modifier.fillMaxSize().padding(1.dp), Alignment.TopCenter, ContentScale.Crop)
     }
-    Text(
-        if (borrados.isEmpty()) "La papelera está vacía." else "Nada se borra solo: puedes restaurarlo cuando quieras.",
-        Modifier.padding(12.dp),
-    )
-    LazyColumn {
+}
+
+@Composable
+private fun HuecoCuaderno(alTocar: () -> Unit) {
+    val color = MaterialTheme.colorScheme.outline
+    Column(
+        Modifier.fillMaxWidth().aspectRatio(4 / 5f).clickable(role = Role.Button, onClick = alTocar).drawBehind {
+            drawRect(color, style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
+        },
+        Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        Icon(Iconos.Agregar, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Nuevo cuaderno", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Papelera(biblioteca: Biblioteca, libreta: Libreta) = BoxWithConstraints {
+    val borrados = remember(biblioteca) { biblioteca.papelera }
+    val medidas = Medidas(maxWidth)
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = WindowInsets.safeDrawing.add(WindowInsets(medidas.margen, 8.dp, medidas.margen, 32.dp)).asPaddingValues(),
+    ) {
+        item {
+            Volver("Inicio") { libreta.enPapelera = false }
+            Text(
+                if (borrados.isEmpty()) "La papelera está vacía." else "Nada se borra solo.",
+                Modifier.padding(top = 24.dp, bottom = 32.dp).semantics { heading() }, style = medidas.titulo,
+            )
+        }
         items(borrados, key = { it.id }) { ficha ->
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(ficha.nombre(biblioteca), Modifier.weight(1f))
-                TextButton({
+            HorizontalDivider()
+            Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Text(ficha.nombre(biblioteca), Modifier.weight(1f), style = nombre)
+                Pildora("Restaurar") {
                     libreta.cambiar {
                         when (ficha) {
                             is Carpeta -> it.restaurarCarpeta(ficha.id)
@@ -218,7 +383,7 @@ private fun Papelera(biblioteca: Biblioteca, libreta: Libreta) {
                             else -> it.restaurarPagina(ficha.id)
                         }
                     }
-                }) { Text("Restaurar") }
+                }
             }
         }
     }
@@ -269,7 +434,7 @@ private fun ElegirCarpeta(biblioteca: Biblioteca, ficha: Ficha, cerrar: () -> Un
         title = { Text("Mover «${ficha.nombre(biblioteca)}» a…") },
         text = {
             LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                items(listOf(null to "Cuadernos (inicio)") + destinos) { (id, nombre) ->
+                items(listOf(null to "Inicio") + destinos) { (id, nombre) ->
                     Text(
                         nombre,
                         Modifier.fillMaxWidth().clickable {

@@ -14,6 +14,8 @@ Cómo borra Las notas (21-12-2026). El código está en `Borrador.kt` (el toque)
 
 El botón y la punta de borrador del lápiz usan las mismas opciones. Se guardan en cuanto se cambian.
 
+**Rodear.** Se encierra una zona y, al levantar, se borran los trazos con al menos la mitad dentro, con la misma regla del lazo (`Cerco`). Respeta «solo el resaltador», no toca imágenes ni textos y se deshace en un paso. Mientras el lápiz se mueve solo se dibuja la línea.
+
 ## Cómo se corta
 
 1. El recorrido del borrador es un círculo que se arrastra en línea recta: un movimiento rápido no se salta nada.

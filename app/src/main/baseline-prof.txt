@@ -15,6 +15,7 @@ HSPLio/github/jgarro123/lasnotas/Enderezar**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/Tinta**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/Pinceles**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/AjustePincel**;->**(**)**
+HSPLio/github/jgarro123/lasnotas/Contraste**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/PapelLienzo**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/FondoLienzo**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/ImagenesLienzo**;->**(**)**

@@ -120,7 +120,7 @@ private fun EscritorPdf.pagina(
             val (debajo, encima) = pagina.trazos.partition { it.pincel.ajuste.tipo == TipoPincel.RESALTADOR }
             for (trazo in debajo + encima) {
                 comprobar()
-                val argb = trazo.pincel.ajuste.colorVisible
+                val argb = trazo.pincel.ajuste.sobre(pagina.colorHoja).colorVisible
                 opacidades += argb ushr 24
                 comprimida.texto(forma(contornos.de(trazo), argb))
             }

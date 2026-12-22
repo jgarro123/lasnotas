@@ -24,7 +24,7 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 | Solo resaltador | Borra lo resaltado sin tocar lo escrito | Pequeño | 1 |
 | Volver solo al pincel | Al levantar el borrador, regresa a lo que usabas | Pequeño | 1 |
 | Vaciar la página | Quita todo, y se puede deshacer | Pequeño | 1 |
-| Borrar lo encerrado | Rodea una zona y bórrala | Pequeño, después del lazo | 2 |
+| Borrar lo encerrado | Rodea una zona con el borrador y se borra lo escrito dentro | Pequeño | Hecho |
 | Tachar para borrar | Garabatear encima de algo lo elimina | Medio | 3 |
 
 **Cómo hacer el parcial.** Partir el trazo por sus puntos y guardar los pedazos como trazos normales. Sirve con la versión estable de `androidx.ink`, no cambia el formato y se ve igual en el PDF. La biblioteca tiene un recorte exacto (`Stroke.subtract` y `split`), pero sigue siendo experimental y solo está en las versiones alfa de la 1.1; además, obligaría a guardar geometría que otros dispositivos no entenderían. A cambio, con nuestro método el corte sale redondeado y no recto.

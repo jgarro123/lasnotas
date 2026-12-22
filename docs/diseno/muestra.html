@@ -22,8 +22,8 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 #notas b{font-weight:500}
 
 /* La tablet */
-#t{--f:#000;--x:#fff;--g:#808080;--r:#3b3b3b;--mesa:#0c544c;position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--f);color:var(--x)}
-#t.claro{--f:#fff;--x:#000;--g:#757575;--r:#d9d9d9;--mesa:#d9d9d9}
+#t{--f:#000;--x:#fff;--g:#808080;--r:#3b3b3b;--mesa:#222;position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--f);color:var(--x)}
+#t.claro{--f:#fff;--x:#000;--g:#757575;--r:#d9d9d9;--mesa:#ececec}
 .pant{position:absolute;inset:0;overflow-y:auto;padding:0 40px 64px;scrollbar-width:none;background:var(--f)}
 .cab{display:flex;align-items:center;justify-content:space-between;height:76px;font-size:20px;font-weight:300}
 .cab nav{display:flex;gap:28px}.cab button{height:48px}
@@ -58,6 +58,9 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .ban path[fill^=url]{display:none}
 #t:not(.v) .cua .o{aspect-ratio:4/3}
 
+.por{display:flex;align-items:flex-end;gap:32px;padding:12px 0 44px}.por .ob{width:200px;height:200px;flex:none;overflow:hidden}.por span{font-size:26px;font-weight:300;color:var(--g);letter-spacing:-.02em}
+.cus{display:grid;grid-template-columns:repeat(4,1fr);gap:40px 24px;align-items:start}.hj{display:block;width:100%;aspect-ratio:4/5;overflow:hidden;box-shadow:0 0 0 1px var(--r)}.hj>svg:not(.i){width:100%;display:block}
+.cus .pie{font-size:22px;padding-top:14px}.nv{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-shadow:none;border:1px dashed var(--g);color:var(--g);font-size:18px}
 /* Hoja */
 .hoja{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--f)}
 .bar{height:60px;flex:none;display:flex;align-items:center;padding:0 8px;border-bottom:1px solid var(--r);background:var(--f);z-index:2}
@@ -101,7 +104,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radiu
 .v .ban>svg{width:360px;height:auto}.e .lis{grid-template-columns:1fr}.e .ban{margin:0 -24px;padding:0 24px}.e .ban>svg{width:210px;margin-right:-24px;align-self:flex-end}.e .ban .su{font-size:22px}
 .v .bar .n{display:none}
 .e .pant{padding-inline:24px}.e .d{font-size:44px}.e .cua{gap:32px 16px}.e .pie{font-size:22px}.e .fav,.e .pg{display:none}
-.e .cab nav{gap:18px}
+.v .cus{grid-template-columns:repeat(3,1fr)}.e .cus{grid-template-columns:repeat(2,1fr)}.e .por .ob{width:120px;height:120px}.e .cab nav{gap:18px}
 @media(max-width:600px){#notas p{grid-template-columns:1fr;gap:4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
@@ -144,8 +147,15 @@ const ir=p=>`data-e="pan:${p}"`;
 const inicio=()=>`<div class="pant"><header class="cab"><span>Las notas</span><nav><button>Drive</button><button ${ir('papelera')}>Papelera</button></nav></header>
 <div class="ini"><h1 class="d">Seis carpetas, quince cuadernos, una sola mano.</h1><div class="acc">${pil('Nueva carpeta')}${pil('Nuevo cuaderno',undefined,ir('nuevo'))}${pil('Importar PDF')}</div></div>
 <div class="cua">${carp.map((c,i)=>`<article><button class="o" data-carp="${i}" aria-label="Abrir la carpeta ${c[0]}">${A(c[1])}</button><div class="pie"><div>${c[0]}<span>${cant(c[3].length/2)}</span></div><button class="ic" aria-label="Opciones de ${c[0]}">${I('mas')}</button></div></article>`).join('')}</div>
-<h2 class="tt">Cuadernos sin carpeta</h2>${lista(suel,-1)}</div>`;
-const carpeta=()=>{const c=carp[E.carp];return `<div class="pant"><div class="ban" style="background:${arte[c[1]][0]};color:${c[2]}"><div class="iz"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Inicio</button></header><h1 class="d">${c[0]}</h1><div class="su">${cant(c[3].length/2)}</div><div class="acc" style="--x:${c[2]};--f:${arte[c[1]][0]}">${pil('Nuevo cuaderno',undefined,ir('nuevo'))}${E.pos=='e'?'':pil('Importar PDF')+(E.pos=='h'?pil('Nueva carpeta'):'')}</div></div>${A(c[1])}</div><div style="height:32px"></div>${lista(c[3],E.carp)}</div>`};
+<h2 class="tt">Cuadernos sin carpeta</h2>${cuads(suel,-1)}</div>`;
+const hojita=(n,k)=>{const tx=(y,t,z=62,c='#1B2440')=>`<text x="80" y="${y}" font-size="${z}" fill="${c}">${t}</text>`;const v=[
+ tx(190,'La huerta en enero',104)+tx(330,'Sembrar después de la luna nueva:')+tx(420,'tomate, cilantro y albahaca')+'<path d="M80 495H640" stroke="#FFD600" stroke-opacity=".45" stroke-width="54"/>'+tx(515,'fríjol junto al maíz')+'<g stroke="#2E8B57" stroke-width="9"><path d="M500 1180C496 980 510 820 500 690M500 960C400 930 370 850 320 840M502 870C600 830 630 760 700 760M500 690C490 640 450 620 440 580M500 690C520 640 560 620 570 580"/></g><circle cx="320" cy="800" r="38" stroke="#D32F2F" stroke-width="9"/><circle cx="730" cy="730" r="34" stroke="#D32F2F" stroke-width="9"/>',
+ tx(190,n,110)+[330,420,510,600,690].map((y,i)=>tx(y,['Tomate chonto, 40 días','Albahaca, 12 días','Cilantro, directo al suelo','Fríjol cargamanto','Maíz amarillo'][i])).join('')+'<path d="M80 800H920M80 900H920M80 1000H920M400 800V1100M660 800V1100" stroke="#1B2440" stroke-width="5"/>',
+ tx(190,n,110)+'<path d="M90 300C250 270 420 320 640 296M90 390C300 362 480 408 800 384M90 480C260 455 420 500 560 476M90 640C300 612 560 660 860 634M90 730C240 704 460 750 700 726" stroke="#1B2440" stroke-width="7"/><path d="M140 1150C240 880 380 880 480 1080S720 1180 860 860" stroke="#1E66D0" stroke-width="10"/><path d="M120 1200H900M120 1200V850" stroke="#1B2440" stroke-width="6"/>'][k%3];
+ return `<svg viewBox="0 0 1000 1250" fill="none" stroke-linecap="round" font-family="Caveat,cursive"><path fill="#fff" d="M0 0H1000V1250H0Z"/>${v}</svg>`};
+const cuads=(l,c)=>{let h='';for(let i=0;i<l.length;i+=2)h+=`<article><button class="hj" data-abrir="${l[i]}" data-c="${c}" aria-label="Abrir ${l[i]}">${hojita(l[i],i/2)}</button><div class="pie"><div>${l[i]}<span>${l[i+1]} páginas</span></div><button class="ic" aria-label="Opciones de ${l[i]}">${I('mas')}</button></div></article>`;return `<div class="cus">${h}<button class="hj nv" ${ir('nuevo')}><svg class="i" viewBox="0 0 24 24"><path d="M12 5V19M5 12H19"/></svg>Nuevo cuaderno</button></div>`};
+const carpeta=()=>{const c=carp[E.carp];return `<div class="pant"><header class="cab"><button ${ir('cuadernos')} style="display:flex;align-items:center;gap:8px">${I('atras')}Inicio</button><nav><button>Importar PDF</button><button>Nueva carpeta</button></nav></header>
+<div class="por"><div class="ob">${A(c[1])}</div><div><h1 class="d">${c[0]}</h1><span>${cant(c[3].length/2)}</span></div></div>${cuads(c[3],E.carp)}</div>`};
 
 const escrito=`<g fill="#1B2440" font-family="Caveat,cursive"><text x="90" y="150" font-size="84">La huerta en enero</text><g font-size="50"><text x="90" y="262">Sembrar después de la luna nueva:</text><text x="130" y="330">tomate, cilantro y albahaca</text><text x="130" y="398">fríjol junto al maíz, así trepa</text><text x="90" y="990">El riego va temprano, nunca al mediodía.</text><text x="90" y="1060">Preguntarle a Marta por las semillas.</text></g></g>
 <path d="M140 384H610" stroke="#FFD600" stroke-opacity=".45" stroke-width="34"/>

@@ -3,13 +3,13 @@ package io.github.jgarro123.lasnotas
 import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RenderNode
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.StrokeInput
+import io.github.jgarro123.lasnotas.almacen.Papel
 import kotlin.math.hypot
 
 /**
@@ -18,14 +18,6 @@ import kotlin.math.hypot
  */
 class Lazo(private val mesa: Mesa) : Utensilio {
     private val seleccion get() = mesa.pagina.seleccion
-
-    /** Lo que se va rodeando. */
-    private class Camino(x: Float, y: Float) {
-        val xs = arrayListOf(x)
-        val ys = arrayListOf(y)
-        val linea = Path().apply { moveTo(x, y) }
-        var esToque = true
-    }
 
     /** Se tocó un control de la selección. Aún puede ser solo un toque. */
     private class Agarre(val control: Control, val marco: Recuadro, val x: Float, val y: Float)
@@ -38,6 +30,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         val conjunto = trazos.toHashSet()
         var cambio = Transformacion(marco, marco)
         val matriz = Matrix()
+        private val colorHoja = mesa.pagina.hoja?.colorHoja ?: Papel.BLANCO
         private val aPantalla = Matrix().apply { setScale(escala, escala) }
         private val nodo = RenderNode("seleccion").apply {
             clipToBounds = false
@@ -59,7 +52,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
 
         private fun pintar(canvas: Canvas) {
             val (debajo, encima) = trazos.partition { it.pincel.tipo == TipoPincel.RESALTADOR }
-            for (trazo in debajo + encima) pintor.draw(canvas, trazo.tinta, aPantalla)
+            for (trazo in debajo + encima) pintor.draw(canvas, trazo.tintaSobre(colorHoja), aPantalla)
         }
     }
 
@@ -113,13 +106,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
 
     override fun mover(x: Float, y: Float) {
         agarre?.let { return arrastrar(it, x, y) }
-        val camino = camino ?: return
-        if (hypot(x - camino.xs.last(), y - camino.ys.last()) < 2 * dp) return
-        camino.xs += x
-        camino.ys += y
-        camino.linea.lineTo(x, y)
-        if (hypot(x - camino.xs[0], y - camino.ys[0]) > TOQUE * dp) camino.esToque = false
-        mesa.redibujar()
+        if (camino?.seguir(x, y, dp) == true) mesa.redibujar()
     }
 
     private fun arrastrar(desde: Agarre, x: Float, y: Float) {
@@ -151,16 +138,12 @@ class Lazo(private val mesa: Mesa) : Utensilio {
             movido != null -> seleccion.transformar(movido.cambio)
             rodeado == null -> Unit
             rodeado.esToque -> seleccion.quitar()
-            else -> elegir(Cerco(rodeado.xs.toFloatArray(), rodeado.ys.toFloatArray()))
+            else -> elegir(rodeado.dentro(mesa.pagina.trazos))
         }
         mesa.redibujar()
     }
 
-    private fun elegir(cerco: Cerco) {
-        val l = cerco.limites
-        val dentro = mesa.pagina.trazos.filter { trazo ->
-            trazo.contorno?.intersects(l.izquierda, l.arriba, l.derecha, l.abajo) == true && trazo.puntos().let { (x, y) -> cerco.toma(x, y) }
-        }
+    private fun elegir(dentro: List<Trazo>) {
         // Si se usó un momento con el botón del lápiz, se queda elegido: hay algo que manejar.
         if (dentro.isNotEmpty()) mesa.pagina.herramienta = Herramienta.LAZO
         seleccion.elegir(dentro)
@@ -179,7 +162,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
     // --- Dibujo ---
 
     override fun dibujar(canvas: Canvas) {
-        camino?.takeIf { !it.esToque }?.let { return dibujarCamino(canvas, it) }
+        camino?.takeIf { !it.esToque }?.let { return it.dibujar(canvas, dp, linea) }
         val volando = vuelo
         if (volando != null) {
             volando.dibujar(canvas)
@@ -194,16 +177,6 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         }
         val marco = marcoDe(recuadro)
         dibujarMarco(canvas, marco, ladoGiro(marco))
-    }
-
-    private fun dibujarCamino(canvas: Canvas, camino: Camino) {
-        linea.strokeWidth = 2 * dp
-        linea.pathEffect = DashPathEffect(floatArrayOf(6 * dp, 5 * dp), 0f)
-        canvas.drawPath(camino.linea, linea)
-        // Por dónde se va a cerrar.
-        linea.strokeWidth = dp
-        canvas.drawLine(camino.xs.last(), camino.ys.last(), camino.xs[0], camino.ys[0], linea)
-        linea.pathEffect = null
     }
 
     private fun dibujarMarco(canvas: Canvas, marco: Recuadro, ladoGiro: Control) {
@@ -235,13 +208,12 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         const val AZUL = 0xFF1E88E5.toInt()
         const val RADIO = 22f
         const val SEPARACION = 34f
-        const val TOQUE = 8f
         const val QUIETO = 4f
         const val MINIMO = 32f
     }
 }
 
-private fun Trazo.puntos(): Pair<FloatArray, FloatArray> {
+internal fun Trazo.puntos(): Pair<FloatArray, FloatArray> {
     val punto = StrokeInput()
     val x = FloatArray(tinta.inputs.size)
     val y = FloatArray(x.size)

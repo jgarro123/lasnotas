@@ -2,9 +2,9 @@ package io.github.jgarro123.lasnotas
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
-import android.content.res.Configuration
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
@@ -26,6 +26,7 @@ import androidx.ink.authoring.latency.LatencyData
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
+import io.github.jgarro123.lasnotas.almacen.Papel
 import kotlin.math.abs
 
 /**
@@ -73,6 +74,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private class Origen(val pincel: AjustePincel, val hoja: Hoja<Trazo>?)
     private val origenes = HashMap<InProgressStrokeId, Origen>()
     private var pincel = pagina.estuche.actual
+    private val colorHoja get() = pagina.hoja?.colorHoja ?: Papel.BLANCO
+
+    /** [pincel] con el color que se ve en la hoja, y listo para escribir. */
+    private var pincelVisible = pincel
     private var brush = pincel.aBrush()
 
     private val mesa = object : Mesa {
@@ -324,10 +329,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             enPagina(evento.getX(i), evento.getY(i), utensilio::bajar)
         } else {
             pagina.medidor.empezarTrazo(tiempoMs(evento))
-            val elegido = pincelPara(evento)
-            if (pincel != elegido) {
-                pincel = elegido
-                brush = pincel.aBrush()
+            pincel = pincelPara(evento)
+            val visible = pincel.sobre(colorHoja)
+            if (pincelVisible != visible) {
+                pincelVisible = visible
+                brush = visible.aBrush()
             }
             pagina.pincelesUsados.usar(pincel)
             trazo = trazoEnCurso.startStroke(evento, puntero, brush, aPagina).also { origenes[it] = Origen(pincel, pagina.hoja) }
@@ -653,6 +659,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         private val escritos = ArrayList<Bloque>()
         private val reparto = Reparto<Trazo>(TRAZOS_POR_BLOQUE) { it.pincel.tipo == TipoPincel.RESALTADOR }
         private val grabadaEn = Matrix()
+        private var grabadaSobre = Papel.BLANCO
         private val ajuste = Matrix()
 
         /** Si lo grabado se hizo con otra ampliación. Si la hoja solo se movió, sigue nítido. */
@@ -676,6 +683,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             objetos.dibujar(canvas, utensilioVisible?.cambiados.orEmpty())
             canvas.restore()
 
+            if (grabadaSobre != colorHoja) { // la tinta puede verse de otro color
+                grabadaSobre = colorHoja
+                resaltados.clear()
+                escritos.clear()
+            }
             if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)
             // El resaltador va debajo de lo escrito, para que no destiña la tinta.
             reparto.actualizar(pagina.trazos, pagina.hoja?.reordenes ?: 0)
@@ -713,7 +725,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         private fun dibujar(canvas: Canvas, trazos: List<Trazo>, matriz: Matrix) {
             canvas.save()
             canvas.concat(matriz)
-            for (trazo in trazos) pintor.draw(canvas, trazo.tinta, matriz)
+            for (trazo in trazos) pintor.draw(canvas, trazo.tintaSobre(colorHoja), matriz)
             canvas.restore()
         }
     }
