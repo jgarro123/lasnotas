@@ -48,6 +48,16 @@ class Trazo(
         cmPorUnidad = tinta.inputs.getStrokeUnitLengthCm().takeIf { tinta.inputs.hasStrokeUnitLength() },
     )
 
+    private var adaptada: Stroke? = null
+
+    /** La tinta con el color que se ve en esa hoja: ver [colorSobre]. Conserva la forma ya calculada. */
+    fun tintaSobre(colorHoja: Int): Stroke {
+        val color = pincel.sobre(colorHoja).colorTinta
+        if (tinta.brush.colorIntArgb == color) return tinta
+        adaptada?.let { if (it.brush.colorIntArgb == color) return it }
+        return tinta.copy(tinta.brush.copyWithColorIntArgb(color)).also { adaptada = it }
+    }
+
     val contorno: RectF? = tinta.shape.computeBoundingBox()?.let { RectF(it.xMin, it.yMin, it.xMax, it.yMax) }
 }
 

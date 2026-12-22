@@ -41,6 +41,9 @@ class Hoja<T : Guardable>(
     /** Dónde está el original de una imagen, o null si falta. Se llama en un hilo de fondo. */
     val original: (archivo: String) -> File? = { null },
 ) {
+    /** El fondo que se ve. Debajo de un PDF siempre es blanco. */
+    val colorHoja get() = if (fondo == null) papel.colorHoja else Papel.BLANCO
+
     private val historial = Historial(iniciales)
     private val historialObjetos = Historial(objetosIniciales)
     private var siguienteOrdenObjetos = (objetosIniciales.maxOfOrNull { it.orden } ?: -1) + 1

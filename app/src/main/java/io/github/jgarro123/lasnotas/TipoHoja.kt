@@ -85,22 +85,25 @@ class PapelLienzo {
 }
 
 private val coloresGuias = listOf(
-    "Gris" to Papel.COLOR,
+    "Gris claro" to Papel.COLOR,
+    "Gris oscuro" to 0xFF6B7380.toInt(),
+    "Blanco" to Papel.BLANCO,
     "Azul" to 0xFFB9CFE8.toInt(),
     "Verde" to 0xFFB9D8C2.toInt(),
     "Arena" to 0xFFE0CFAE.toInt(),
     "Rosa" to 0xFFEBC6D0.toInt(),
 )
 
-/** Claros a propósito: la tinta oscura y el resaltador se tienen que ver bien en todos. */
 private val coloresHoja = listOf(
     "Blanca" to Papel.BLANCO,
+    "Negra" to 0xFF000000.toInt(),
+    "Gris oscura" to 0xFF2B2D31.toInt(),
     "Marfil" to 0xFFFFFAEE.toInt(),
     "Amarilla" to 0xFFFFF5CC.toInt(),
     "Verde" to 0xFFEBF5EA.toInt(),
     "Azul" to 0xFFE9F2FB.toInt(),
     "Rosa" to 0xFFFCEEF1.toInt(),
-    "Gris" to 0xFFF0F1F3.toInt(),
+    "Gris clara" to 0xFFF0F1F3.toInt(),
 )
 
 private const val SIN_ALFA = 0xFFFFFF
@@ -122,6 +125,8 @@ private fun EditorHoja(
     antes: @Composable () -> Unit = {},
     despues: @Composable () -> Unit = {},
 ) {
+    var otroColor by remember { mutableStateOf(false) }
+    if (otroColor) SelectorColor(papel.colorHoja, { otroColor = false }) { elegir(papel.conHoja(opaco(it))) }
     val desplazable = Modifier.verticalScroll(rememberScrollState())
     val fija = LocalConfiguration.current.screenHeightDp >= 700
     Column(if (fija) Modifier else desplazable, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -133,8 +138,13 @@ private fun EditorHoja(
             Text("Color de la hoja", style = MaterialTheme.typography.labelLarge)
             Fichas {
                 coloresHoja.forEach { (nombre, color) ->
-                    FichaColor(nombre, color, papel.colorHoja == color) { elegir(papel.copy(colorHoja = color)) }
+                    FichaColor(nombre, color, papel.colorHoja == color) { elegir(papel.conHoja(color)) }
                 }
+                val propia = coloresHoja.none { it.second == papel.colorHoja }
+                FichaColor("Otro color", if (propia) papel.colorHoja else null, propia) { otroColor = true }
+            }
+            if (esOscura(papel.colorHoja)) {
+                Text("En esta hoja, la tinta negra o muy oscura se ve clara.", style = MaterialTheme.typography.bodySmall)
             }
             despues()
             Row(

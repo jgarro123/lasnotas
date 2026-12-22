@@ -233,4 +233,31 @@ class PapelTest {
         assertTrue("""stroke="#7f7d77" stroke-width="3"""" in dibujo)
         assertTrue("fffaee" !in svg(Fondo("ab".repeat(32), 0)))
     }
+
+    private val negro = 0xFF000000.toInt()
+
+    @Test
+    fun `una hoja negra con guias blancas o grises se guarda y se dibuja`() {
+        for (guias in listOf(Papel.BLANCO, Papel.COLOR, 0xFF6B7380.toInt())) {
+            val negra = Papel(TipoPapel.CUADRICULA, color = guias, colorHoja = negro)
+            val p = almacen.crearPagina(almacen.crearCuaderno("C", papel = negra).id).id
+            escribir(p, "a")
+            reabrir()
+            assertEquals(negra, papel(p))
+            assertEquals(guias, negra.colorGuias)
+        }
+        val svg = dibujarSvg(
+            ContenidoPagina("p", "c", 1, FECHA, listOf(trazo("a")), papel = Papel(TipoPapel.LINEAS, color = Papel.BLANCO, colorHoja = negro)), ContornoSimple,
+        )
+        assertTrue("""fill="#000000"/>""" in svg && """stroke="#ffffff"""" in svg)
+        assertTrue("la tinta oscura no se pierde", "#1b2440" !in svg)
+    }
+
+    @Test
+    fun `al cambiar el color de la hoja las guias no desaparecen`() {
+        val blancas = Papel(TipoPapel.LINEAS, color = Papel.BLANCO, colorHoja = negro)
+        assertEquals(Papel.COLOR, blancas.conHoja(Papel.BLANCO).color)
+        assertEquals(Papel.BLANCO, blancas.conHoja(0xFF2B2D31.toInt()).color)
+        assertEquals(Papel.COLOR, Papel(TipoPapel.LINEAS).conHoja(negro).color)
+    }
 }

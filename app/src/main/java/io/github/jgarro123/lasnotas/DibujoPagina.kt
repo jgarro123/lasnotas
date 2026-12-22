@@ -49,7 +49,7 @@ fun dibujarPagina(almacen: AlmacenNotas, pagina: ContenidoPagina, ancho: Int, co
         val (debajo, encima) = pagina.trazos.partition { it.pincel.ajuste.tipo == TipoPincel.RESALTADOR }
         for (trazo in debajo + encima) {
             comprobar()
-            lienzo.rellenar(ContornoTinta.de(trazo), trazo.pincel.ajuste.colorVisible)
+            lienzo.rellenar(ContornoTinta.de(trazo), trazo.pincel.ajuste.sobre(pagina.colorHoja).colorVisible)
         }
         return mapa
     } catch (e: Throwable) {
