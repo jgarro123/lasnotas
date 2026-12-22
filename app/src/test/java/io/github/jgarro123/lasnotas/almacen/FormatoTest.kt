@@ -1,8 +1,11 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.AjustePincel
+import io.github.jgarro123.lasnotas.TipoPincel
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -13,16 +16,14 @@ class FormatoTest {
 
     @Test
     fun `un trazo vuelve igual, con su pincel`() {
-        val pincel = PincelGuardado(
-            "resaltador", 0x80FFCC00.toInt(), 0.05f, 2,
-            mapOf("suavizado" to 0.3, "textura" to "papel", "mezcla" to true, "capas" to 2.0),
-        )
+        val pincel = AjustePincel(TipoPincel.RESALTADOR, 0xFFFFCC00.toInt(), 24.3f)
         val puntos = Puntos(
             floatArrayOf(0f, 999.999f, -3.5f), floatArrayOf(1414f, 0.001f, 7f), intArrayOf(0, 3, 900),
             floatArrayOf(0f, 0.12f, 1f), floatArrayOf(0f, 0.7f, 1.5707f), floatArrayOf(0f, 3.1416f, 6.28f),
         )
-        val leido = idaYVuelta(TrazoGuardado("a", 7, FECHA, pincel, puntos, Entrada.DEDO, -9, 0.0125f))
-        assertEquals(pincel, leido.pincel)
+        val leido = idaYVuelta(TrazoGuardado("a", 7, FECHA, PincelGuardado(pincel), puntos, Entrada.DEDO, -9, 0.0125f))
+        assertEquals(pincel, leido.pincel.ajuste)
+        assertTrue(leido.pincel.conocido)
         assertArrayEquals(puntos.x, leido.puntos.x, 0.0006f)
         assertArrayEquals(puntos.y, leido.puntos.y, 0.0006f)
         assertArrayEquals(puntos.tiempo, leido.puntos.tiempo)
@@ -39,20 +40,51 @@ class FormatoTest {
     }
 
     @Test
-    fun `los puntos se escriben como enteros y diferencias, y el color para la web`() {
+    fun `los puntos se escriben como enteros y diferencias`() {
         val json = Formato.trazo(trazo("a"))
         assertEquals("100000 1250 1750", json.getString("x"))
         assertEquals("0 4 5", json.getString("t"))
-        assertEquals("#1b2440ff", json.getJSONObject("pincel").getString("color"))
     }
 
     @Test
     fun `los canales que faltan quedan vacios y un valor imposible no impide guardar`() {
         val puntos = Puntos(floatArrayOf(1f, Float.NaN, 3f), floatArrayOf(1f, 2f, Float.POSITIVE_INFINITY), intArrayOf(0, 1, 2))
-        val leido = idaYVuelta(TrazoGuardado("a", 0, FECHA, PincelGuardado("p", 0, 1f), puntos)).puntos
+        val leido = idaYVuelta(TrazoGuardado("a", 0, FECHA, PincelGuardado(AjustePincel(TipoPincel.PLUMA)), puntos)).puntos
         assertArrayEquals(floatArrayOf(1f, 1f, 3f), leido.x, 0f)
         assertArrayEquals(floatArrayOf(1f, 2f, 2f), leido.y, 0f)
         assertNull(leido.presion)
+    }
+
+    /** Lo que guardaría la app si leyera este pincel y luego consolidara la página. */
+    private fun reguardar(pincel: Any?): Pair<PincelGuardado, JSONObject?> {
+        val json = Formato.trazo(trazo("a")).put("pincel", pincel)
+        val pagina = Formato.pagina(ContenidoPagina("p", "c", 1, FECHA, listOf(Formato.leerTrazo(json))))
+        val leido = Formato.leerPagina(pagina).trazos.single()
+        return leido.pincel to Formato.trazo(leido).optJSONObject("pincel")
+    }
+
+    @Test
+    fun `un pincel desconocido conserva sus datos originales y se puede dibujar`() {
+        val original = """{"tipo":"ACUARELA","color":"#FF102030","grosor":80,"humedad":{"agua":0.4}}"""
+        val (pincel, guardado) = reguardar(JSONObject(original))
+        assertFalse(pincel.conocido)
+        assertEquals(AjustePincel(TipoPincel.PLUMA, 0xFF102030.toInt(), 80f), pincel.ajuste)
+        assertEquals(JSONObject(original).toString(), guardado.toString())
+    }
+
+    @Test
+    fun `un ajuste nuevo o fuera de rango de un pincel conocido tampoco se pierde`() {
+        val original = """{"tipo":"PLUMA","color":"#FF102030","grosor":99,"suavizado":0.3}"""
+        val (pincel, guardado) = reguardar(JSONObject(original))
+        assertEquals(15f, pincel.ajuste.grosor) // lo que se dibuja se corrige; lo guardado, no
+        assertEquals(JSONObject(original).toString(), guardado.toString())
+    }
+
+    @Test
+    fun `un pincel danado o ausente no pierde el trazo`() {
+        for (roto in listOf(null, "texto", JSONObject(), JSONObject("""{"tipo":3,"color":"x","grosor":-1}"""))) {
+            assertEquals(AjustePincel(TipoPincel.PLUMA), reguardar(roto).first.ajuste)
+        }
     }
 
     @Test

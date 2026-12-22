@@ -1,5 +1,9 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.AjustePincel
+import io.github.jgarro123.lasnotas.TipoPincel
+import org.json.JSONObject
+
 /** Versión del formato guardado en disco y en Drive. Sube solo si cambia de forma incompatible. */
 const val FORMATO = 1
 
@@ -120,18 +124,30 @@ class TrazoGuardado(
 
 enum class Entrada(val clave: String) { LAPIZ("lapiz"), DEDO("dedo"), RATON("raton"), OTRA("otra") }
 
-/** El pincel como datos propios: cambiar un pincel no altera lo que ya se escribió con él. */
-data class PincelGuardado(
-    val tipo: String,
-    /** Color ARGB. */
-    val color: Int,
-    /** Grosor en unidades de página. */
-    val grosor: Float,
-    /** Edición del comportamiento de [tipo], por si más adelante se afina. */
-    val revision: Int = 1,
-    /** Ajustes propios del tipo: textos, números (Double) o sí/no. */
-    val parametros: Map<String, Any> = emptyMap(),
-)
+/**
+ * El pincel de un trazo, tal como lo escribió la app ([AjustePincel.aJson]). Se conserva el JSON
+ * original y se vuelve a guardar sin cambios: un pincel que esta versión no conozca no se pierde.
+ */
+class PincelGuardado(val json: String) {
+    constructor(ajuste: AjustePincel) : this(ajuste.aJson().toString())
+
+    /** El pincel para dibujar. Si no se conoce, una pluma con el color y el grosor que se entiendan. */
+    val ajuste: AjustePincel
+
+    /** false: [ajuste] es solo una aproximación. Nunca se debe guardar en lugar del original. */
+    val conocido: Boolean
+
+    init {
+        val datos = JSONObject(json)
+        val leido = AjustePincel.deJson(datos)
+        conocido = leido != null
+        ajuste = leido ?: AjustePincel(
+            TipoPincel.PLUMA,
+            datos.optString("color").removePrefix("#").toLongOrNull(16)?.toInt() ?: TipoPincel.PLUMA.color,
+            datos.optDouble("grosor").toFloat().takeIf { it.isFinite() && it > 0 } ?: TipoPincel.PLUMA.inicial,
+        )
+    }
+}
 
 /** Los puntos tal como los entregó el lápiz. Los canales que el lápiz no tiene son null. */
 class Puntos(

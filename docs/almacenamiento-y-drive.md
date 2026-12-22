@@ -50,7 +50,7 @@ JSON comprimido con gzip, que los navegadores saben descomprimir (`Decompression
   "ancho": 1000, "alto": 1414,
   "trazos": [{
     "id": "…", "orden": 12, "creadoEn": "…", "entrada": "lapiz", "semilla": 0,
-    "pincel": { "tipo": "pluma_presion", "revision": 1, "color": "#1b2440ff", "grosor": 3.5, "parametros": {} },
+    "pincel": { "tipo": "PLUMA", "color": "#FF1B2440", "grosor": 3.5 },
     "x": "100000 1250 1750", "y": "50000 1500 -2375", "t": "0 4 5",
     "presion": "1000 4000 4000", "inclinacion": "…", "orientacion": "…"
   }]
@@ -63,7 +63,12 @@ JSON comprimido con gzip, que los navegadores saben descomprimir (`Decompression
 
 ### El pincel
 
-Va completo dentro de cada trazo: cambiar o borrar un pincel no altera lo ya escrito. `tipo` y `revision` dicen cómo se comporta y `parametros` admite textos, números o sí/no. Si el comportamiento de un pincel cambia, se sube su `revision` y se conserva el anterior para los trazos viejos.
+Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuche (`AjustePincel.aJson`). Cambiar un pincel no altera lo ya escrito.
+
+- **Nunca se pierde un trazo por su pincel.** Se guarda el JSON original y se devuelve sin cambios, incluidos los campos o valores que esta versión no entienda. Un tipo desconocido se dibuja como una pluma de ese color y grosor, y al actualizar la app se verá bien.
+- **`color` es `#AARRGGBB`**, como en Android. No sirve tal cual en una página web, donde el alfa va al final.
+- **Resaltador:** el color guardado es opaco. Se dibuja **debajo** de toda la tinta y con opacidad 0,45 (`0x73`), sin importar su `orden`. El SVG ya cumple ambas cosas, así que un visor que lo use no tiene que hacer nada; uno que dibuje desde los puntos debe repetirlo.
+- Si cambia el comportamiento de un tipo, conviene crear otro tipo o añadir un campo, para que los trazos viejos no cambien de aspecto.
 
 ### Cambiar el formato
 
@@ -79,7 +84,7 @@ Va completo dentro de cada trazo: cambiar o borrar un pincel no altera lo ya esc
 
 **Recomendación:** puntos y SVG siempre, y PDF por cuaderno como añadido para ver las notas desde el primer día.
 
-El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aproximada (`ContornoSimple`); al conectar el lienzo, el contorno saldrá de la forma que ya calcula `androidx.ink` (`Contornos`). Las texturas que no sean un relleno liso se verán simplificadas.
+El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aproximada (`ContornoSimple`); al conectar el lienzo, el contorno saldrá de la forma que ya calcula `androidx.ink` (`Contornos`). Hasta entonces, la discontinua sale como línea continua. Las texturas que no sean un relleno liso se verán simplificadas.
 
 ## 5. Google Drive
 
@@ -201,10 +206,10 @@ Paquetes nuevos: `almacen` (modelo, formato, disco) y `sincronizacion` (lógica 
 
 | Archivo | Cambio |
 |---|---|
-| `Trazo` (`Pagina.kt`) | Llevar `id`, `orden` creciente, `creadoEn` y su `PincelGuardado`, asignados una sola vez al terminar el trazo |
+| `Trazo` (`Pagina.kt`) | Ya lleva su `AjustePincel`. Añadir `id`, `orden` creciente y `creadoEn`, asignados una sola vez al terminar el trazo. Los que vienen del disco conservan su `TrazoGuardado` y se vuelven a guardar con él, nunca con el pincel aproximado |
 | `Pagina.kt` | Recibir una `SesionPagina`. Lo que aparece va a `agregar { … }` y lo que desaparece a `quitar(ids)`, también en deshacer y rehacer. `trazosDePrueba` no se guarda |
 | `Historial.kt` | Informar qué elementos entraron y salieron en cada paso |
-| `LienzoView.kt` | Nada más que usar el pincel elegido y avisar cuándo hay un trazo en curso, para `puedeSeguir` |
+| `LienzoView.kt` | Solo avisar cuándo hay un trazo en curso, para `puedeSeguir` |
 | `MainActivity.kt` | Crear `AlmacenNotas` fuera del hilo principal; `sesion.consolidar()` en `onStop` |
 | `Interfaz.kt` | Carpetas, cuadernos, papelera y avisos. `almacen.biblioteca` está en memoria; las operaciones que la cambian van en el hilo de fondo |
 
@@ -218,7 +223,7 @@ val sesion = SesionPagina(almacen, paginaId, hilo) { error -> /* mostrar «sin g
 sesion.agregar { nuevos.map(::aTrazoGuardado) } // la conversión también ocurre en el hilo de fondo
 ```
 
-- **Adaptador de tinta**, por escribir junto con los pinceles: de `Stroke.inputs` a `Puntos`, de `Puntos` y `PincelGuardado` a `Stroke`, y de `Stroke.shape` a `Contornos`. Los canales ausentes van como `null`, no como −1.
+- **Adaptador de tinta**, por escribir: de `Stroke.inputs` a `Puntos`; de `Puntos` y `PincelGuardado.ajuste.aBrush()` a `Stroke`; y de `Stroke.shape` a `Contornos`. Los canales ausentes van como `null`, no como −1.
 - `SesionPagina` conserva en memoria lo que no se pudo guardar y lo reintenta con el siguiente cambio. La interfaz debe mostrar ese error.
 - `AlmacenNotas` puede lanzar `VersionMasNueva` al abrir: hay que mostrar el aviso de actualizar, no crear otro almacén.
 - **Copia automática de Android:** `allowBackup` está activo. El estado de sincronización y el identificador van en `noBackupFilesDir` para que otra tablet no se haga pasar por esta.

@@ -1,6 +1,9 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.AjustePincel
+import io.github.jgarro123.lasnotas.TipoPincel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import javax.xml.parsers.DocumentBuilderFactory
@@ -11,13 +14,24 @@ class DibujoSvgTest {
         .parse(svg.byteInputStream()).getElementsByTagName("path")
 
     @Test
-    fun `dibuja un trazo por elemento con su color y transparencia`() {
-        val puntos = trazo("x").puntos
-        val resaltador = TrazoGuardado("r", 1, FECHA, PincelGuardado("resaltador", 0x80FFCC00.toInt(), 20f), puntos)
+    fun `el resaltador se ve translucido y debajo de la tinta, aunque se haya usado despues`() {
+        val amarillo = PincelGuardado(AjustePincel(TipoPincel.RESALTADOR, 0xFFFFCC00.toInt(), 20f))
+        val resaltador = TrazoGuardado("r", 1, FECHA, amarillo, trazo("x").puntos)
         val dibujados = trazos(dibujarSvg(pagina(trazo("a"), resaltador), ContornoSimple))
         assertEquals(2, dibujados.length)
-        assertEquals("#1b2440", dibujados.item(0).attributes.getNamedItem("fill").nodeValue)
-        assertEquals("0.5", dibujados.item(1).attributes.getNamedItem("fill-opacity").nodeValue)
+        assertEquals("#ffcc00", dibujados.item(0).attributes.getNamedItem("fill").nodeValue)
+        assertEquals("0.45", dibujados.item(0).attributes.getNamedItem("fill-opacity").nodeValue)
+        assertEquals("#1b2440", dibujados.item(1).attributes.getNamedItem("fill").nodeValue)
+        assertNull(dibujados.item(1).attributes.getNamedItem("fill-opacity"))
+    }
+
+    @Test
+    fun `las puntas giran igual que el trazo, para no dejar huecos`() {
+        fun giro(p: FloatArray) = (p.indices step 2).sumOf { i ->
+            val j = (i + 2) % p.size
+            (p[i] * p[j + 1] - p[j] * p[i + 1]).toDouble()
+        } > 0
+        assertEquals(1, ContornoSimple.de(trazo("a")).map(::giro).distinct().size)
     }
 
     @Test
@@ -28,7 +42,7 @@ class DibujoSvgTest {
 
     @Test
     fun `un punto suelto se ve y un trazo vacio se omite`() {
-        fun con(n: Int) = TrazoGuardado("a", 0, FECHA, PincelGuardado("p", -1, 4f), Puntos(FloatArray(n) { 5f }, FloatArray(n) { 5f }, IntArray(n)))
+        fun con(n: Int) = TrazoGuardado("a", 0, FECHA, PincelGuardado(AjustePincel(TipoPincel.PLUMA)), Puntos(FloatArray(n) { 5f }, FloatArray(n) { 5f }, IntArray(n)))
         assertEquals(1, trazos(dibujarSvg(pagina(con(1)), ContornoSimple)).length)
         assertEquals(1, trazos(dibujarSvg(pagina(con(3)), ContornoSimple)).length)
         assertEquals(0, trazos(dibujarSvg(pagina(con(0)), ContornoSimple)).length)

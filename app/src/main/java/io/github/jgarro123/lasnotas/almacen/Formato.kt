@@ -89,7 +89,7 @@ object Formato {
         .put("entrada", t.entrada.clave)
         .put("semilla", t.semilla)
         .putOpt("cmPorUnidad", t.cmPorUnidad?.let(::decimal))
-        .put("pincel", pincel(t.pincel))
+        .put("pincel", JSONObject(t.pincel.json))
         .put("x", serie(t.puntos.x, ESCALA_POSICION))
         .put("y", serie(t.puntos.y, ESCALA_POSICION))
         .put("t", serie(t.puntos.tiempo))
@@ -103,7 +103,8 @@ object Formato {
             id = id(j),
             orden = j.getLong("orden"),
             creadoEn = j.getString("creadoEn"),
-            pincel = leerPincel(j.getJSONObject("pincel")),
+            // Un pincel ausente o extraño no debe impedir leer el trazo.
+            pincel = PincelGuardado((j.optJSONObject("pincel") ?: JSONObject()).toString()),
             puntos = Puntos(
                 decimales(j.getString("x"), ESCALA_POSICION),
                 decimales(j.getString("y"), ESCALA_POSICION),
@@ -116,35 +117,6 @@ object Formato {
             semilla = j.getInt("semilla"),
             cmPorUnidad = if (j.has("cmPorUnidad")) j.getDouble("cmPorUnidad").toFloat() else null,
         )
-    }
-
-    private fun pincel(p: PincelGuardado): JSONObject {
-        val parametros = JSONObject()
-        p.parametros.toSortedMap().forEach { (clave, valor) -> parametros.put(clave, valor) }
-        return JSONObject()
-            .put("tipo", p.tipo)
-            .put("revision", p.revision)
-            .put("color", colorCss(p.color))
-            .put("grosor", decimal(p.grosor))
-            .put("parametros", parametros)
-    }
-
-    private fun leerPincel(j: JSONObject): PincelGuardado {
-        val parametros = j.getJSONObject("parametros")
-        val valores = HashMap<String, Any>()
-        for (clave in parametros.keys()) {
-            val valor = parametros.get(clave)
-            valores[clave] = if (valor is Number) valor.toDouble() else valor
-        }
-        val rgba = j.getString("color").removePrefix("#").toLong(16)
-        val argb = (rgba shr 8) or ((rgba and 0xFF) shl 24)
-        return PincelGuardado(j.getString("tipo"), argb.toInt(), j.getDouble("grosor").toFloat(), j.getInt("revision"), valores)
-    }
-
-    /** #rrggbbaa, el orden que usan las páginas web. */
-    private fun colorCss(argb: Int): String {
-        val rgba = ((argb.toLong() and 0xFFFFFF) shl 8) or (argb ushr 24).toLong()
-        return "#" + rgba.toString(16).padStart(8, '0')
     }
 
     // --- Series de números ---
