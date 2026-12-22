@@ -8,9 +8,16 @@ package io.github.jgarro123.lasnotas.almacen
 const val CONTRATO = 1
 
 private const val PREFIJO = "milector-"
+private const val PREFIJO_LIBRO = "milector-libro-"
+private const val PORTADAS = "content://io.github.jgarro123.milector.fileprovider/portadas/"
+private val ID = Regex("[a-z0-9-]{1,100}")
 
 /** Solo estos cuadernos se pueden abrir y leer desde MI lector. */
 fun esEnlazado(cuadernoId: String) = cuadernoId.startsWith(PREFIJO)
+
+/** El libro de MI lector al que pertenece una carpeta, o null si no es la de un libro. */
+fun libroDe(carpetaId: String): String? =
+    carpetaId.takeIf { it.startsWith(PREFIJO_LIBRO) }?.removePrefix(PREFIJO_LIBRO)?.takeIf(ID::matches)
 
 class PeticionInvalida(mensaje: String) : Exception(mensaje)
 
@@ -30,6 +37,8 @@ class PeticionNota private constructor(
     val libro: String,
     val nombre: String,
     val cita: String?,
+    /** Dónde leer la portada del libro. Solo la dirección exacta del acuerdo; con otra, la nota se abre sin ella. */
+    val portada: String?,
 ) {
     /** Dónde va si es nueva, de dentro hacia fuera: id y nombre. Se crean solo las que falten. */
     internal val carpetas: List<Pair<String, String>>
@@ -39,12 +48,11 @@ class PeticionNota private constructor(
                 TipoNota.CAPITULO -> "milector-capitulos-$libroId" to "Capítulos"
                 TipoNota.PASAJE -> "milector-pasajes-$libroId" to "Notas sueltas"
             },
-            "milector-libro-$libroId" to libro,
+            "$PREFIJO_LIBRO$libroId" to libro,
             "milector-raiz" to "MI lector",
         )
 
     companion object {
-        private val ID = Regex("[a-z0-9-]{1,100}")
         private const val MAXIMO_NOMBRE = 200
         private const val MAXIMO_CITA = 300
 
@@ -65,7 +73,8 @@ class PeticionNota private constructor(
             val libro = limpio("libro").orEmpty()
             val nombre = limpio("nombre").orEmpty()
             exigir(libro.length in 1..MAXIMO_NOMBRE && nombre.length in 1..MAXIMO_NOMBRE)
-            return PeticionNota(tipo!!, cuaderno, libroId, yaVista, libro, nombre, limpio("cita")?.take(MAXIMO_CITA))
+            val portada = texto("portada")?.takeIf { it == PORTADAS + libroId }
+            return PeticionNota(tipo!!, cuaderno, libroId, yaVista, libro, nombre, limpio("cita")?.take(MAXIMO_CITA), portada)
                 .also { p -> exigir(p.carpetas.all { ID.matches(it.first) }) }
         }
     }

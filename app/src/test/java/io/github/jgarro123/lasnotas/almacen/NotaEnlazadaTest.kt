@@ -25,8 +25,9 @@ private fun peticion(
     nombre: String = "En un lugar",
     cita: String? = null,
     contrato: Int = 1,
+    portada: String? = null,
 ): PeticionNota {
-    val datos = mapOf("tipo" to tipo, "cuadernoId" to cuaderno, "libroId" to libroId, "libro" to libro, "nombre" to nombre, "cita" to cita)
+    val datos = mapOf("tipo" to tipo, "cuadernoId" to cuaderno, "libroId" to libroId, "libro" to libro, "nombre" to nombre, "cita" to cita, "portada" to portada)
     return PeticionNota.leer(contrato, yaVista, datos::get)
 }
 
@@ -55,6 +56,24 @@ class PeticionNotaTest {
         assertEquals("Uno dos", p.nombre)
         assertEquals(300, p.cita!!.length)
         assertNull(peticion(cita = "  ").cita)
+    }
+
+    @Test fun `la portada solo vale con la direccion exacta de su libro`() {
+        val base = "content://io.github.jgarro123.milector.fileprovider/portadas/"
+        assertEquals(base + LIBRO, peticion(portada = base + LIBRO).portada)
+        assertNull(peticion().portada) // un MI lector anterior
+        for (
+            ajena in listOf(
+                "", base, base + "otro", "$base$LIBRO/", "$base$LIBRO?x=1", "$base../$LIBRO", " $base$LIBRO", "$base$LIBRO\n",
+                "content://otra.app/portadas/$LIBRO", "content://otra@io.github.jgarro123.milector.fileprovider/portadas/$LIBRO",
+                "file:///data/$LIBRO", "https://ejemplo.com/$LIBRO", (base + LIBRO).uppercase(),
+            )
+        ) assertNull(ajena, peticion(portada = ajena).portada) // y la nota se abre igual
+    }
+
+    @Test fun `solo la carpeta de un libro tiene portada`() {
+        assertEquals(LIBRO, libroDe("milector-libro-$LIBRO"))
+        for (otra in listOf("milector-raiz", "milector-capitulos-$LIBRO", "id-1", "milector-libro-", "milector-libro-../x")) assertNull(libroDe(otra))
     }
 }
 

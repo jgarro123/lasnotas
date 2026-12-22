@@ -39,7 +39,12 @@ internal fun formatoDeImagen(archivo: File): String? {
     if (archivo.length() < 12) return null
     val inicio = ByteArray(12)
     DataInputStream(archivo.inputStream()).use { it.readFully(inicio) }
-    val letras = String(inicio, Charsets.ISO_8859_1)
+    return formatoDeImagen(inicio)
+}
+
+internal fun formatoDeImagen(datos: ByteArray): String? {
+    if (datos.size < 12) return null
+    val letras = String(datos, 0, 12, Charsets.ISO_8859_1)
     return when {
         letras.startsWith("\u00FF\u00D8\u00FF") -> "jpg"
         letras.startsWith("\u0089PNG\r\n\u001A\n") -> "png"

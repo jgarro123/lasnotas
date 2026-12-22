@@ -184,7 +184,7 @@ private fun Contenido(
                         }
                     } else {
                         val madre = biblioteca.carpetas[aqui.carpetaId]
-                        CabeceraCarpeta(aqui.nombre, detalles[aqui.id].orEmpty(), obras.getValue(aqui.id), madre?.nombre ?: "Inicio", medidas, { libreta.carpeta = madre?.id }) {
+                        CabeceraCarpeta(aqui.id, aqui.nombre, detalles[aqui.id].orEmpty(), obras.getValue(aqui.id), madre?.nombre ?: "Inicio", medidas, { libreta.carpeta = madre?.id }) {
                             TextButton(importar) { Text("Importar PDF") }
                             TextButton(nuevaCarpeta) { Text("Nueva carpeta") }
                         }
@@ -199,7 +199,7 @@ private fun Contenido(
                             "Mover" to { dialogo = Dialogo.Mover(carpeta) },
                             "Mandar a la papelera" to { libreta.cambiar { it.borrarCarpeta(carpeta.id) } },
                         ),
-                    ) { DibujoCarpeta(obras.getValue(carpeta.id), Modifier.fillMaxSize()) }
+                    ) { ImagenCarpeta(carpeta.id, obras.getValue(carpeta.id), Modifier.fillMaxSize()) }
                 }
                 if (carpetas.isNotEmpty() && cuadernos.isNotEmpty()) ancho("separacion") {
                     Text(
@@ -300,6 +300,7 @@ private fun CabeceraInicio(
 
 @Composable
 private fun CabeceraCarpeta(
+    id: String,
     titulo: String,
     detalle: String,
     obra: Obra,
@@ -313,7 +314,7 @@ private fun CabeceraCarpeta(
         acciones()
     }
     Row(Modifier.padding(top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(if (medidas.estrecha) 20.dp else 32.dp), Alignment.Bottom) {
-        DibujoCarpeta(obra, Modifier.size(if (medidas.estrecha) 112.dp else 180.dp))
+        ImagenCarpeta(id, obra, Modifier.size(if (medidas.estrecha) 112.dp else 180.dp))
         Column(Modifier.weight(1f)) {
             Text(titulo, Modifier.semantics { heading() }, style = medidas.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(detalle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = nombre)

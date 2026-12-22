@@ -12,6 +12,16 @@ El acuerdo completo, versión 1, está en el proyecto MI lector: `docs/nota-escr
 - Si la app está ocupada o hay un texto a medio teclear, la petición espera (`Libreta.pedir`). Se atiende una sola vez, aunque gire la pantalla.
 - Si se pierde la biblioteca, las hojas de MI lector vuelven a su cuaderno con el mismo id.
 
+## La portada del libro
+
+La petición puede traer `portada`, y con ella se ilustra la carpeta `milector-libro-{libroId}`. Un MI lector anterior no la manda y no pasa nada.
+
+- Solo vale `content://io.github.jgarro123.milector.fileprovider/portadas/{libroId}`, con el `libroId` de esa petición, y si quien ofrece esa dirección es MI lector, por su certificado. Con cualquier otra, la nota se abre sin portada.
+- `PortadasLector.recibir` la copia en cuanto llega la petición, en un hilo propio: la hoja no la espera. Llega con cada petición, así que también la reciben las carpetas que ya existían, aunque se hayan renombrado o movido. Si es la misma, no se escribe.
+- `PortadasLibro.guardar` deja de leer al pasar de 1 MB, mira los primeros bytes (JPEG, PNG o WebP, diga lo que diga la otra app), las medidas (hasta 6000 por lado y 24 millones de píxeles) y que se pueda abrir entera. Si algo falla se conserva la anterior y, si no había, el dibujo.
+- Está en `noBackupFilesDir/portadas-lector`: Android no la borra al limpiar la caché, y no va en las notas, ni en Drive, ni en las copias de Android. Tras cambiar de tableta vuelve con la siguiente petición de cada libro.
+- Con una hoja abierta no se lee ni se dibuja ninguna. Solo puede coincidir con la hoja la copia de la que acaba de llegar, una vez y con prioridad baja.
+
 ## Volver
 
 La franja sobre la hoja muestra la cita y «Volver al libro». El gesto de atrás hace lo mismo si la hoja se abrió desde MI lector. Antes de salir se guarda y, si falla, se pregunta.
@@ -41,3 +51,5 @@ En la tableta, en modo avión:
 3. Mandarla a la papelera y abrirla desde el libro: ofrece restaurarla.
 4. Cambiar el tipo de hoja, su color o sus guías y volver: la imagen cambia.
 5. Pedirla con Las notas cerrada y con otra hoja abierta.
+6. Abrir una nota de un libro con portada y volver a los cuadernos: su carpeta la muestra. Repetir con una carpeta que ya existía, renombrada y movida.
+7. Abrir una nota de un libro sin portada: su carpeta conserva el dibujo.

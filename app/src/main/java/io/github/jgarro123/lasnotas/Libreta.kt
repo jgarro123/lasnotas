@@ -93,6 +93,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     /** Abre la hoja que pide MI lector o la crea. Si la libreta está ocupada, espera su turno. */
     fun pedir(peticion: PeticionNota, pagina: Pagina) {
+        PortadasLector.recibir(getApplication(), peticion) // ya: el permiso para leerla es temporal
         pregunta = null
         pedido = Pedido(peticion, pagina)
         atender()
