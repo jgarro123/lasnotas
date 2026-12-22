@@ -2,6 +2,11 @@ package io.github.jgarro123.lasnotas
 
 import io.github.jgarro123.lasnotas.almacen.ContenidoPagina
 import io.github.jgarro123.lasnotas.almacen.Contornos
+import io.github.jgarro123.lasnotas.almacen.Letras
+import io.github.jgarro123.lasnotas.almacen.LetrasSimples
+import io.github.jgarro123.lasnotas.almacen.Pieza
+import io.github.jgarro123.lasnotas.almacen.hueco
+import io.github.jgarro123.lasnotas.almacen.piezasDe
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterOutputStream
@@ -9,7 +14,9 @@ import java.io.OutputStream
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** 1000 unidades de página son los 210 mm de ancho de un A4. En un PDF, una pulgada son 72 puntos. */
 private const val PUNTOS_POR_UNIDAD = 210 / 25.4 * 72 / 1000
@@ -21,6 +28,9 @@ private const val A4_LARGO = 297 / 25.4 * 72
  * `Bitmap.compress`, estirada hasta cubrir la página entera. [ancho] y [alto] van en píxeles.
  */
 class FondoPdf(val jpeg: ByteArray, val ancho: Int, val alto: Int)
+
+/** Una imagen de la página, en JPEG como el fondo. El tamaño con que se ve lo da su marco. */
+typealias FotoPdf = FondoPdf
 
 /**
  * Píxeles por unidad al convertir un fondo en imagen: 2 son unos 240 puntos por pulgada en un A4. Una
@@ -43,6 +53,8 @@ fun crearPdf(paginas: Sequence<ContenidoPagina>, contornos: Contornos): ByteArra
  *
  * @param fondo punto de extensión para las páginas importadas de un PDF. Se pide una vez por
  *   página, justo antes de dibujarla, y se suelta enseguida: basta con generar aquí la imagen.
+ * @param letras la forma de los textos.
+ * @param foto una imagen por su archivo, o null si falta: en su lugar se ve su marco vacío.
  * @param comprobar se llama antes de cada página y de cada trazo. Para cancelar, lanza una excepción.
  */
 fun crearPdf(
@@ -51,6 +63,8 @@ fun crearPdf(
     salida: OutputStream,
     titulo: String? = null,
     fondo: (ContenidoPagina) -> FondoPdf? = { null },
+    letras: Letras = LetrasSimples,
+    foto: (archivo: String) -> FotoPdf? = { null },
     comprobar: () -> Unit = {},
 ) {
     val pdf = EscritorPdf(salida)
@@ -59,7 +73,7 @@ fun crearPdf(
     val hojas = ArrayList<Int>()
     for (pagina in paginas) {
         comprobar()
-        hojas += pdf.pagina(pagina, indice, contornos, fondo(pagina), comprobar)
+        hojas += pdf.pagina(pagina, indice, contornos, fondo(pagina), letras, foto, comprobar)
     }
     pdf.objeto(indice, "<< /Type /Pages /Count ${hojas.size} /Kids [${hojas.joinToString(" ") { "$it 0 R" }}] >>")
     pdf.objeto(catalogo, "<< /Type /Catalog /Pages $indice 0 R >>")
@@ -73,12 +87,17 @@ private fun EscritorPdf.pagina(
     indice: Int,
     contornos: Contornos,
     fondo: FondoPdf?,
+    letras: Letras,
+    foto: (String) -> FotoPdf?,
     comprobar: () -> Unit,
 ): Int {
-    val imagen = fondo?.let {
-        val datos = "/Type /XObject /Subtype /Image /Width ${it.ancho} /Height ${it.alto} " +
-            "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"
-        flujo(datos) { salida -> salida.write(it.jpeg) }
+    val imagen = fondo?.let(::jpeg)
+    val piezas = piezasDe(pagina, letras)
+    // Una foto repetida en la página se escribe una vez. Van antes del dibujo: los flujos no se anidan.
+    val fotos = HashMap<String, Int>()
+    for (archivo in piezas.mapNotNullTo(LinkedHashSet()) { (it as? Pieza.Foto)?.archivo }) {
+        comprobar()
+        foto(archivo)?.let { fotos[archivo] = jpeg(it) }
     }
     val (ancho, alto) = medidas(pagina)
     val opacidades = sortedSetOf<Int>()
@@ -90,6 +109,11 @@ private fun EscritorPdf.pagina(
             val escala = decimal(PUNTOS_POR_UNIDAD)
             comprimida.texto("$escala 0 0 -$escala 0 ${decimal(alto)} cm\n1 1 1 rg 0 0 ${pagina.ancho} ${pagina.alto} re f\n")
             if (imagen != null) comprimida.texto("q ${pagina.ancho} 0 0 -${pagina.alto} 0 ${pagina.alto} cm /Fondo Do Q\n")
+            for (pieza in piezas) {
+                comprobar()
+                if (pieza is Pieza.Formas) opacidades += pieza.color ushr 24
+                comprimida.texto(dibujo(pieza, fotos))
+            }
             // El resaltador va debajo de lo escrito, como en el lienzo.
             val (debajo, encima) = pagina.trazos.partition { it.pincel.ajuste.tipo == TipoPincel.RESALTADOR }
             for (trazo in debajo + encima) {
@@ -104,7 +128,8 @@ private fun EscritorPdf.pagina(
         }
     }
     val transparencias = opacidades.joinToString(" ") { "/A$it << /ca ${decimal(it / 255.0)} >>" }
-    val recursos = "/ExtGState << $transparencias >>" + imagen?.let { " /XObject << /Fondo $it 0 R >>" }.orEmpty()
+    val imagenes = listOfNotNull(imagen?.let { "/Fondo $it 0 R" }) + fotos.values.map { "/F$it $it 0 R" }
+    val recursos = "/ExtGState << $transparencias >>" + if (imagenes.isEmpty()) "" else " /XObject << ${imagenes.joinToString(" ")} >>"
     return reservar().also {
         objeto(
             it,
@@ -112,6 +137,56 @@ private fun EscritorPdf.pagina(
                 "/Group << /S /Transparency /CS /DeviceRGB >> /Resources << $recursos >> /Contents $dibujo 0 R >>",
         )
     }
+}
+
+private fun EscritorPdf.jpeg(f: FondoPdf): Int = flujo(
+    "/Type /XObject /Subtype /Image /Width ${f.ancho} /Height ${f.alto} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
+) { it.write(f.jpeg) }
+
+private fun dibujo(pieza: Pieza, fotos: Map<String, Int>): String = when (pieza) {
+    is Pieza.Lineas -> buildString {
+        trazar(pieza.color, pieza.grosor)
+        for (i in 0 until pieza.extremos.size - 3 step 4) segmento(pieza.extremos, i, i + 2)
+        append("Q\n")
+    }
+    // Una línea sin largo y de punta redonda es un círculo.
+    is Pieza.Puntos -> buildString {
+        trazar(pieza.color, pieza.radio * 2)
+        append("1 J\n")
+        for (i in 0 until pieza.centros.size - 1 step 2) segmento(pieza.centros, i, i)
+        append("Q\n")
+    }
+    is Pieza.Formas -> forma(pieza.contornos, pieza.color)
+    is Pieza.Foto -> fotos[pieza.archivo]?.let { id ->
+        // Una imagen de PDF ocupa el cuadrado unidad, con su base abajo.
+        val m = pieza.marco
+        val c = cos(m.giro)
+        val s = sin(m.giro)
+        val matriz = floatArrayOf(
+            m.ancho * c, m.ancho * s, m.alto * s, -m.alto * c,
+            m.centroX - (m.ancho * c + m.alto * s) / 2, m.centroY - (m.ancho * s - m.alto * c) / 2,
+        )
+        "q ${matriz.joinToString(" ") { decimal(it.toDouble()) }} cm /F$id Do Q\n"
+    } ?: dibujo(hueco(pieza.marco), fotos)
+}
+
+private fun StringBuilder.trazar(argb: Int, grosor: Float) {
+    append("q ").color(argb).append("RG ").append(decimal(grosor.toDouble())).append(" w\n")
+}
+
+private fun StringBuilder.segmento(puntos: FloatArray, desde: Int, hasta: Int) {
+    coordenada(puntos[desde])
+    append(' ')
+    coordenada(puntos[desde + 1])
+    append(" m ")
+    coordenada(puntos[hasta])
+    append(' ')
+    coordenada(puntos[hasta + 1])
+    append(" l S\n")
+}
+
+private fun StringBuilder.color(argb: Int) = apply {
+    for (canal in listOf(16, 8, 0)) append(decimal((argb ushr canal and 0xFF) / 255.0)).append(' ')
 }
 
 /** El tamaño en puntos. La página de 1000 x 1414 es un A4 al que le falta una décima de milímetro: se completa. */
@@ -129,8 +204,7 @@ private fun medidas(pagina: ContenidoPagina): Pair<Double, Double> {
 /** Todo el trazo es un solo relleno: así uno translúcido no se oscurece donde se cruza consigo mismo. */
 private fun forma(contornos: List<FloatArray>, argb: Int): String = buildString {
     append("/A").append(argb ushr 24).append(" gs ")
-    for (canal in listOf(16, 8, 0)) append(decimal((argb ushr canal and 0xFF) / 255.0)).append(' ')
-    append("rg\n")
+    color(argb).append("rg\n")
     for (contorno in contornos) {
         if (contorno.size < 6) continue
         for (i in 0 until contorno.size - 1 step 2) {

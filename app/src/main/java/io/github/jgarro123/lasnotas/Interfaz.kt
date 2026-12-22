@@ -8,13 +8,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,14 +35,22 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.jgarro123.lasnotas.almacen.Cuaderno
+import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -60,104 +69,226 @@ fun Barra(
     ajustar: () -> Unit,
 ) {
     BackHandler(enabled = pagina.hoja != null) { libreta.cerrarCuaderno(pagina) }
+    BackHandler(enabled = pagina.hoja != null && pagina.pantallaCompleta) { pagina.pantallaCompleta = false }
+    if (pagina.hoja != null) Avisos(libreta)
+    var ajustando by rememberSaveable { mutableStateOf(false) }
+    if (ajustando) DialogoAjustes(pagina.ajustes, { ajustando = false }) { pagina.ajustes = it }
+    if (pagina.pantallaCompleta) return
+
+    val lado = pagina.ajustes.lado
+    val vertical = lado != LadoBarra.ARRIBA
+    val bordes = when (lado) {
+        LadoBarra.ARRIBA -> WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+        LadoBarra.IZQUIERDA -> WindowInsetsSides.Left + WindowInsetsSides.Vertical
+        LadoBarra.DERECHA -> WindowInsetsSides.Right + WindowInsetsSides.Vertical
+    }
+    val favoritos = pagina.estuche.favoritos
     Surface(tonalElevation = 3.dp) {
-        Column(
-            Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 12.dp),
-        ) {
-            pagina.hoja?.let { hoja ->
-                hoja.error.value?.let { error ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Sin guardar: $error", Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                        TextButton(hoja::reintentar) { Text("Reintentar") }
+        BoxWithConstraints(Modifier.windowInsetsPadding(insetsBarra.only(bordes))) {
+            val largo = if (vertical) maxHeight else maxWidth
+            val reparto = repartir(largo.value.toInt(), favoritos.size, LocalDensity.current.fontScale)
+            val lugar = pagina.hoja?.let { lugarDe(it.paginaId, libreta) }
+            Tira(
+                vertical,
+                inicio = {
+                    BotonIcono(Iconos.Atras, "Volver a los cuadernos") { libreta.cerrarCuaderno(pagina) }
+                    if (!vertical && lugar != null && reparto.titulo > 0) {
+                        Text(
+                            lugar.cuaderno.nombre,
+                            Modifier.width(reparto.titulo.dp).padding(horizontal = 8.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                }
-                BarraHoja(hoja.paginaId, pagina, libreta, exportacion, verMedidor, alternarMedidor, ajustar)
-            }
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TipoPincel.entries.forEach { tipo ->
-                    Opcion(tipo.nombre, pagina.herramienta == Herramienta.LAPIZ && pagina.estuche.esDeFabrica(tipo)) {
-                        pagina.estuche = pagina.estuche.elegir(tipo)
-                        pagina.herramienta = Herramienta.LAPIZ
+                },
+                centro = {
+                    Herramientas(pagina)
+                    favoritos.take(reparto.favoritos).forEach { favorito ->
+                        BotonFavorito(favorito, pagina.herramienta == Herramienta.LAPIZ && favorito == pagina.estuche.actual) {
+                            pagina.estuche = pagina.estuche.usar(favorito)
+                            pagina.herramienta = Herramienta.LAPIZ
+                        }
                     }
-                }
-                Opcion("Borrador", pagina.herramienta == Herramienta.BORRADOR) {
-                    pagina.herramienta = Herramienta.BORRADOR
-                }
-                Opcion("Lazo", pagina.herramienta == Herramienta.LAZO) { pagina.herramienta = Herramienta.LAZO }
-                Opcion("Imagen y texto", pagina.herramienta == Herramienta.OBJETOS) { pagina.herramienta = Herramienta.OBJETOS }
-                key(pagina.revision) { // el historial no es estado de Compose: se relee con cada cambio
-                    TextButton(pagina::deshacer, enabled = pagina.puedeDeshacer) { Text("Deshacer") }
-                    TextButton(pagina::rehacer, enabled = pagina.puedeRehacer) { Text("Rehacer") }
+                },
+                fin = {
+                    if (lugar != null) {
+                        if (reparto.paginas) BotonesPagina(lugar, vertical, pagina, libreta)
+                        MenuHoja(lugar, !reparto.paginas, pagina, libreta, exportacion, verMedidor, alternarMedidor, ajustar) { ajustando = true }
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** Sus opciones son lo que se puede hacer con lo elegido: no tiene sentido plegarlas. */
+private val Herramienta.siempreConOpciones get() = this == Herramienta.LAZO || this == Herramienta.OBJETOS
+
+@Composable
+private fun Herramientas(pagina: Pagina) {
+    val elegida = pagina.herramienta
+    val abiertas = pagina.ajustes.opciones
+
+    /** Tocar la que ya está elegida abre o cierra sus opciones. */
+    @Composable
+    fun herramienta(cual: Herramienta, icono: ImageVector, nombre: String, tinta: Int? = null) = BotonIcono(
+        icono, nombre,
+        elegido = elegida == cual,
+        estado = if (elegida != cual || cual.siempreConOpciones) null else if (abiertas) "Opciones abiertas" else "Opciones cerradas",
+        tinta = tinta,
+    ) {
+        if (elegida != cual) pagina.herramienta = cual
+        else if (!cual.siempreConOpciones) pagina.ajustes = pagina.ajustes.copy(opciones = !abiertas)
+    }
+    herramienta(Herramienta.LAPIZ, Iconos.Lapiz, pagina.estuche.actual.tipo.nombre, pagina.estuche.actual.color)
+    herramienta(Herramienta.BORRADOR, Iconos.Borrador, "Borrador")
+    herramienta(Herramienta.LAZO, Iconos.Lazo, "Lazo")
+    herramienta(Herramienta.OBJETOS, Iconos.Imagen, "Imagen y texto")
+    key(pagina.revision) { // el historial no es estado de Compose: se relee con cada cambio
+        BotonIcono(Iconos.Deshacer, "Deshacer", pagina.puedeDeshacer, alTocar = pagina::deshacer)
+        BotonIcono(Iconos.Rehacer, "Rehacer", pagina.puedeRehacer, alTocar = pagina::rehacer)
+    }
+}
+
+/** Sobre la hoja: lo que no se pudo guardar y las opciones de la herramienta elegida. */
+@Composable
+fun PanelHerramienta(pagina: Pagina, libreta: Libreta) {
+    val hoja = pagina.hoja ?: return
+    val herramienta = pagina.herramienta
+    // La barra de arriba ya aparta la de estado. A un lado, o sin barra, le toca al panel.
+    val bordes = when {
+        pagina.pantallaCompleta -> WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+        pagina.ajustes.lado == LadoBarra.ARRIBA -> WindowInsetsSides.Horizontal
+        pagina.ajustes.lado == LadoBarra.IZQUIERDA -> WindowInsetsSides.Top + WindowInsetsSides.Right
+        else -> WindowInsetsSides.Top + WindowInsetsSides.Left
+    }
+    val error = hoja.error.value
+    val conOpciones = herramienta.siempreConOpciones || pagina.ajustes.opciones && !pagina.pantallaCompleta
+    if (error == null && !conOpciones) return
+
+    Column(
+        // En pantalla completa se deja libre el botón de salir.
+        Modifier.windowInsetsPadding(insetsBarra.only(bordes)).padding(horizontal = if (pagina.pantallaCompleta) BOTON + 8.dp else 0.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (error != null) {
+            PanelFlotante {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sin guardar: $error", Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.error)
+                    TextButton(hoja::reintentar) { Text("Reintentar") }
                 }
             }
-            when (pagina.herramienta) {
-                Herramienta.LAPIZ -> BarraPincel(pagina.estuche) { pagina.estuche = it }
-                Herramienta.BORRADOR -> BarraBorrador(pagina)
-                Herramienta.LAZO -> BarraLazo(pagina)
-                Herramienta.OBJETOS -> BarraObjetos(pagina, libreta)
+        }
+        if (conOpciones) {
+            PanelFlotante {
+                when (pagina.herramienta) {
+                    Herramienta.LAPIZ -> {
+                        TiposPincel(pagina)
+                        BarraPincel(pagina.estuche) { pagina.estuche = it }
+                    }
+                    Herramienta.BORRADOR -> BarraBorrador(pagina)
+                    Herramienta.LAZO -> BarraLazo(pagina)
+                    Herramienta.OBJETOS -> BarraObjetos(pagina, libreta)
+                }
             }
         }
     }
-    if (pagina.hoja != null) Avisos(libreta)
 }
 
-/** Dónde estamos: el cuaderno, la página y las opciones menos usadas. */
 @Composable
-private fun BarraHoja(
-    paginaId: String,
+private fun TiposPincel(pagina: Pagina) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TipoPincel.entries.forEach { tipo ->
+            Opcion(tipo.nombre, pagina.herramienta == Herramienta.LAPIZ && pagina.estuche.esDeFabrica(tipo)) {
+                pagina.estuche = pagina.estuche.elegir(tipo)
+                pagina.herramienta = Herramienta.LAPIZ
+            }
+        }
+    }
+    BotonIcono(Iconos.Plegar, "Ocultar opciones") { pagina.ajustes = pagina.ajustes.copy(opciones = false) }
+}
+
+/** Dónde estamos: el cuaderno y la página [i] de [paginas]. */
+private class Lugar(val cuaderno: Cuaderno, val paginas: List<PaginaGuardada>, val i: Int) {
+    val texto get() = "Página ${i + 1} de ${paginas.size}"
+}
+
+@Composable
+private fun lugarDe(paginaId: String, libreta: Libreta): Lugar? {
+    val biblioteca = libreta.biblioteca ?: return null
+    val cuaderno = biblioteca.cuadernos[biblioteca.paginas[paginaId]?.cuadernoId] ?: return null
+    val paginas = remember(biblioteca, cuaderno.id) { biblioteca.paginasDe(cuaderno.id) }
+    return Lugar(cuaderno, paginas, paginas.indexOfFirst { it.id == paginaId })
+}
+
+@Composable
+private fun BotonesPagina(lugar: Lugar, vertical: Boolean, pagina: Pagina, libreta: Libreta) {
+    val (paginas, i) = lugar.paginas to lugar.i
+    BotonIcono(Iconos.Atras, "Página anterior", i > 0) { libreta.irA(paginas[i - 1].id, pagina) }
+    Text(
+        if (vertical) "${i + 1}\nde ${paginas.size}" else "${i + 1} de ${paginas.size}",
+        Modifier.semantics { contentDescription = lugar.texto },
+        style = if (vertical) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        softWrap = false,
+    )
+    BotonIcono(Iconos.Siguiente, "Página siguiente", i < paginas.lastIndex) { libreta.irA(paginas[i + 1].id, pagina) }
+    BotonIcono(Iconos.NuevaPagina, "Nueva página") { libreta.nuevaPagina(lugar.cuaderno.id, i + 1, pagina) }
+}
+
+/** Las opciones menos usadas y, si no caben en la barra, las de página. */
+@Composable
+private fun MenuHoja(
+    lugar: Lugar,
+    conPaginas: Boolean,
     pagina: Pagina,
     libreta: Libreta,
     exportacion: Exportacion,
     verMedidor: Boolean,
     alternarMedidor: () -> Unit,
     ajustar: () -> Unit,
+    abrirAjustes: () -> Unit,
 ) {
-    val biblioteca = libreta.biblioteca ?: return
-    val cuaderno = biblioteca.cuadernos[biblioteca.paginas[paginaId]?.cuadernoId] ?: return
-    val paginas = remember(biblioteca, cuaderno.id) { biblioteca.paginasDe(cuaderno.id) }
-    val i = paginas.indexOfFirst { it.id == paginaId }
+    val (paginas, i) = lugar.paginas to lugar.i
     var menu by remember { mutableStateOf(false) }
     var eligiendoHoja by remember { mutableStateOf(false) }
-    if (eligiendoHoja) DialogoTipoHoja(paginaId, pagina, libreta) { eligiendoHoja = false }
+    if (eligiendoHoja) DialogoTipoHoja(paginas[i].id, pagina, libreta) { eligiendoHoja = false }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton({ libreta.cerrarCuaderno(pagina) }) { Text("‹ Cuadernos") }
-        Text(
-            cuaderno.nombre,
-            Modifier.weight(1f).padding(horizontal = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        TextButton({ libreta.irA(paginas[i - 1].id, pagina) }, enabled = i > 0) { Text("Anterior") }
-        Text("${i + 1} de ${paginas.size}", style = MaterialTheme.typography.bodyMedium)
-        TextButton({ libreta.irA(paginas[i + 1].id, pagina) }, enabled = i < paginas.lastIndex) { Text("Siguiente") }
-        TextButton({ libreta.nuevaPagina(cuaderno.id, i + 1, pagina) }) { Text("Nueva página") }
-        Box {
-            TextButton({ menu = true }) { Text("Más") }
-            DropdownMenu(menu, { menu = false }) {
-                @Composable
-                fun opcion(texto: String, accion: () -> Unit) = DropdownMenuItem({ Text(texto) }, {
-                    menu = false
-                    accion()
-                })
-                opcion("Ajustar zoom", ajustar)
-                opcion("Tipo de hoja") { eligiendoHoja = true }
-                opcion(if (pagina.conDedo) "Dejar de escribir con el dedo" else "Escribir con el dedo") {
-                    pagina.conDedo = !pagina.conDedo
-                }
-                opcion(if (verMedidor) "Ocultar medidor" else "Mostrar medidor", alternarMedidor)
-                opcion("Exportar a PDF") { exportacion.elegir(biblioteca, cuaderno.id, pagina.hoja) }
-                opcion("Mandar página a la papelera") {
-                    val vecina = paginas.getOrNull(i + 1) ?: paginas.getOrNull(i - 1)
-                    libreta.borrarPagina(paginaId, vecina?.id, pagina)
-                }
+    Box {
+        BotonIcono(Iconos.Mas, "Más opciones") { menu = true }
+        DropdownMenu(menu, { menu = false }) {
+            @Composable
+            fun opcion(texto: String, activa: Boolean = true, accion: () -> Unit) = DropdownMenuItem({ Text(texto) }, {
+                menu = false
+                accion()
+            }, enabled = activa)
+            if (conPaginas) {
+                Text(lugar.texto, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
+                opcion("Página anterior", i > 0) { libreta.irA(paginas[i - 1].id, pagina) }
+                opcion("Página siguiente", i < paginas.lastIndex) { libreta.irA(paginas[i + 1].id, pagina) }
+                opcion("Nueva página") { libreta.nuevaPagina(lugar.cuaderno.id, i + 1, pagina) }
+                HorizontalDivider()
+            }
+            opcion("Pantalla completa") { pagina.pantallaCompleta = true }
+            opcion("Ajustar zoom", accion = ajustar)
+            opcion("Tipo de hoja") { eligiendoHoja = true }
+            opcion(if (pagina.ajustes.zoomFijo) "Desbloquear zoom" else "Bloquear zoom") {
+                pagina.ajustes = pagina.ajustes.copy(zoomFijo = !pagina.ajustes.zoomFijo)
+            }
+            opcion(if (pagina.conDedo) "Dejar de escribir con el dedo" else "Escribir con el dedo") {
+                pagina.conDedo = !pagina.conDedo
+            }
+            opcion("Barra, lápiz y gestos") { abrirAjustes() }
+            opcion(if (verMedidor) "Ocultar medidor" else "Mostrar medidor", accion = alternarMedidor)
+            opcion("Exportar a PDF") { exportacion.elegir(libreta.biblioteca, lugar.cuaderno.id, pagina.hoja) }
+            opcion("Mandar página a la papelera") {
+                val vecina = paginas.getOrNull(i + 1) ?: paginas.getOrNull(i - 1)
+                libreta.borrarPagina(paginas[i].id, vecina?.id, pagina)
             }
         }
     }
@@ -254,7 +385,7 @@ fun PanelMedidor(pagina: Pagina) {
     )
 
     Surface(
-        Modifier.padding(12.dp),
+        Modifier.windowInsetsPadding(insetsBarra.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(12.dp),
         shape = MaterialTheme.shapes.medium,
         tonalElevation = 3.dp,
         shadowElevation = 3.dp,

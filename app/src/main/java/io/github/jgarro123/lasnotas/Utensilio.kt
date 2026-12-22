@@ -42,4 +42,7 @@ interface Utensilio {
 
     /** Imágenes y textos que se están moviendo, por su id: el lienzo los dibuja así mientras tanto. */
     val cambiados: Map<String, Objeto> get() = emptyMap()
+
+    /** Radio de lo que tocará, para mostrarlo al acercar el lápiz. Con 0 se ve solo un punto. */
+    val alcance: Float get() = 0f
 }

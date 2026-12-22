@@ -176,6 +176,10 @@ class Exportacion(app: Application, private val guardado: SavedStateHandle) : An
                 crearPdf(
                     contenidos, ContornoTinta, salida, pedido.cuaderno,
                     fondo = { dibujarFondo(almacen, dibujante, it, numero) },
+                    letras = LetrasAndroid,
+                    foto = { archivo ->
+                        almacen.imagen(archivo)?.let { reducirImagen(it, sinTransparencia = true) }?.let { FotoPdf(it.datos, it.ancho, it.alto) }
+                    },
                     comprobar = comprobar,
                 )
             }

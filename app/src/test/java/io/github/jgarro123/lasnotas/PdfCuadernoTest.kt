@@ -3,8 +3,12 @@ package io.github.jgarro123.lasnotas
 import io.github.jgarro123.lasnotas.almacen.ContenidoPagina
 import io.github.jgarro123.lasnotas.almacen.ContornoSimple
 import io.github.jgarro123.lasnotas.almacen.FECHA
+import io.github.jgarro123.lasnotas.almacen.Imagen
+import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.Puntos
+import io.github.jgarro123.lasnotas.almacen.Texto
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -139,5 +143,34 @@ class PdfCuadernoTest {
             val escala = escalaDeFondo(ancho, alto)
             assertTrue(ancho * escala * alto * escala <= 8_100_000f)
         }
+    }
+
+    @Test fun `la hoja, las fotos y los textos van debajo de la tinta`() {
+        val archivo = "a".repeat(64) + ".jpg"
+        val girada = Recuadro(500f, 400f, 300f, 200f, (Math.PI / 2).toFloat())
+        val conTodo = ContenidoPagina(
+            "p", "c", 1, FECHA, listOf(trazo(TipoPincel.PLUMA)),
+            papel = Papel("cuadricula", 100f, 0xFF90A4AE.toInt()),
+            objetos = listOf(
+                Objeto("foto", FECHA, girada, Imagen(archivo), 0),
+                Objeto("repetida", FECHA, girada.copy(centroY = 900f), Imagen(archivo), 1),
+                Objeto("texto", FECHA, Recuadro(500f, 1200f, 400f, 60f), Texto("Hola", 40f, 0xFF112233.toInt()), 2),
+            ),
+        )
+        var pedidas = 0
+        fun crear(foto: FotoPdf?) = ByteArrayOutputStream().also { salida ->
+            crearPdf(sequenceOf(conTodo), ContornoSimple, salida, foto = { pedidas++; foto })
+        }.toByteArray()
+        val pdf = crear(FotoPdf(byteArrayOf(-1, -40, 1), 30, 20))
+        assertEquals(1, pedidas) // la misma foto se escribe una vez
+        val dibujo = dibujos(pdf).single()
+        val lineas = dibujo.indexOf(" l S\n")
+        // Girada un cuarto de vuelta, el ancho baja por la página y el alto va hacia la derecha.
+        val foto = Regex("q (\\S+) 300 200 (\\S+) 400 250 cm /F(\\d+) Do Q").find(dibujo)!!
+        val texto = dibujo.indexOf("0.0667 0.1333 0.2 rg")
+        assertTrue(lineas in 0 until foto.range.first)
+        assertTrue(foto.range.last < texto && texto < dibujo.lastIndexOf("/A255 gs"))
+        assertTrue("/F${foto.groupValues[3]} ${foto.groupValues[3]} 0 R" in texto(pdf))
+        assertFalse(" Do Q" in dibujos(crear(null)).single()) // sin la foto se ve su marco vacío
     }
 }

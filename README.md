@@ -8,7 +8,7 @@ App personal de notas manuscritas para tabletas Android. La prioridad es que el 
 
 ## Estado
 
-Cuadernos y carpetas guardados en la tablet. Lápiz con siete pinceles, favoritos y un editor para crear los tuyos ([docs/pinceles.md](docs/pinceles.md)); borrar trazos, deshacer, rehacer y ampliar con dos dedos. Importar un PDF y escribir encima de sus páginas. Hojas con líneas, cuadrícula o puntos, e imágenes y cuadros de texto debajo de lo escrito. Exportar a PDF para guardarlo o compartirlo ([cómo funciona](docs/exportar-pdf.md)). Copia en Google Drive, con un PDF por cuaderno: necesita la configuración descrita en [docs/almacenamiento-y-drive.md](docs/almacenamiento-y-drive.md).
+Cuadernos y carpetas guardados en la tablet. Lápiz con siete pinceles, favoritos y un editor para crear los tuyos ([docs/pinceles.md](docs/pinceles.md)); borrar trazos, deshacer, rehacer, ampliar con dos dedos y mover la hoja con uno. Barra compacta arriba o a un lado, y pantalla completa. Importar un PDF y escribir encima de sus páginas. Hojas con líneas, cuadrícula o puntos, e imágenes y cuadros de texto debajo de lo escrito. Exportar a PDF para guardarlo o compartirlo ([cómo funciona](docs/exportar-pdf.md)). Copia en Google Drive, con un PDF por cuaderno: necesita la configuración descrita en [docs/almacenamiento-y-drive.md](docs/almacenamiento-y-drive.md).
 
 El medidor muestra cuántos puntos por segundo entrega el lápiz y el retraso estimado hasta la pantalla, y avisa si empeoran respecto al inicio de la sesión.
 

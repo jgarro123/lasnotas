@@ -15,7 +15,7 @@ Desde el menú **⋮** de un cuaderno o desde **Más** en una página: página a
 ## El archivo
 
 - 1000 unidades de página son 210 mm. La hoja normal sale como A4 exacto; las demás, con su propio `ancho` y `alto`.
-- Los trazos son formas rellenas, nítidas al ampliar. El orden es fondo, resaltador y tinta.
+- Los trazos son formas rellenas, nítidas al ampliar. El orden es fondo, líneas o cuadrícula, imágenes y textos, resaltador y tinta. Los textos van como formas: se ven igual en todas partes, pero sin emojis y sin poder buscarse. De una imagen que falte se ve su marco vacío.
 - Solo hay una página en memoria a la vez.
 - No se usa `PdfDocument` de Android: guarda todas las páginas hasta el final y no avisa si el disco se llena mientras escribe.
 
@@ -23,7 +23,7 @@ Desde el menú **⋮** de un cuaderno o desde **Más** en una página: página a
 
 `crearPdf` recibe `fondo`, que por cada página devuelve una imagen JPEG (`FondoPdf`) o null. `Exportacion.kt` la dibuja a unos 240 puntos por pulgada desde el PDF original. Si falta el original o no se puede dibujar, avisa y no exporta: las notas sueltas no se entenderían.
 
-La versión en memoria, que usa Drive, no lo recibe: por eso los cuadernos importados todavía no tienen allí su PDF.
+La versión en memoria, que usa Drive, no recibe ni el fondo ni las imágenes: por eso los cuadernos importados todavía no tienen allí su PDF.
 
 Con una imagen se pierde el texto del original: no se puede buscar ni copiar, y se ve menos nítido al ampliar. Para conservarlo:
 
