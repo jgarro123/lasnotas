@@ -7,16 +7,18 @@ import io.github.jgarro123.lasnotas.almacen.Contenido
 import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.ImagenRecibida
 import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.Texto
 import java.time.Instant
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.hypot
 
-/** Elegir, mover, agrandar y girar las imágenes de la página. */
+/** Elegir, mover, agrandar y girar las imágenes y los textos de la página. */
 class Objetos(private val mesa: Mesa) : Utensilio {
     private val pagina get() = mesa.pagina
 
     /** Un arrastre en marcha: siempre se calcula desde el principio, para no acumular errores. */
-    private class Arrastre(val objeto: Objeto, val control: Control, val x: Float, val y: Float)
+    private class Arrastre(val objeto: Objeto, val control: Control, val x: Float, val y: Float, val yaEstabaElegido: Boolean)
 
     private var arrastre: Arrastre? = null
 
@@ -34,16 +36,16 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         val elegido = pagina.elegido
         val marco = elegido?.marco
         val control = marco?.controlEn(
-            x, y, ALCANCE * mesa.dp, SEPARACION * mesa.dp, ladoGiro(marco),
+            x, y, ALCANCE * mesa.dp, SEPARACION * mesa.dp, ladoGiro(marco), controles(elegido),
         )
         if (control != null) {
-            arrastre = Arrastre(elegido, control, x, y)
+            arrastre = Arrastre(elegido, control, x, y, yaEstabaElegido = true)
             return
         }
         // El de más arriba. Uno diminuto también se puede tocar.
         val tocado = pagina.objetos.sortedByDescending { it.orden }.find { it.marco?.holgado(0f, ALCANCE * mesa.dp)?.contiene(x, y) == true }
         pagina.objetoElegido = tocado?.id
-        if (tocado != null) arrastre = Arrastre(tocado, Control.DENTRO, x, y)
+        if (tocado != null) arrastre = Arrastre(tocado, Control.DENTRO, x, y, yaEstabaElegido = false)
         mesa.redibujar()
     }
 
@@ -64,6 +66,8 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         when {
             a == null -> Unit
             nuevo != null -> pagina.cambiarObjeto(a.objeto, nuevo)
+            // Segundo toque sobre un texto: volver a escribirlo.
+            a.yaEstabaElegido && a.control == Control.DENTRO && a.objeto.contenido is Texto -> pagina.editandoTexto = true
         }
         mesa.redibujar()
     }
@@ -80,6 +84,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     override fun guardar() {
         cancelar()
         pagina.objetoElegido = null
+        pagina.editandoTexto = false
     }
 
     override fun dibujar(canvas: Canvas) {
@@ -93,7 +98,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         val desde = marco.posicion(lado)
         val giro = marco.posicion(Control.GIRO, SEPARACION * dp, lado)
         canvas.drawLine(desde.x, desde.y, giro.x, giro.y, linea)
-        for (p in Control.ESQUINAS.map { marco.posicion(it) } + giro) {
+        for (p in controles(objeto).map { marco.posicion(it) } + giro) {
             canvas.drawCircle(p.x, p.y, 7 * dp, relleno)
             canvas.drawCircle(p.x, p.y, 7 * dp, linea)
         }
@@ -103,6 +108,10 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         val hoja = pagina.hoja ?: return Control.ARRIBA
         return marco.ladoParaGiro(SEPARACION * mesa.dp, hoja.ancho, hoja.alto)
     }
+
+    /** Un texto también se puede ensanchar: los renglones se reparten otra vez. */
+    private fun controles(objeto: Objeto) =
+        if (objeto.contenido is Texto) Control.ESQUINAS + Control.DERECHA + Control.IZQUIERDA else Control.ESQUINAS
 
     private companion object {
         const val AZUL = 0xFF1E66D0.toInt()
@@ -121,7 +130,13 @@ internal fun arrastrado(objeto: Objeto, control: Control, desdeX: Float, desdeY:
     if (control == Control.DENTRO) {
         marco = marco.copy(centroX = marco.centroX.coerceIn(0f, hoja.ancho), centroY = marco.centroY.coerceIn(0f, hoja.alto))
     }
-    return objeto.con(marco)
+    val texto = objeto.contenido as? Texto
+    if (texto == null || control == Control.DENTRO || control == Control.GIRO) return objeto.con(marco)
+    if (control in Control.LADOS) return objeto.con(marco.conAlto(maquetar(texto, marco.ancho).height.toFloat()))
+    // Por una esquina crece la letra. Al llegar a su límite, el cuadro tampoco sigue.
+    val nuevo = texto.copy(tamano = (texto.tamano * marco.ancho / antes.ancho).coerceIn(Texto.TAMANOS))
+    if (nuevo.tamano == texto.tamano) return objeto
+    return objeto.con(marco.conAlto(maquetar(nuevo, marco.ancho).height.toFloat()), nuevo)
 }
 
 /** Dónde poner algo nuevo: en el centro de lo que se ve. */
@@ -153,3 +168,24 @@ internal fun encajar(ancho: Float, alto: Float, anchoMaximo: Float, altoMaximo: 
     // Una tira larguísima no puede quedar tan fina que no se vea ni se toque.
     return (ancho * factor).coerceAtLeast(1f) to (alto * factor).coerceAtLeast(1f)
 }
+
+fun Pagina.ponerTexto(texto: Texto) {
+    val ancho = anchoNatural(texto, anchoMaximoTexto())
+    val centro = centro()
+    poner(nuevoObjeto(Recuadro(centro.x, centro.y, ancho, maquetar(texto, ancho).height.toFloat()), texto))
+}
+
+/** Cambia el texto, su tamaño o su color. Vacío, lo borra. */
+fun Pagina.cambiarTexto(objeto: Objeto, nuevo: Texto) {
+    val antes = objeto.contenido as? Texto ?: return
+    val marco = objeto.marco ?: return
+    if (nuevo == antes) return
+    if (nuevo.texto.isBlank()) return borrarObjeto(objeto)
+    // Si el cuadro estaba ajustado a su texto, se sigue ajustando; si se le dio un ancho, se respeta.
+    val maximo = anchoMaximoTexto()
+    val ajustado = abs(anchoNatural(antes, maximo) - marco.ancho) < 1.5f
+    val ancho = if (ajustado) anchoNatural(nuevo, maximo) else marco.ancho
+    cambiarObjeto(objeto, objeto.con(marco.copy(ancho = ancho).conAlto(maquetar(nuevo, ancho).height.toFloat()), nuevo))
+}
+
+private fun Pagina.anchoMaximoTexto() = (hoja?.ancho ?: ANCHO_PAGINA) * 0.7f

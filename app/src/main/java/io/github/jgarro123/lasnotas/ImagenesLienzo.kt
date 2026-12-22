@@ -16,7 +16,7 @@ import io.github.jgarro123.lasnotas.almacen.LectorImagen
 import io.github.jgarro123.lasnotas.almacen.MedidaImagen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Reducida
-
+import io.github.jgarro123.lasnotas.almacen.Texto
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -254,10 +254,13 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         lienzo.translate(marco.centroX, marco.centroY)
         lienzo.rotate((marco.giro * 180 / PI).toFloat())
         zona.set(-marco.ancho / 2, -marco.alto / 2, marco.ancho / 2, marco.alto / 2)
-
+        val texto = objeto.contenido as? Texto
         val cargada = cargadas[objeto.imagen]
         when {
-
+            texto != null -> {
+                lienzo.translate(zona.left, zona.top)
+                maquetar(texto, marco.ancho).draw(lienzo)
+            }
             cargada?.mapa != null -> lienzo.drawBitmap(cargada.mapa, null, zona, suave)
             else -> {
                 lienzo.drawRect(zona, relleno)

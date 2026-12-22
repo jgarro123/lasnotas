@@ -31,6 +31,19 @@ class ObjetosLienzoTest {
         assertTrue(!sirveNitidez(1000, 1500) && !sirveNitidez(4000, 500))
     }
 
+    @Test fun separaLosContornosDeLasLetras() {
+        // Un triángulo, otro dentro, y un punto repetido por el redondeo.
+        val puntos = floatArrayOf(
+            0f, 0f, 0f, 0.2f, 10f, 0f, 0.2f, 10.001f, 0f, 0.4f, 0f, 10f,
+            0.4f, 2f, 2f, 0.7f, 4f, 2f, 1f, 2f, 4f,
+        )
+        val formas = separarContornos(puntos)
+        assertEquals(2, formas.size)
+        assertArrayEquals(floatArrayOf(0f, 0f, 10f, 0f, 0f, 10f), formas[0], 0f)
+        assertArrayEquals(floatArrayOf(2f, 2f, 4f, 2f, 2f, 4f), formas[1], 0f)
+        assertEquals(0, separarContornos(FloatArray(0)).size)
+    }
+
     @Test fun unaImagenNuncaSeDeformaNiSePierdeFueraDeLaHoja() {
         val almacen = almacenDePrueba(carpeta.root)
         val p = almacen.crearPagina(almacen.crearCuaderno("C").id).id

@@ -121,6 +121,7 @@ class Pagina : ViewModel() {
     /** El id del que se está colocando. Es un id porque el objeto cambia con cada movimiento. */
     var objetoElegido by mutableStateOf<String?>(null)
     val elegido: Objeto? get() = objetoElegido?.let { id -> objetos.find { it.id == id } }
+    var editandoTexto by mutableStateOf(false)
 
     /** Qué parte de la hoja se ve, para poner ahí lo nuevo. Lo mantiene al día el lienzo. */
     var zonaVisible: Limites? = null
