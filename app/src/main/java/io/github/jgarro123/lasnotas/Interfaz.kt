@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,10 +102,8 @@ fun Barra(mando: Mando) {
                 val corta = maxWidth < BARRA_CORTA
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BotonIcono(Iconos.Atras, "Volver a los cuadernos") { libreta.cerrarCuaderno(pagina) }
-                    key(pagina.revision) { // el historial no es estado de Compose: se relee con cada cambio
-                        BotonIcono(Iconos.Deshacer, "Deshacer", pagina.puedeDeshacer) { pagina.deshacer() }
-                        BotonIcono(Iconos.Rehacer, "Rehacer", pagina.puedeRehacer) { pagina.rehacer() }
-                    }
+                    BotonIcono(Iconos.Deshacer, "Deshacer", pagina.puedeDeshacer) { pagina.deshacer() }
+                    BotonIcono(Iconos.Rehacer, "Rehacer", pagina.puedeRehacer) { pagina.rehacer() }
                     Separador()
                     val desplazamiento = rememberScrollState()
                     Row(
@@ -303,7 +300,7 @@ fun PanelMedidor(pagina: Pagina) {
                     enabled = !llenando,
                 ) { Text("+1000 trazos") }
                 TextButton({
-                    val equipo = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, v${BuildConfig.VERSION_NAME}"
+                    val equipo = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, v${BuildConfig.VERSION_NAME}${BuildConfig.APPLICATION_ID.substringAfter("lasnotas")}"
                     contexto.getSystemService(ClipboardManager::class.java)
                         .setPrimaryClip(ClipData.newPlainText("Medidor", (listOf(equipo) + lineas).joinToString("\n")))
                 }) { Text("Copiar") }

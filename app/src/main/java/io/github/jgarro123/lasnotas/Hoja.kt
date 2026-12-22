@@ -55,6 +55,9 @@ class Hoja<T : Guardable>(
 
     val trazos: List<T> get() = historial.elementos
 
+    /** Cambia cuando a [trazos] le pasa algo que no sea crecer por el final. */
+    val reordenes get() = historial.reordenes
+
     /** Imágenes y textos. Para dibujarlos hay que ordenarlos por [Objeto.orden]. */
     val objetos: List<Objeto> get() = historialObjetos.elementos
     val puedeDeshacer get() = hechos.isNotEmpty()

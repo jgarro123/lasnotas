@@ -1,0 +1,78 @@
+package io.github.jgarro123.lasnotas
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Reglas de docs/rendimiento.md que el PC no puede medir, pero sí leer en el código. Si una falla, no la
+ * quites sin más: lee allí por qué existe, y qué hay que medir en la tablet antes de cambiarla.
+ */
+class ReglasLapizTest {
+    private val carpeta = File("src/main/java/io/github/jgarro123/lasnotas")
+
+    private fun codigo(archivo: String) = File(carpeta, archivo).readText().replace("\r\n", "\n").sinComentarios()
+
+    private fun String.sinComentarios() = replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("(?m)(^|\\s)//.*$"), "")
+
+    /** El cuerpo de una función de clase o de archivo: hasta la llave que cierra con su misma sangría. */
+    private fun funcion(archivo: String, nombre: String): String {
+        val texto = codigo(archivo)
+        val inicio = Regex("(?m)^( *)[^\\n]*\\bfun $nombre\\(").find(texto) ?: error("No está $nombre en $archivo: actualiza esta prueba")
+        val fin = texto.indexOf("\n${inicio.groupValues[1]}}\n", inicio.range.first)
+        check(fin > 0) { "No se encuentra el final de $nombre" }
+        return texto.substring(inicio.range.first, fin)
+    }
+
+    /**
+     * Cada punto solo se anota, se predice y se entrega a la tinta. Todo lo que se añada aquí se repite
+     * cientos de veces por segundo.
+     */
+    @Test fun moverElLapizNoHaceNadaMas() {
+        val rama = funcion("LienzoView.kt", "alMover").substringAfter("actual != null ->").substringBefore("else -> enUso")
+        assertEquals(
+            """
+            for (h in 0 until evento.historySize) pagina.medidor.punto(tiempoMs(evento, h))
+            pagina.medidor.punto(tiempoMs(evento))
+            val prediccion = predictor.predict()
+            val sirve = prediccion != null && prediccion.findPointerIndex(puntero) >= 0
+            trazoEnCurso.addToStroke(evento, puntero, actual, if (sirve) prediccion else null)
+            prediccion?.recycle()
+            """.trimIndent(),
+            rama.trim().removePrefix("{").removeSuffix("}").trim().lines().joinToString("\n") { it.trim() },
+        )
+    }
+
+    @Test fun cadaToqueLlegaAlLienzoSinRodeos() {
+        val toque = funcion("LienzoView.kt", "onTouchEvent")
+        val llamadas = Regex("\\b([a-zA-Z]+)\\(").findAll(toque).map { it.groupValues[1] }.toSet()
+        val conocidas = setOf(
+            "onTouchEvent", "if", "when", "esDeOtroDispositivo", "marcar", "record", "esLaMano", "alTocar", "alBajar", "alMover",
+            "alLevantar", "cancelar", "alSoltar",
+        )
+        assertEquals(emptySet<String>(), llamadas - conocidas)
+    }
+
+    /** Lo que lee `revision` se redibuja con cada trazo. Solo pueden hacerlo paneles que no se ven al escribir. */
+    @Test fun laInterfazNoSeRehaceConCadaTrazo() {
+        val lectores = carpeta.walk().filter { it.extension == "kt" && "pagina.revision" in it.readText().sinComentarios() }.map { it.name }.toSet()
+        // ImagenesLienzo no es de Compose: solo la compara al dibujar.
+        assertEquals(setOf("BarraObjetos.kt", "ImagenesLienzo.kt", "Opciones.kt", "Paneles.kt"), lectores)
+        assertTrue("if (pagina.nuevoTexto || pagina.editandoTexto) key(pagina.revision)" in funcion("BarraObjetos.kt", "DialogosObjetos"))
+    }
+
+    /** Un cursor del tamaño del lienzo hacía redibujar la página entera mientras el lápiz flotaba. */
+    @Test fun elCursorOcupaSoloSuCirculo() {
+        assertEquals(24, ladoCursor(radio = 10f, borde = 2f))
+        assertTrue("setMeasuredDimension(lado, lado)" in codigo("CursorLapiz.kt"))
+        assertFalse(Regex("invalidate\\(|redibujar").containsMatchIn(funcion("LienzoView.kt", "onHoverEvent")))
+    }
+
+    /** Las cuentas del medidor no se hacen mientras se escribe. */
+    @Test fun elPanelDelMedidorEsperaALaPausa() {
+        val panel = funcion("Interfaz.kt", "PanelMedidor")
+        assertTrue(panel.indexOf("Escritura.quieta") in 0 until panel.indexOf("lectura = pagina.medidor.leer()"))
+    }
+}
