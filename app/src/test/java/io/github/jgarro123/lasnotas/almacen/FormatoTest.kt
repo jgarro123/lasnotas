@@ -94,6 +94,56 @@ class FormatoTest {
         assertEquals(listOf("a", "b"), leida.trazos.map { it.id })
     }
 
+    private val fondo = Fondo("ab".repeat(32), 3)
+    private fun json(pagina: ByteArray) = JSONObject(String(Formato.descomprimir(pagina)))
+
+    @Test
+    fun `una pagina con fondo vuelve igual y exige una app que lo entienda`() {
+        val datos = Formato.pagina(ContenidoPagina("p", "c", 4, FECHA, listOf(trazo("a")), 1415.126f, 1000f, fondo))
+        val leida = Formato.leerPagina(datos)
+        assertEquals(listOf(fondo, 1415.126f, 1000f), listOf(leida.fondo, leida.ancho, leida.alto))
+        assertEquals(2, json(datos).getInt("formato"))
+    }
+
+    @Test
+    fun `lo que no tiene fondo se guarda y se lee como antes`() {
+        val datos = Formato.pagina(ContenidoPagina("p", "c", 4, FECHA, listOf(trazo("a"))))
+        assertEquals(1, json(datos).getInt("formato"))
+        assertFalse(json(datos).has("fondo"))
+        assertNull(Formato.leerPagina(datos).fondo)
+        val ficha = PaginaGuardada("p", "c", 0, creadoEn = FECHA)
+        val biblioteca = JSONObject(String(Formato.biblioteca(Biblioteca(1, paginas = mapOf("p" to ficha)), "t")))
+        assertEquals(1, biblioteca.getInt("formato"))
+        assertEquals(
+            setOf("id", "creadoEn", "actualizadoEn", "version", "cuadernoId", "orden", "versionContenido"),
+            biblioteca.getJSONArray("paginas").getJSONObject(0).keys().asSequence().toSet(),
+        )
+    }
+
+    @Test
+    fun `la biblioteca pasa al formato 2 en cuanto una pagina tiene fondo`() {
+        val b = Biblioteca(
+            1,
+            paginas = listOf(
+                PaginaGuardada("p", "c", 0, creadoEn = FECHA),
+                PaginaGuardada("q", "c", 1, creadoEn = FECHA, borradoEn = FECHA, ancho = 1415.126f, alto = 1000f, fondo = fondo),
+            ).associateBy { it.id },
+        )
+        val datos = Formato.biblioteca(b, "t")
+        assertEquals(2, JSONObject(String(datos)).getInt("formato"))
+        assertEquals(b, Formato.leerBiblioteca(datos).biblioteca)
+    }
+
+    @Test
+    fun `rechaza un fondo manipulado`() {
+        val buena = json(Formato.pagina(ContenidoPagina("p", "c", 1, FECHA, emptyList(), fondo = fondo)))
+        fun leer(cambio: (JSONObject) -> Unit) =
+            Formato.leerPagina(Formato.comprimir(JSONObject(buena.toString()).also(cambio).toString().toByteArray()))
+        assertThrows(ArchivoDanado::class.java) { leer { it.getJSONObject("fondo").put("documentoId", "../../otro") } }
+        assertThrows(ArchivoDanado::class.java) { leer { it.getJSONObject("fondo").put("pagina", -1) } }
+        assertThrows(ArchivoDanado::class.java) { leer { it.put("alto", 0) } }
+    }
+
     @Test
     fun `distingue lo danado de lo que es mas nuevo`() {
         val pagina = Formato.pagina(ContenidoPagina("p", "c", 1, FECHA, listOf(trazo("a"))))

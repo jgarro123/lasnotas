@@ -22,6 +22,7 @@ Carpeta ─┬─ Carpeta…
 - **Fichas** (carpeta, cuaderno, página): `id`, `creadoEn` (inmutable), `actualizadoEn`, `version` (sube con cada edición) y `borradoEn`. Las fechas son ISO 8601 en UTC. Son los nombres y reglas del lector EPUB, salvo que allí el borrado es un sí/no; aquí se guarda la fecha para mostrarla en la papelera.
 - **Página:** además tiene `versionContenido`, que sube solo cuando cambian sus trazos. Mover una página no obliga a subirla otra vez.
 - **Papelera:** borrar una carpeta solo la marca a ella; su contenido se oculta y vuelve con ella. Si al restaurar algo su carpeta sigue en la papelera, va a la raíz. **Todavía no existe «vaciar papelera».**
+- **Fondo:** una página puede apoyarse en una página de un PDF importado ([§11](#11-pdf-importados)). El tamaño va con cada página: el lado corto mide 1000 y puede ser horizontal.
 - **Trazo:** `orden` decide cuál queda encima. Al deshacer un borrado, el trazo vuelve a su lugar exacto.
 
 ## 3. Formato en disco
@@ -32,6 +33,7 @@ notas/
   biblioteca.anterior.json   el guardado previo, por si el actual se daña
   paginas/{id}.json.gz       los trazos de una página
   paginas/{id}.diario        cambios recientes, aún sin pasar al archivo anterior
+  documentos/{sha256}.pdf    los PDF importados, tal como llegaron
   conflictos/                versiones que perdieron al combinar dos copias
 ```
 
@@ -48,6 +50,7 @@ JSON comprimido con gzip, que los navegadores saben descomprimir (`Decompression
   "formato": 1, "tipo": "pagina",
   "paginaId": "…", "cuadernoId": "…", "version": 3, "escritoEn": "2026-12-21T10:00:00Z",
   "ancho": 1000, "alto": 1414,
+  "fondo": { "documentoId": "sha256 del PDF", "pagina": 0 },
   "trazos": [{
     "id": "…", "orden": 12, "creadoEn": "…", "entrada": "lapiz", "semilla": 0,
     "pincel": { "tipo": "PLUMA", "color": "#FF1B2440", "grosor": 3.5 },
@@ -59,6 +62,7 @@ JSON comprimido con gzip, que los navegadores saben descomprimir (`Decompression
 
 - Cada canal es una lista de enteros: el primero completo y los demás como diferencia con el anterior. `x` e `y` van en milésimas de unidad de página; `presion` (0 a 1), `inclinacion` y `orientacion` (radianes), en diezmilésimas; `t`, en milisegundos. Es más fino de lo que se distingue con la ampliación máxima.
 - Los canales que el lápiz no entrega se omiten. `cmPorUnidad` es opcional.
+- `fondo` solo aparece en páginas de un PDF, y entonces `formato` es 2. `pagina` se cuenta desde 0.
 - `cuadernoId` sirve para reconstruir la biblioteca. Si no coincide con ella, manda la biblioteca.
 
 ### El pincel
@@ -74,6 +78,15 @@ Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuc
 
 `formato` sube solo con cambios incompatibles. Una app antigua que encuentra un número mayor se detiene y pide actualizar, sin sobrescribir. Los campos nuevos opcionales no suben el número, pero una app antigua los descarta si vuelve a guardar esa página.
 
+**El formato 2 (fondo de página).** `fondo` es opcional, pero perderlo sí sería grave: la versión 0.5.0 lo descartaría al guardar cualquier cosa, y todas las páginas del PDF quedarían en blanco. Por eso sube el número, pero **solo en los archivos que llevan fondo**:
+
+| Archivo | `formato` |
+|---|---|
+| Página sin fondo, o biblioteca sin ninguna página con fondo | 1, idéntico a antes |
+| Página con fondo, o biblioteca con alguna | 2 |
+
+Quien no importe PDF puede volver a una versión anterior. Quien sí lo haga verá en la 0.5.0 «Actualiza la app», sin que se toque nada. Lo ya guardado se abre igual y no se reescribe.
+
 ## 4. Representación portable
 
 | Opción | A favor | En contra |
@@ -83,6 +96,8 @@ Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuc
 | PDF por cuaderno | Se abre en la app de Drive, sin visor | No es editable; hay que rehacerlo entero al cambiar una página |
 
 **Recomendación:** puntos y SVG siempre, y PDF por cuaderno como añadido para ver las notas desde el primer día.
+
+En una página de PDF, el SVG no lleva el rectángulo blanco: es transparente, para que el visor lo ponga encima de la página original.
 
 El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aproximada (`ContornoSimple`); al conectar el lienzo, el contorno saldrá de la forma que ya calcula `androidx.ink` (`Contornos`). Hasta entonces, la discontinua sale como línea continua. Las texturas que no sean un relleno liso se verán simplificadas.
 
@@ -111,7 +126,7 @@ El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aprox
 
 ```
 Las notas/
-  datos/     biblioteca.json.gz · {paginaId}.json.gz · {paginaId}.svg
+  datos/     biblioteca.json.gz · {paginaId}.json.gz · {paginaId}.svg · {cuaderno} (original).pdf
   PDF/       Nombre del cuaderno.pdf
 ```
 
@@ -123,6 +138,7 @@ La app reconoce cada archivo por su id de Drive y por `appProperties.ruta` (por 
 2. Pide la lista de archivos con su huella (`sha256Checksum`).
 3. Comprueba que Drive no tenga notas desconocidas ni escriba otra tablet. En ese caso no toca nada y pide **recuperar**.
 4. Sube las páginas nuevas o cambiadas, sus dibujos y, al final, la biblioteca. Así la biblioteca no anuncia una página que aún no está, salvo que esa página haya fallado: el visor debe tolerarlo.
+5. Sube los PDF originales que falten. Van después de la biblioteca porque son lo más pesado: una red mala no debe retrasar lo escrito a mano.
 
 - Se detiene entre un archivo y otro si el usuario se pone a escribir, y sigue donde quedó.
 - Los identificadores de Drive se reservan y anotan antes de subir: si se corta la red, repetir no crea duplicados.
@@ -223,6 +239,42 @@ Falta comprobar en la tablet: el permiso real, la primera copia, el aspecto del 
 El 21-12-2026 se eligió: el mismo proyecto de Google de MI lector, una carpeta visible, PDF primero y visor después, papelera que solo se vacía a petición y sincronizar solo con wifi, con opción de usar datos móviles.
 
 Cambiar de proyecto después exige volver a subir todo desde la tablet, sin perder nada.
+
+## 11. PDF importados
+
+### Guardado
+
+- **El original se guarda una vez y no se modifica.** Su nombre es su SHA-256: importar dos veces el mismo PDF no ocupa el doble, y siempre se puede comprobar que está intacto.
+- **La referencia va en la ficha y en el archivo de la página.** En la ficha, porque la página existe antes de escribir en ella. En el archivo, para reconstruir el cuaderno si se pierde la biblioteca; por eso se crea con el primer trazo.
+- **La papelera no borra originales.** Cuando exista «vaciar papelera», un original solo podrá borrarse si ninguna ficha lo menciona, contando la papelera (`documentosEnUso`).
+
+### Una importación que se corta
+
+1. Se copia a `{uuid}.tmp` mientras se calcula la huella, y se miden las páginas.
+2. La copia pasa a `{sha256}.importando`.
+3. **Se guarda la biblioteca. Este paso confirma la importación.**
+4. El archivo pasa a `{sha256}.pdf`.
+
+Al abrir la app se borran los `.tmp`. Un `.importando` se termina si la biblioteca lo menciona y se borra si no, salvo que la biblioteca estuviera dañada. Un `.pdf` que nadie menciona significa que se perdió la biblioteca: sus páginas vuelven en un cuaderno «PDF recuperado», con lo escrito en su sitio.
+
+Copiar y medir ocurre en un hilo propio, porque un archivo en la nube puede tardar minutos.
+
+**Límites:** 200 MB y 2000 páginas. Además, siempre se dejan 100 MB libres para las notas.
+
+### Dibujo
+
+Se usa `PdfRenderer`, incluido en Android: no aumenta el tamaño de la app, Android lo actualiza y respeta el giro y el recorte de cada página. A cambio, solo produce mapas de bits.
+
+- `FondoLienzo` trabaja en un único hilo de prioridad baja. El de la interfaz encarga y muestra imágenes terminadas; nunca espera.
+- Guarda como mucho dos imágenes: la página entera (hasta 6 millones de píxeles, 24 MB) y la zona visible con la nitidez exacta de la pantalla. La segunda se rehace al terminar de mover o ampliar; mientras tanto se ve la primera.
+- Las imágenes pasan a la memoria gráfica en ese mismo hilo, para que mostrarlas no retrase un fotograma.
+- Si el original falta o no se puede dibujar, la página lo dice y se puede seguir escribiendo. Volver a importar el mismo PDF lo repone en todas sus páginas.
+
+### Copias
+
+- **Drive:** los originales se suben y bajan sin cargarlos en la memoria. Al bajar se comprueba la huella. Solo está probado contra un Drive simulado.
+- **PDF por cuaderno en Drive:** los cuadernos con fondo se omiten hasta que ese PDF sepa dibujarlo (`Sincronizador.pdfDe`).
+- **Copia automática de Android:** admite 25 MB en total, y pasarse dejaría sin copia también las notas. Por eso excluye `notas/documentos`. Al pasar los datos directamente de una tablet a otra con Android 12 o posterior sí van.
 
 ## Fuentes
 

@@ -8,7 +8,7 @@ App personal de notas manuscritas para tabletas Android. La prioridad es que el 
 
 ## Estado
 
-Cuadernos y carpetas guardados en la tablet. Lápiz con pluma, marcador, resaltador y línea discontinua con color, grosor y favoritos; borrar trazos, deshacer, rehacer y ampliar con dos dedos. Copia en Google Drive, con un PDF por cuaderno: necesita la configuración descrita en [docs/almacenamiento-y-drive.md](docs/almacenamiento-y-drive.md).
+Cuadernos y carpetas guardados en la tablet. Lápiz con pluma, marcador, resaltador y línea discontinua con color, grosor y favoritos; borrar trazos, deshacer, rehacer y ampliar con dos dedos. Importar un PDF y escribir encima de sus páginas. Copia en Google Drive, con un PDF por cuaderno: necesita la configuración descrita en [docs/almacenamiento-y-drive.md](docs/almacenamiento-y-drive.md).
 
 El medidor muestra cuántos puntos por segundo entrega el lápiz y el retraso estimado hasta la pantalla, y avisa si empeoran respecto al inicio de la sesión.
 

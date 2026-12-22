@@ -38,11 +38,14 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     private val trazosTerminados = CapaTerminada(context)
     private val trazoEnCurso = InProgressStrokesView(context)
+    private val fondo = FondoLienzo(trazosTerminados::invalidate)
     private val predictor = MotionEventPredictor.newInstance(this)
 
     // De unidades de página a píxeles de la vista, y al revés.
     private val aVista = Matrix()
     private val aPagina = Matrix()
+    private val ancho get() = pagina.hoja?.ancho ?: ANCHO_PAGINA
+    private val alto get() = pagina.hoja?.alto ?: ALTO_PAGINA
     private var escala = 0f
     private var origenX = 0f
     private var origenY = 0f
@@ -98,10 +101,12 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         pagina.alCambiar = trazosTerminados::invalidate
+        if (width > 0) alQuedarQuieto()
     }
 
     override fun onDetachedFromWindow() {
         pagina.alCambiar = null
+        fondo.soltar()
         super.onDetachedFromWindow()
     }
 
@@ -111,21 +116,27 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (w != oldw) return ajustar()
         // Si solo cambia el alto (por ejemplo, aparece un aviso arriba), se conserva la ampliación.
         actualizarMatrices()
+        alQuedarQuieto()
+    }
+
+    /** Vuelve a dibujar todo con la ampliación actual, para que los bordes queden nítidos. */
+    private fun alQuedarQuieto() {
         trazosTerminados.volverAGrabar()
+        fondo.encargar(pagina.hoja, escala, origenX, origenY, width, height)
     }
 
     /** Muestra la página completa a lo ancho. */
     fun ajustar() {
-        escala = width / ANCHO_PAGINA
+        escala = width / ancho
         origenX = 0f
         origenY = 0f
         actualizarMatrices()
-        trazosTerminados.volverAGrabar()
+        alQuedarQuieto()
     }
 
     private fun actualizarMatrices() {
-        origenX = limitar(origenX, ANCHO_PAGINA * escala, width.toFloat())
-        origenY = limitar(origenY, ALTO_PAGINA * escala, height.toFloat())
+        origenX = limitar(origenX, ancho * escala, width.toFloat())
+        origenY = limitar(origenY, alto * escala, height.toFloat())
         aVista.setScale(escala, escala)
         aVista.postTranslate(origenX, origenY)
         aVista.invert(aPagina)
@@ -236,7 +247,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (evento.getPointerId(evento.actionIndex) != puntero) {
             if (gesto != null) {
                 gesto = Gesto.de(evento, sin = evento.actionIndex)
-                if (gesto == null) trazosTerminados.volverAGrabar()
+                if (gesto == null) alQuedarQuieto()
             }
             return
         }
@@ -270,7 +281,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun terminarGesto() {
         if (gesto == null) return
         gesto = null
-        trazosTerminados.volverAGrabar()
+        alQuedarQuieto()
     }
 
     fun pausar() = cancelar(null)
@@ -352,7 +363,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         val j = evento.findPointerIndex(antes.b)
         if (i < 0 || j < 0) return
         val ahora = Gesto.entre(evento, i, j)
-        val base = width / ANCHO_PAGINA
+        val base = width / ancho
         val nueva = (escala * ahora.separacion / antes.separacion).coerceIn(base * 0.5f, base * 8f)
         // El punto de la página que está entre los dedos se queda entre los dedos.
         origenX = ahora.x - (antes.x - origenX) * nueva / escala
@@ -398,7 +409,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             canvas.drawColor(0xFFD9DCE1.toInt())
             canvas.save()
             canvas.concat(aVista)
-            canvas.drawRect(0f, 0f, ANCHO_PAGINA, ALTO_PAGINA, papel)
+            canvas.drawRect(0f, 0f, ancho, alto, papel)
+            canvas.clipRect(0f, 0f, ancho, alto)
+            fondo.dibujar(canvas)
             canvas.restore()
 
             if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)

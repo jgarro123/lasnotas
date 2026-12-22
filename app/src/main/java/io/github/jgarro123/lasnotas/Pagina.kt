@@ -16,7 +16,7 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.math.sin
 
-/** La página mide 1000 unidades de ancho con la proporción de una hoja A4. */
+/** Una hoja en blanco: 1000 unidades de ancho y la proporción de un A4. La abierta puede medir otra cosa ([Hoja.ancho]). */
 const val ANCHO_PAGINA = 1000f
 const val ALTO_PAGINA = 1414f
 

@@ -17,8 +17,25 @@ fun agregar(vararg trazos: TrazoGuardado) = listOf(Operacion.Agregar(trazos.toLi
 fun quitar(vararg ids: String) = listOf(Operacion.Quitar(ids.toList()))
 
 /** Un reloj que avanza un segundo por consulta e identificadores previsibles. */
-fun almacenDePrueba(raiz: File, dispositivo: String = "tableta", prefijo: String = "id"): AlmacenNotas {
+fun almacenDePrueba(raiz: File, dispositivo: String = "tableta", prefijo: String = "id", espacio: () -> Long = { Long.MAX_VALUE }): AlmacenNotas {
     var segundos = 0L
     var n = 0
-    return AlmacenNotas(raiz, dispositivo, { Instant.parse(FECHA).plusSeconds(segundos++) }, { "$prefijo-${++n}" })
+    return AlmacenNotas(raiz, dispositivo, { Instant.parse(FECHA).plusSeconds(segundos++) }, { "$prefijo-${++n}" }, LectorFalso, espacio)
+}
+
+/** Un «PDF» de prueba: dice cuánto mide cada página. */
+fun pdf(vararg medidas: String) = "pdf ${medidas.joinToString(" ")}".toByteArray()
+const val VERTICAL = "595x842"
+const val HORIZONTAL = "842x595"
+
+object LectorFalso : LectorPdf {
+    override fun medidas(archivo: File, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf> {
+        val partes = archivo.readText().split(' ')
+        if (partes[0] == "clave") throw PdfRechazado(PdfRechazado.Motivo.CON_CLAVE)
+        if (partes[0] != "pdf") throw PdfRechazado(PdfRechazado.Motivo.DANADO)
+        return partes.drop(1).mapIndexed { i, medida ->
+            alMedir(i, partes.size - 1)
+            medida.split('x').let { MedidaPdf(it[0].toInt(), it[1].toInt()) }
+        }
+    }
 }

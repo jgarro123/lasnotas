@@ -36,7 +36,7 @@ fun apartar(archivo: File): File {
 }
 
 /** En Android también hay que fijar el cambio de nombre. Windows no lo permite ni lo necesita. */
-private fun asegurarCarpeta(carpeta: File) {
+internal fun asegurarCarpeta(carpeta: File) {
     try {
         FileChannel.open(carpeta.toPath(), StandardOpenOption.READ).use { it.force(true) }
     } catch (_: IOException) {

@@ -35,6 +35,12 @@ class DibujoSvgTest {
     }
 
     @Test
+    fun `sobre un PDF el dibujo es transparente y tiene su tamano`() {
+        val svg = dibujarSvg(ContenidoPagina("p", "c", 1, FECHA, emptyList(), 1500f, 1000f, Fondo("ab".repeat(32), 0)), ContornoSimple)
+        assertTrue(svg, svg.contains("viewBox=\"0 0 1500 1000\"") && !svg.contains("<rect"))
+    }
+
+    @Test
     fun `usa el contorno que le den`() {
         val svg = dibujarSvg(pagina(trazo("a"))) { listOf(floatArrayOf(0f, 0f, 10.126f, 0f, 10f, -5.5f)) }
         assertTrue(svg, svg.contains("d=\"M0 0L10.13 0L10 -5.5Z\""))

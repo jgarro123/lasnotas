@@ -145,6 +145,24 @@ class RemotoDriveTest {
         assertTrue(simulado.pedidos.last().startsWith("PUT"))
     }
 
+    @Test fun unPdfImportadoVaYVuelveComoArchivo() {
+        val original = File(temporal.root, "a.pdf").apply { writeBytes(ByteArray(5000) { it.toByte() }) }
+        val ruta = "documentos/${huella(original)}.pdf"
+        assertEquals(huella(original), remoto().guardar("a", ruta, "Libro (original).pdf", original).huella)
+        assertEquals("application/pdf", simulado.archivos.getValue("a").ficha.getString("mimeType"))
+        // Repetirlo, como tras perder la respuesta, no lo duplica.
+        remoto().guardar("a", ruta, "Libro (original).pdf", original)
+        assertEquals(1, simulado.nombres().count { it.startsWith("Libro") })
+
+        val destino = File(temporal.root, "b.pdf")
+        remoto().bajar("a", destino)
+        assertEquals(huella(original), huella(destino))
+        simulado.antes = { _, _, _ -> error(404, "notFound") }
+        destino.delete()
+        assertThrows(ErrorRemoto::class.java) { remoto().bajar("a", destino) }
+        assertTrue(!destino.exists())
+    }
+
     @Test fun renuevaLaLlaveUnaSolaVez() {
         simulado.antes = { _, _, token -> if (token == "t1") error(401, "authError") else null }
         assertEquals("yo", remoto().cuenta())
