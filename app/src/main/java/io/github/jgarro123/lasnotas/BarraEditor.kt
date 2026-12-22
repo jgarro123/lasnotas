@@ -227,13 +227,13 @@ fun DialogoAjustes(ajustes: Ajustes, cerrar: () -> Unit, verToques: () -> Unit, 
             Grupo("Botón del lápiz")
             BotonLapiz.entries.forEach { Eleccion(it.nombre, ajustes.boton == it) { cambiar(ajustes.copy(boton = it)) } }
             Text(
-                "Púlsalo antes de tocar la hoja y mantenlo. Si se pulsa justo al tocar, se escribe.",
+                "Con cualquier pincel elegido, mantenlo pulsado mientras pasas el lápiz.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            Grupo("Borrar sin querer")
-            Interruptor("El lápiz nunca borra solo", ajustes.lapizNoBorra) { cambiar(ajustes.copy(lapizNoBorra = it)) }
+            Grupo("Si se borra sin querer")
+            Interruptor("Apagar el borrado con el botón", ajustes.botonNoBorra) { cambiar(ajustes.copy(botonNoBorra = it)) }
             Text(
-                "Ni el botón ni la punta de borrador borran: solo el borrador que eliges en la barra.",
+                "Si lo enciendes, hundir el botón ya no borra. Tampoco la punta de borrador. Tendrás que elegir el borrador en la barra.",
                 style = MaterialTheme.typography.bodySmall,
             )
             TextButton(verToques) { Text("Ver los últimos toques del lápiz") }

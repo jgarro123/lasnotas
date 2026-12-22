@@ -27,12 +27,29 @@ class FiltroLapizTest {
         }
     }
 
-    @Test fun unaMuestraFalsaEnElAireTampocoBasta() {
+    @Test fun unRebotePocoAntesDeTocarEscribe() {
         val t = flotar(Senal.NADA, 1000, 400)
         filtro.flotar(Senal.BOTON, t + 8)
-        // Aunque tarde en tocar: lo que cuenta es cuánto se vio, no cuánto pasó.
-        filtro.salir(t + 8 + 190)
-        assertEquals(Herramienta.LAPIZ, usada(Senal.BOTON, t + 8 + 190))
+        filtro.salir(t + 20)
+        assertEquals(Herramienta.LAPIZ, usada(Senal.BOTON, t + 20))
+    }
+
+    /** Lo que pidió Juan: con un pincel elegido, hundir el botón y tocar enseguida borra. */
+    @Test fun hundirElBotonYTocarDeprisaBorra() {
+        val t = flotar(Senal.NADA, 1000, 400)
+        filtro.flotar(Senal.BOTON, t + 8)
+        filtro.salir(t + 48)
+        assertEquals(Herramienta.BORRADOR, usada(Senal.BOTON, t + 48))
+        // Y sin hundirlo, nunca.
+        filtro.levantar(Senal.NADA, Senal.BOTON, t + 300)
+        assertEquals(Herramienta.LAPIZ, usada(Senal.NADA, t + 400))
+    }
+
+    @Test fun unLapizQueNuncaAvisaEnElAireTambienBorra() {
+        assertEquals(Herramienta.BORRADOR, usada(Senal.BOTON, 1000))
+        filtro.levantar(Senal.BOTON, Senal.BOTON, 1300)
+        assertEquals(Herramienta.BORRADOR, usada(Senal.BOTON, 9000))
+        assertEquals(Herramienta.LAPIZ, usada(Senal.NADA, 9500))
     }
 
     @Test fun elBotonOLaPuntaSostenidosBorran() {
@@ -46,12 +63,13 @@ class FiltroLapizTest {
     @Test fun unContactoQueParpadeaVuelveAEmpezar() {
         var t = flotar(Senal.BOTON, 1000, 100)
         t = flotar(Senal.NADA, t + 8, 0)
-        t = flotar(Senal.BOTON, t + 8, 100)
+        t = flotar(Senal.BOTON, t + 8, 16)
         assertEquals(Herramienta.LAPIZ, usada(Senal.BOTON, t + 8))
         assertEquals(2, filtro.cambios)
     }
 
-    @Test fun sinVueloPrevioSeEscribe() {
+    @Test fun siSueleAvisarEnElAireYEstaVezNoSeEscribe() {
+        flotar(Senal.NADA, 0, 100)
         assertEquals(Herramienta.LAPIZ, usada(Senal.PUNTA, 1000))
         assertEquals(Duda.SIN_VUELO, filtro.duda(Senal.PUNTA, 1000))
         assertEquals(-1L, filtro.vuelo(1000))
@@ -70,7 +88,7 @@ class FiltroLapizTest {
     @Test fun alejarseYVolverObligaAProbarDeNuevo() {
         val t = flotar(Senal.BOTON, 1000, 200)
         filtro.salir(t)
-        assertEquals(Senal.NADA, filtro.creer(Senal.BOTON, flotar(Senal.BOTON, t + 1000, 40) + 8))
+        assertEquals(Senal.NADA, filtro.creer(Senal.BOTON, flotar(Senal.BOTON, t + 1000, 16) + 8))
     }
 
     @Test fun borrarVariasVecesSeguidasNoObligaAEsperar() {
@@ -78,7 +96,7 @@ class FiltroLapizTest {
         assertEquals(Senal.BOTON, filtro.creer(Senal.BOTON, t))
         t += 300
         filtro.levantar(Senal.BOTON, Senal.BOTON, t)
-        t = flotar(Senal.BOTON, t + 8, 40)
+        t = flotar(Senal.BOTON, t + 8, 16)
         assertEquals(Senal.BOTON, filtro.creer(Senal.BOTON, t + 8))
     }
 
@@ -86,7 +104,7 @@ class FiltroLapizTest {
         var t = flotar(Senal.BOTON, 1000, 200) + 300
         filtro.levantar(Senal.BOTON, Senal.BOTON, t)
         filtro.flotar(Senal.NADA, t + 8)
-        t = flotar(Senal.BOTON, t + 16, 40)
+        t = flotar(Senal.BOTON, t + 16, 16)
         assertEquals(Senal.NADA, filtro.creer(Senal.BOTON, t + 8))
     }
 
@@ -94,15 +112,15 @@ class FiltroLapizTest {
         val t = flotar(Senal.NADA, 1000, 200) + 8
         val creida = filtro.creer(Senal.BOTON, t)
         filtro.levantar(Senal.BOTON, creida, t + 300)
-        assertEquals(Senal.NADA, filtro.creer(Senal.BOTON, flotar(Senal.BOTON, t + 308, 40) + 8))
+        assertEquals(Senal.NADA, filtro.creer(Senal.BOTON, flotar(Senal.BOTON, t + 308, 16) + 8))
     }
 
     @Test fun conLaGarantiaNiElBotonNiLaPuntaBorran() {
         for (boton in BotonLapiz.entries) for (senal in Senal.entries) for (elegida in Herramienta.entries) {
-            val usada = Ajustes(boton = boton, lapizNoBorra = true).herramientaCon(senal, elegida)
+            val usada = Ajustes(boton = boton, botonNoBorra = true).herramientaCon(senal, elegida)
             assertEquals("$boton $senal $elegida", elegida == Herramienta.BORRADOR && usada == elegida, usada == Herramienta.BORRADOR)
         }
-        assertEquals("el lazo sigue", Herramienta.LAZO, Ajustes(BotonLapiz.LAZO, lapizNoBorra = true).herramientaCon(Senal.BOTON, Herramienta.LAPIZ))
+        assertEquals("el lazo sigue", Herramienta.LAZO, Ajustes(BotonLapiz.LAZO, botonNoBorra = true).herramientaCon(Senal.BOTON, Herramienta.LAPIZ))
     }
 
     @Test fun elBotonPuedeNoHacerNada() {
@@ -130,7 +148,7 @@ class FiltroLapizTest {
         assertTrue("El borrador se eligió en la nube 3 s antes" in barra.detalle())
         assertTrue("apareció justo al tocar" in registro.anotar(Senal.BOTON, Duda.BREVE).titulo())
         assertTrue("no avisó antes" in registro.anotar(Senal.PUNTA, Duda.SIN_VUELO).titulo())
-        assertTrue("nunca borre" in registro.anotar(Senal.PUNTA).titulo())
+        assertTrue("el botón no borre" in registro.anotar(Senal.PUNTA).titulo())
         assertEquals("Escribió", registro.anotar(Senal.NADA).titulo())
         assertFalse(registro.anotar(Senal.NADA).quisoBorrar)
     }

@@ -14,12 +14,11 @@ enum class Senal(val nombre: String) {
 enum class Duda { NINGUNA, SIN_VUELO, BREVE }
 
 /**
- * Decide si se cree al lápiz cuando dice que su botón está pulsado o que está del revés. Ante la duda,
- * se escribe: una raya de más se ve y se deshace, y un borrado puede pasar sin que nadie lo note.
+ * Decide si se cree al lápiz cuando dice que su botón está pulsado o que está del revés. Hundir
+ * el botón tiene que borrar siempre; sin hundirlo, nunca.
  *
- * Vale solo si la señal ya venía sostenida en el aire. Quien quiere borrar pulsa el botón o gira el
- * lápiz antes de tocar; un falso contacto aparece justo al apoyarlo, por la presión. Sin vuelo previo
- * no hay con qué comprobarla, así que tampoco vale.
+ * Quien quiere borrar pulsa el botón antes de tocar, así que la señal ya venía en el aire. Un falso
+ * contacto aparece justo al apoyar el lápiz, por la presión: ese no vale, y se escribe.
  *
  * No conoce Android ni crea objetos: se usa al apoyar el lápiz. Tiempos en milisegundos.
  */
@@ -27,12 +26,12 @@ class FiltroLapiz {
     private var senal = Senal.NADA
     private var desde = NUNCA
 
-    /** El último aviso en el aire. */
-    private var muestra = NUNCA
-
     /** Hasta cuándo se sabe que estaba cerca. Muy quieto deja de avisar, pero Android dice cuándo se va o toca. */
     private var cerca = NUNCA
     private var enElAire = false
+
+    /** Este lápiz avisa cuando está en el aire. Si no lo hace nunca, no se le puede exigir. */
+    private var vuela = false
 
     /** El toque anterior ya se aceptó con esta señal y no se ha interrumpido: no hay que probarla otra vez. */
     private var probada = false
@@ -52,7 +51,7 @@ class FiltroLapiz {
             empezar(nueva, t)
         }
         enElAire = true
-        muestra = t
+        vuela = true
         cerca = t
     }
 
@@ -70,11 +69,10 @@ class FiltroLapiz {
 
     /** Qué objeción hay a [nueva] si el lápiz toca en este momento. */
     fun duda(nueva: Senal, t: Long): Duda = when {
-        nueva == Senal.NADA -> Duda.NINGUNA
+        nueva == Senal.NADA || !vuela -> Duda.NINGUNA
         t - cerca > HUECO -> Duda.SIN_VUELO
         nueva != senal -> Duda.BREVE
-        // Cuenta hasta el último aviso en el aire, no hasta el toque: una sola muestra no prueba nada.
-        probada || muestra - desde >= SOSTENIDA -> Duda.NINGUNA
+        probada || cerca - desde >= SOSTENIDA -> Duda.NINGUNA
         else -> Duda.BREVE
     }
 
@@ -88,7 +86,6 @@ class FiltroLapiz {
         vueloDesde = t
         cambios = 0
         enElAire = false
-        muestra = t
         cerca = t
     }
 
@@ -96,11 +93,14 @@ class FiltroLapiz {
     fun vuelo(t: Long) = if (t - cerca > HUECO) -1 else t - vueloDesde
 
     /** Cuánto llevaba en el aire con la última señal. */
-    fun sostenida(t: Long) = if (t - cerca > HUECO) 0 else muestra - desde
+    fun sostenida(t: Long) = if (t - cerca > HUECO) 0 else cerca - desde
 
     companion object {
-        /** Más que un rebote del contacto y menos de lo que se tarda en pulsar y bajar la mano. */
-        const val SOSTENIDA = 120L
+        /**
+         * Más que un rebote del contacto y menos que pulsar y tocar lo más deprisa posible. Con 120 (0.16.0)
+         * el botón podía no borrar.
+         */
+        const val SOSTENIDA = 30L
 
         /** Si pasó más que esto desde que dejó de flotar, lo de antes ya no cuenta. */
         const val HUECO = 200L
@@ -115,7 +115,7 @@ fun Ajustes.herramientaCon(senal: Senal, elegida: Herramienta): Herramienta {
         Senal.PUNTA -> Herramienta.BORRADOR
         Senal.BOTON -> boton.herramienta
     }
-    return if (pedida == null || pedida == Herramienta.BORRADOR && lapizNoBorra) elegida else pedida
+    return if (pedida == null || pedida == Herramienta.BORRADOR && botonNoBorra) elegida else pedida
 }
 
 /**
@@ -142,7 +142,10 @@ class RegistroLapiz(capacidad: Int = 40) {
         var elegida = Herramienta.LAPIZ
         var usada = Herramienta.LAPIZ
         var ajuste = BotonLapiz.NADA
-        var lapizNoBorra = false
+        var botonNoBorra = false
+
+        /** Todos los botones que dice Android, también los que la app no usa. */
+        var botones = 0
 
         /** Dónde se eligió el borrador la última vez y cuánto hacía, o -1 si nadie lo eligió. */
         var borradorDesde = ""
@@ -199,7 +202,7 @@ fun RegistroLapiz.Toque.titulo(): String {
     return when {
         duda == Duda.SIN_VUELO -> "$hizo. Se ignoró $aviso: el lápiz no avisó antes de tocar"
         duda == Duda.BREVE -> "$hizo. Se ignoró $aviso: apareció justo al tocar"
-        else -> "$hizo. Se ignoró $aviso: tienes puesto que el lápiz nunca borre"
+        else -> "$hizo. Se ignoró $aviso: tienes puesto que el botón no borre"
     }
 }
 
@@ -207,7 +210,7 @@ fun RegistroLapiz.Toque.detalle(): String = buildList {
     if (conDedo) add("Fue con el dedo")
     else {
         add(if (vuelo < 0) "En el aire: sin avisos" else "En el aire: $vuelo ms, los últimos $sostenida ms igual; cambios: $cambiosAntes")
-        add("Al tocar: ${senal.nombre}")
+        add("Al tocar: ${senal.nombre} (botones: $botones)")
         if (dura >= 0) {
             val cambios = if (cambiosDurante == 0) "el botón no cambió" else "cambios del botón: $cambiosDurante"
             add("Durante $dura ms: $cambios; al soltar, ${alSoltar.nombre}")

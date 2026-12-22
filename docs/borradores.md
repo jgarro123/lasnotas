@@ -18,24 +18,25 @@ El botón y la punta de borrador del lápiz usan las mismas opciones, si se les 
 
 ## Que el lápiz no borre sin querer
 
-Se borra por tres caminos: el borrador elegido en la barra o la nube, el botón y la punta. Hasta la 0.15.0, los dos últimos se decidían con **el primer aviso del toque**: un falso contacto de un instante bastaba para borrar. La regla está en `FiltroLapiz.kt`, sin Android, y **ante la duda se escribe**.
+Se borra por tres caminos: el borrador elegido en la barra o la nube, el botón y la punta. Hasta la 0.15.0, los dos últimos se decidían con **el primer aviso del toque**: un falso contacto de un instante bastaba para borrar. La regla está en `FiltroLapiz.kt`, sin Android, y debe cumplir dos cosas: **con cualquier pincel elegido, hundir el botón borra; sin hundirlo, nunca**.
 
 | Qué dice el lápiz | Qué se hace |
 |---|---|
-| Botón o punta sostenidos en el aire al menos 120 ms, y también al tocar | Se le cree |
+| Botón o punta ya en el aire, al menos 30 ms antes de tocar | Se le cree |
 | Aparece justo al tocar, o parpadea | Se escribe |
-| No avisó en el aire (o hace más de 200 ms que se fue) | Se escribe: no hay con qué comprobarlo |
+| Suele avisar en el aire, pero esta vez no (o hace más de 200 ms que se fue) | Se escribe |
+| Nunca avisa en el aire | Se le cree: exigirlo dejaría el botón sin uso |
 | Vuelve a tocar sin soltar el botón | Se le cree sin esperar otra vez |
 | Se suelta el botón a mitad | Se deja de borrar ahí. Rodeando, se anula, salvo que se suelte en los últimos 150 ms |
 
-- **Por qué 120 ms:** es más que un rebote del contacto y menos que pulsar y bajar la mano. Es una elección razonada, sin medir con el lápiz de Juan. La cuenta va hasta el último aviso en el aire, así que una sola muestra nunca basta.
+- **Por qué 30 ms:** es más que un rebote del contacto y menos que pulsar y tocar deprisa. La 0.16.0 pedía 120 y Juan se quedó sin poder borrar con el botón. Sin medir con su lápiz.
 - **La punta sigue la misma regla.** Hay lápices que avisan de su botón como si fuera la punta: no se distinguen, y no hace falta.
 - **El círculo del borrador** aparece en el aire solo cuando ya se le cree: si se ve, va a borrar. Rodeando no hay círculo.
 - **Si la punta no convence y se escribe,** la tinta recibe una copia de cada aviso que dice «lápiz», para no perder la presión. Un lápiz normal no pasa por ahí.
-- **Garantía:** «El lápiz nunca borra solo», en Lápiz y gestos. Con eso, ni el botón ni la punta borran. El botón también puede no hacer nada.
+- **Último recurso:** «Apagar el borrado con el botón», en Lápiz y gestos. Con eso, ni el botón ni la punta borran. Viene apagado. En la 0.16.0 se llamaba «El lápiz nunca borra solo» y se entendía al revés: al actualizar vuelve a apagado.
 - **Deshacer:** lo borrado en un toque vuelve con un solo paso.
 
-**Límite.** Si el botón se pulsa de verdad al agarrar el lápiz, la app recibe lo mismo que cuando se pulsa a propósito. Eso solo lo evita la garantía.
+**Límite.** Si el botón se pulsa de verdad al agarrar el lápiz, la app recibe lo mismo que cuando se pulsa a propósito. Eso solo lo evita el último recurso.
 
 **Diagnóstico.** «Ver los últimos toques del lápiz», en el mismo sitio, dice de los últimos 40 qué avisó el lápiz en el aire, al tocar y al soltar, qué se hizo y por qué camino. Está solo en memoria y no guarda nada de lo escrito.
 

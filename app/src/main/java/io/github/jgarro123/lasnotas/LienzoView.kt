@@ -567,7 +567,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             it.elegida = pagina.herramienta
             it.usada = usada
             it.ajuste = pagina.ajustes.boton
-            it.lapizNoBorra = pagina.ajustes.lapizNoBorra
+            it.botonNoBorra = pagina.ajustes.botonNoBorra
+            it.botones = evento.buttonState
         }
     }
 
