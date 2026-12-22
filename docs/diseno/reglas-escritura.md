@@ -41,7 +41,7 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 
 ## Los pinceles
 
-Cada uno son dos imágenes en `res/drawable-nodpi`: `pincel_x_tinta`, que toma el color, y encima `pincel_x`, el cuerpo. Los originales están en [pinceles/](pinceles/). Se hicieron con una IA de imágenes: antes de publicar hay que confirmar que permite usarlos en una app pública.
+Cada uno son dos imágenes en `res/drawable-nodpi`: `pincel_x_tinta`, que toma el color, y encima `pincel_x`, el cuerpo. Los originales están en [pinceles/](pinceles/). Son imágenes creadas con Codex, de OpenAI. Sus [condiciones](https://openai.com/policies/row-terms-of-use/), consultadas el 22-12-2026, dejan lo generado en manos de quien lo pide; no se pueden presentar como hechas por una persona.
 
 ## Lo que no se puede romper
 
