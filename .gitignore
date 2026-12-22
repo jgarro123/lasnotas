@@ -1,0 +1,23 @@
+# Material de estudio local: NUNCA al repositorio (es público)
+/work/
+/outputs/
+/notein.zip
+
+# Compilados
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.aab
+/dist-publicar/
+
+# Secretos de firma: NUNCA al repositorio
+*.jks
+*.keystore
+keystore.properties
+
+# Editores y configuración local
+.idea/
+*.iml
+.claude/

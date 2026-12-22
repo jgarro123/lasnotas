@@ -1,0 +1,3 @@
+#!/bin/sh
+# Antes de cada commit: bloquea credenciales y material que no debe ser público.
+node scripts/revisar-secretos.mjs || exit 1
