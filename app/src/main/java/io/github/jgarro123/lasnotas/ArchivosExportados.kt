@@ -108,10 +108,13 @@ class FalloAlExportar(mensaje: String, causa: Throwable? = null) : Exception(men
 
 fun mensajeDeFallo(error: Throwable): String = when {
     error is FalloAlExportar -> error.message.orEmpty()
-    generateSequence(error) { it.cause }.take(10).any { e -> SIN_ESPACIO.any { it in e.message.orEmpty() } } ->
+    faltaEspacio(error) ->
         "No hay espacio suficiente. Libera algo de espacio y vuelve a intentarlo."
     else -> "No se pudo exportar: ${error.message ?: "error desconocido"}. Tus notas no han cambiado."
 }
+
+fun faltaEspacio(error: Throwable) =
+    generateSequence(error) { it.cause }.take(10).any { e -> SIN_ESPACIO.any { it in e.message.orEmpty() } }
 
 /** Así nombra Android el disco lleno y la cuota agotada. */
 private val SIN_ESPACIO = listOf("ENOSPC", "EDQUOT", "No space left")

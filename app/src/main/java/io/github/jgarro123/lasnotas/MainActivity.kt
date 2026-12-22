@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private val pagina: Pagina by viewModels()
     private val libreta: Libreta by viewModels()
     private val exportacion: Exportacion by viewModels()
+    private val actualizador: Actualizador by viewModels()
     private val entregaPdf = EntregaPdf(this) { exportacion }
     private lateinit var lienzo: LienzoView
     private lateinit var barra: View
@@ -83,7 +84,7 @@ class MainActivity : ComponentActivity() {
             addView(zona)
         }
         // Los cuadernos tapan el editor en vez de reemplazarlo: así el lápiz ya está listo al abrir una hoja.
-        val cuadernos = compose { PantallaCuadernos(libreta, pagina, exportacion) }.apply { isClickable = true }
+        val cuadernos = compose { PantallaCuadernos(libreta, pagina, exportacion, actualizador) }.apply { isClickable = true }
         setContentView(
             FrameLayout(this).apply {
                 addView(editor, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Para actualizarse a sí misma. La persona lo permite en los ajustes y confirma cada instalación. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Desde Android 11, sin esto no se puede comprobar la firma de MI lector ni volver a él. -->
     <queries>
@@ -40,6 +42,10 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/exportados" />
         </provider>
+        <!-- Aquí avisa el instalador de Android de cómo va la actualización. -->
+        <receiver
+            android:name=".AvisosInstalador"
+            android:exported="false" />
         <!-- Sin permiso de Android a propósito: las dos apps tienen claves distintas. Él mismo comprueba quién llama. -->
         <provider
             android:name=".ProveedorLector"
