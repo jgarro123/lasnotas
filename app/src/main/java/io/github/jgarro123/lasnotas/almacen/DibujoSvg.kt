@@ -1,7 +1,6 @@
 package io.github.jgarro123.lasnotas.almacen
 
 import io.github.jgarro123.lasnotas.TipoPincel
-import io.github.jgarro123.lasnotas.aBrush
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -49,9 +48,6 @@ object ContornoSimple : Contornos {
     }
 }
 
-/** La transparencia que [aBrush] da al resaltador; el color guardado es opaco. */
-private const val ALFA_RESALTADOR = 0x73
-
 /** La página como imagen que abre cualquier navegador. Se puede rehacer: el original son los puntos. */
 fun dibujarSvg(pagina: ContenidoPagina, contornos: Contornos): String = buildString {
     val ancho = numero(pagina.ancho)
@@ -63,9 +59,9 @@ fun dibujarSvg(pagina: ContenidoPagina, contornos: Contornos): String = buildStr
     for (trazo in debajo + encima) {
         val formas = contornos.de(trazo).filter { it.size >= 6 }
         if (formas.isEmpty()) continue
-        val argb = trazo.pincel.ajuste.color
+        val argb = trazo.pincel.ajuste.colorVisible
         append("<path fill=\"#").append((argb and 0xFFFFFF).toString(16).padStart(6, '0')).append('"')
-        val alfa = if (trazo.esResaltador) ALFA_RESALTADOR else argb ushr 24
+        val alfa = argb ushr 24
         if (alfa < 255) append(" fill-opacity=\"").append(numero(alfa / 255f)).append('"')
         append(" d=\"")
         for (forma in formas) {

@@ -143,6 +143,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(evento: MotionEvent): Boolean {
         if (esDeOtroDispositivo(evento)) return true
+        Escritura.marcar()
         predictor.record(evento)
         when (evento.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> alBajar(evento)

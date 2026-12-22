@@ -12,24 +12,6 @@ import androidx.lifecycle.AndroidViewModel
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
-import io.github.jgarro123.lasnotas.almacen.hiloDeGuardado
-import io.github.jgarro123.lasnotas.almacen.leerOCrearDispositivoId
-import java.io.File
-
-/**
- * Uno solo para toda la app, aunque Android cierre y vuelva a crear la pantalla: dos almacenes
- * abiertos a la vez sobre los mismos archivos se pisarían.
- */
-private object Disco {
-    val hilo = hiloDeGuardado()
-    private var almacen: AlmacenNotas? = null
-
-    /** Solo desde [hilo]. Si falla, se reintenta la próxima vez. */
-    fun abrir(contexto: Context): AlmacenNotas = almacen ?: AlmacenNotas(
-        File(contexto.filesDir, "notas"),
-        leerOCrearDispositivoId(File(contexto.noBackupFilesDir, "dispositivo")),
-    ).also { almacen = it }
-}
 
 /** Los cuadernos y carpetas, y qué se está viendo de ellos. */
 class Libreta(app: Application) : AndroidViewModel(app) {
@@ -71,7 +53,16 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     fun irA(paginaId: String, pagina: Pagina) = dejar(pagina) { abrir(pagina) { paginaId } }
 
-    fun cerrarCuaderno(pagina: Pagina) = dejar(pagina) { pagina.mostrar(null) }
+    fun cerrarCuaderno(pagina: Pagina) = dejar(pagina) {
+        pagina.mostrar(null)
+        Drive.programar(getApplication())
+    }
+
+    /** Junta las notas de Drive con las de aquí. Ocupa la libreta entera: nadie puede escribir mientras tanto. */
+    fun recuperar(contexto: Context) = enDisco({ Drive.recuperar(contexto.applicationContext, it) }) {
+        aviso = Drive.mensaje(it)
+        Drive.programar(getApplication())
+    }
 
     /** La manda a la papelera y muestra la vecina o, si era la única, vuelve a los cuadernos. */
     fun borrarPagina(id: String, vecina: String?, pagina: Pagina) = dejar(pagina) {

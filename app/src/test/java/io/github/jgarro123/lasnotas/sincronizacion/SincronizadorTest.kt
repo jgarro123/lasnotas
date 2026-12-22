@@ -256,4 +256,28 @@ class SincronizadorTest {
         assertEquals(Resultado.ActualizarApp, a.sincronizar())
         assertTrue(remoto.subidas.isEmpty())
     }
+
+    @Test
+    fun `el PDF reune las paginas del cuaderno y solo se rehace si cambian`() {
+        fun ciclo(seguir: () -> Boolean = { true }) = Sincronizador(
+            a.almacen, remoto, a.archivoEstado, puedeSeguir = seguir,
+            pdf = { paginas -> paginas.joinToString("/") { p -> p.trazos.joinToString(",") { it.id } }.toByteArray() },
+        ).sincronizar()
+        val p = a.paginaCon("x")
+        val cuaderno = a.almacen.biblioteca.paginas.getValue(p).cuadernoId
+        val q = a.almacen.crearPagina(cuaderno).id
+        a.escribir(q, "y", "z")
+        ciclo()
+        assertEquals("x/y,z", String(remoto.datos(Rutas.pdf(cuaderno))))
+        remoto.subidas.clear()
+        ciclo()
+        assertEquals(emptyList<String>(), remoto.subidas)
+
+        a.almacen.borrarPagina(q)
+        var turnos = 2 // la biblioteca y el inicio del PDF; al leer la página ya se está escribiendo
+        assertEquals(Resultado.Pausado(1), ciclo { turnos-- > 0 })
+        assertEquals("x/y,z", String(remoto.datos(Rutas.pdf(cuaderno))))
+        assertEquals(Resultado.Terminado(1, emptyList()), ciclo())
+        assertEquals("x", String(remoto.datos(Rutas.pdf(cuaderno))))
+    }
 }

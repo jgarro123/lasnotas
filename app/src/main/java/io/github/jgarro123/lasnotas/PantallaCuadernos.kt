@@ -85,6 +85,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina) {
 
 @Composable
 private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina) {
+    var verDrive by remember { mutableStateOf(false) }
     var dialogo by remember { mutableStateOf<Dialogo?>(null) }
     val carpetas = remember(biblioteca, libreta.carpeta) { biblioteca.carpetasEn(libreta.carpeta) }
     val cuadernos = remember(biblioteca, libreta.carpeta) { biblioteca.cuadernosEn(libreta.carpeta) }
@@ -102,6 +103,7 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina) 
                 }
             }
         }
+        TextButton({ verDrive = true }) { Text(if (Drive.pideRecuperar) "Drive: revisar" else "Drive") }
         TextButton({ libreta.enPapelera = true }) { Text("Papelera") }
         OutlinedButton({ dialogo = Dialogo.NuevaCarpeta }) { Text("Nueva carpeta") }
         Button({ dialogo = Dialogo.NuevoCuaderno }) { Text("Nuevo cuaderno") }
@@ -131,6 +133,7 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina) 
         }
     }
 
+    if (verDrive) DialogoDrive(libreta) { verDrive = false }
     val cerrar = { dialogo = null }
     when (val d = dialogo) {
         null -> Unit

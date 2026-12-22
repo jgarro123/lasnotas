@@ -76,6 +76,10 @@ dependencies {
     implementation("androidx.ink:ink-strokes:1.0.0")
     implementation("androidx.input:input-motionprediction:1.0.1")
 
+    // Google Drive: permiso de la cuenta y subidas en segundo plano.
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
+    implementation("androidx.work:work-runtime:2.12.0")
+
     testImplementation("junit:junit:4.13.2")
     // En las pruebas del PC, org.json de Android es un cascarón vacío: hace falta el real.
     testImplementation("org.json:json:20250517")

@@ -22,7 +22,7 @@ class RemotoFalso(var cuentaActual: String = "cuenta") : AlmacenRemoto {
     override fun leer(id: String): ByteArray = archivos.getValue(id).let { antesDeLeer(it.ruta); it.datos }
     override fun reservarIds(cantidad: Int) = List(cantidad) { "drive-${siguiente++}" }
 
-    override fun guardar(id: String, ruta: String, datos: ByteArray): ArchivoRemoto {
+    override fun guardar(id: String, ruta: String, nombre: String, datos: ByteArray): ArchivoRemoto {
         antesDeGuardar(ruta)
         archivos[id]?.let { it.datos = datos } ?: archivos.put(id, Archivo(ruta, datos))
         subidas += ruta

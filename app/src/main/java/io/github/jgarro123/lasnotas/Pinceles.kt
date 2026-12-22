@@ -20,6 +20,9 @@ enum class TipoPincel(val nombre: String, val grosores: ClosedFloatingPointRange
  * guardar sin depender de sus cambios, y cada trazo recuerda con qué se hizo.
  */
 data class AjustePincel(val tipo: TipoPincel, val color: Int = tipo.color, val grosor: Float = tipo.inicial) {
+    /** El color con su transparencia. El resaltador siempre es translúcido, aunque el guardado sea opaco. */
+    val colorVisible get() = if (tipo == TipoPincel.RESALTADOR) color and 0x00FFFFFF or 0x73000000 else color
+
     fun aJson(): JSONObject = JSONObject()
         .put("tipo", tipo.name)
         .put("color", "#%08X".format(color))
@@ -91,8 +94,7 @@ private val familias: Map<TipoPincel, BrushFamily> by lazy {
 /** Convierte nuestros datos en el pincel que entiende androidx.ink. */
 fun AjustePincel.aBrush(): Brush = Brush.createWithColorIntArgb(
     family = familias.getValue(tipo),
-    // El resaltador siempre es translúcido, sea cual sea el color elegido.
-    colorIntArgb = if (tipo == TipoPincel.RESALTADOR) color and 0x00FFFFFF or 0x73000000 else color,
+    colorIntArgb = colorVisible,
     size = grosor,
     epsilon = 0.05f,
 )

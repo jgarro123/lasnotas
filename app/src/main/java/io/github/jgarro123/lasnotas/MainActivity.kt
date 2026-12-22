@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pedirPantallaRapida()
+        Drive.iniciar(this)
         pagina.cargarEstuche { preferencias.getString(CLAVE_ESTUCHE, null) }
 
         lienzo = LienzoView(this, pagina)
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         pagina.hoja?.consolidar()
+        if (!isChangingConfigurations) Drive.programar(applicationContext)
         super.onStop()
     }
 

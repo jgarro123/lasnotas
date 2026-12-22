@@ -3,9 +3,12 @@ package io.github.jgarro123.lasnotas
 import android.util.Log
 import androidx.ink.brush.ExperimentalInkCustomBrushApi
 import androidx.ink.brush.InputToolType
+import androidx.ink.geometry.MutableVec
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.ink.strokes.StrokeInput
+import io.github.jgarro123.lasnotas.almacen.ContornoSimple
+import io.github.jgarro123.lasnotas.almacen.Contornos
 import io.github.jgarro123.lasnotas.almacen.Entrada
 import io.github.jgarro123.lasnotas.almacen.Puntos
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
@@ -72,6 +75,25 @@ fun TrazoGuardado.aTrazo(): Trazo? = try {
 } catch (e: IllegalArgumentException) {
     Log.w("Tinta", "Trazo $id sin dibujar", e)
     null
+}
+
+/** La forma exacta que dibuja androidx.ink, para que la copia se vea igual que en la tableta. */
+object ContornoTinta : Contornos {
+    override fun de(trazo: TrazoGuardado): List<FloatArray> {
+        val forma = trazo.aTrazo()?.tinta?.shape ?: return ContornoSimple.de(trazo)
+        val punto = MutableVec()
+        return (0 until forma.getRenderGroupCount()).flatMap { grupo ->
+            (0 until forma.getOutlineCount(grupo)).map { linea ->
+                FloatArray(forma.getOutlineVertexCount(grupo, linea) * 2).also { salida ->
+                    for (i in 0 until salida.size / 2) {
+                        forma.populateOutlinePosition(grupo, linea, i, punto)
+                        salida[i * 2] = punto.x
+                        salida[i * 2 + 1] = punto.y
+                    }
+                }
+            }
+        }
+    }
 }
 
 private const val INCLINACION_MAXIMA = (PI / 2).toFloat()

@@ -1,6 +1,6 @@
 # Carpetas, guardado y Google Drive
 
-Diseño del guardado de Las notas (21-12-2026). El guardado local ya está conectado al lienzo. La lógica de sincronización está construida y probada, pero **todavía no está conectada a Google**: ver [§9](#9-qué-falta).
+Diseño del guardado de Las notas (21-12-2026). El guardado local ya está conectado al lienzo. La copia en Google Drive está construida y probada contra un Drive simulado. **Solo funciona después de crear el cliente de [§8](#8-google-cloud-lo-que-tienes-que-hacer-tú).**
 
 ## 1. Decisiones principales
 
@@ -112,7 +112,7 @@ El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aprox
 ```
 Las notas/
   datos/     biblioteca.json.gz · {paginaId}.json.gz · {paginaId}.svg
-  PDF/       Nombre del cuaderno.pdf        (cuando exista esa función)
+  PDF/       Nombre del cuaderno.pdf
 ```
 
 La app reconoce cada archivo por su id de Drive y por `appProperties.ruta` (por ejemplo, `paginas/{id}.json.gz`), no por el nombre visible: moverlo o renombrarlo en Drive no rompe nada.
@@ -128,7 +128,7 @@ La app reconoce cada archivo por su id de Drive y por `appProperties.ruta` (por 
 - Los identificadores de Drive se reservan y anotan antes de subir: si se corta la red, repetir no crea duplicados.
 - Nunca borra en Drive. La interfaz `AlmacenRemoto` ni siquiera ofrece esa operación.
 
-**Cuándo:** al salir de una página, al ir la app a segundo plano y cada pocos minutos de inactividad.
+**Cuándo:** al cerrar un cuaderno, al ir la app a segundo plano y con «Sincronizar ahora». La ejecuta WorkManager, que espera a que haya wifi y sigue aunque la app no esté a la vista. Al final rehace el PDF de los cuadernos que cambiaron. Los PDF de cuadernos en la papelera se quedan en Drive.
 
 ### Recuperar (tablet nueva o reinstalación)
 
@@ -161,7 +161,7 @@ Solo planteado; no hay nada construido.
 
 Usa tu cuenta personal, la del Drive donde quieres las notas. Es gratis.
 
-**1. Elige el proyecto.** En <https://console.cloud.google.com/>, usa `MI lector` o crea `Las notas` ([decisión 1](#10-decisiones-para-ti)). En `MI lector`, los pasos 2 a 4 ya deberían estar hechos.
+**1. Elige el proyecto.** En <https://console.cloud.google.com/>, usa `MI lector` o crea `Las notas` ([decisión tomada](#10-decisiones-tomadas): `MI lector`). En `MI lector`, los pasos 2 a 4 ya deberían estar hechos.
 
 **2. Activa Drive.** ☰ → APIs y servicios → Biblioteca → **Google Drive API** → Habilitar.
 
@@ -169,16 +169,16 @@ Usa tu cuenta personal, la del Drive donde quieres las notas. Es gratis.
 
 **4. Publica la app.** Público → **Publicar app**, hasta ver «En producción». En modo de prueba, el permiso caduca cada 7 días.
 
-**5. Obtén la huella SHA-1** de la clave de firma. No es secreta: viaja en cada APK. La forma más sencilla no pide contraseña. Descarga el APK de la [última versión](https://github.com/jgarro123/lasnotas/releases/latest) y, cambiando la ruta del archivo, ejecuta:
+**5. La huella SHA-1** de la app publicada es esta. No es secreta: viaja en cada APK.
 
-```powershell
-& "C:\Android\Sdk\build-tools\37.0.0\apksigner.bat" verify --print-certs "$HOME\Downloads\lasnotas-0.2.0.apk"
+```
+71:C8:06:09:8C:6A:32:85:29:51:F5:2E:A9:2B:2B:6A:01:EB:47:F7
 ```
 
-Copia el valor de «certificate SHA-1 digest». La consola lo pide en mayúsculas y separado por dos puntos (`AB:CD:…`). Con la clave a mano, esta otra orden lo muestra ya con ese formato, y pide la contraseña:
+Para comprobarla con cualquier APK publicado:
 
 ```powershell
-keytool -list -v -keystore "$HOME\.lasnotas\lasnotas-release.jks"
+& "C:\Android\Sdk\build-tools\37.0.0\apksigner.bat" verify --print-certs "$HOME\Downloads\lasnotas-0.4.0.apk"
 ```
 
 **6. Crea el cliente.** Google Auth Platform → Clientes → Crear cliente:
@@ -207,24 +207,22 @@ Si algún día cambia la clave de firma, hay que crear otro cliente con la huell
 - `Tinta.kt` convierte entre `androidx.ink` y `Puntos`. Al leer corrige lo que el redondeo pudo sacar de rango, porque la biblioteca rechazaría el trazo entero.
 - Se consolida al cambiar de página y al salir de la app. Si algo no se pudo guardar, la barra lo muestra y la app pregunta antes de salir de la página.
 
-Falta: que el SVG tome el contorno de `Stroke.shape` (`Contornos`), avisar a `puedeSeguir` cuando haya un trazo en curso, reordenar páginas y mostrar miniaturas.
+Falta: reordenar páginas y mostrar miniaturas.
 
-### Conectar Drive
+### Cómo está conectado Drive
 
-1. `RemotoDrive`, la implementación real de `AlmacenRemoto`. `guardar` crea con el id reservado y, si Drive responde 409, actualiza. Hasta 5 MB sirve una subida simple; por encima, por partes.
-2. Inicio de sesión con `com.google.android.gms:play-services-auth`.
-3. Lanzar los ciclos y mostrar un estado pequeño: al día, sincronizando, sin conexión o revisar.
-4. PDF por cuaderno.
+- `RemotoDrive` es el `AlmacenRemoto` real. Crea con un id reservado; si Drive responde 409, actualiza. Reconoce sus archivos por la propiedad `lasnotas` e ignora los de otras apps.
+- `Drive.kt` pide el permiso a Google Play Services, programa la tarea y guarda el estado. La llave dura una hora y no se escribe en disco.
+- `ContornoTinta` da al SVG y al PDF la misma forma que dibuja el lienzo.
+- «Desconectar» solo olvida la cuenta en la tablet. No retira el permiso en Google, porque podría desconectar también MI lector.
 
-Falta además medir en la tablet que guardar no altera el retraso del lápiz, con una página llena.
+Falta comprobar en la tablet: el permiso real, la primera copia, el aspecto del PDF y que sincronizar no altere el retraso del lápiz. Después, el visor.
 
-## 10. Decisiones para ti
+## 10. Decisiones tomadas
 
-1. **¿Proyecto de Google propio o el de MI lector?** Recomiendo **el de MI lector**: facilita que el lector vea estas notas. A cambio, la pantalla de permiso dirá «MI lector» y desconectar una app puede desconectar la otra. Cambiar después exige volver a subir todo desde la tablet, sin perder nada.
-2. **¿Carpeta visible u oculta en Drive?** Recomiendo la visible.
-3. **¿Cómo quieres ver las notas al principio?** Recomiendo PDF en Drive y luego el visor.
-4. **¿Cuánto dura la papelera?** Recomiendo que no se vacíe sola: solo cuando tú lo pidas.
-5. **¿Sincronizar solo con wifi?** Recomiendo que sí, con opción de permitir datos móviles.
+El 21-12-2026 se eligió: el mismo proyecto de Google de MI lector, una carpeta visible, PDF primero y visor después, papelera que solo se vacía a petición y sincronizar solo con wifi, con opción de usar datos móviles.
+
+Cambiar de proyecto después exige volver a subir todo desde la tablet, sin perder nada.
 
 ## Fuentes
 

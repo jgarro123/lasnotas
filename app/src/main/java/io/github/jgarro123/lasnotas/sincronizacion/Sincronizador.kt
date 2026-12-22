@@ -3,6 +3,7 @@ package io.github.jgarro123.lasnotas.sincronizacion
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.ArchivoDanado
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
+import io.github.jgarro123.lasnotas.almacen.ContenidoPagina
 import io.github.jgarro123.lasnotas.almacen.ContornoSimple
 import io.github.jgarro123.lasnotas.almacen.Contornos
 import io.github.jgarro123.lasnotas.almacen.Formato
@@ -15,6 +16,7 @@ object Rutas {
     const val BIBLIOTECA = "biblioteca.json.gz"
     fun trazos(paginaId: String) = "paginas/$paginaId.json.gz"
     fun dibujo(paginaId: String) = "dibujos/$paginaId.svg"
+    fun pdf(cuadernoId: String) = "pdf/$cuadernoId.pdf"
 
     private val TRAZOS = Regex("paginas/([A-Za-z0-9_-]{1,100})\\.json\\.gz")
     fun paginaDe(ruta: String) = TRAZOS.matchEntire(ruta)?.groupValues?.get(1)
@@ -49,10 +51,20 @@ class Sincronizador(
     private val versionDibujo: Int = 1,
     /** Se consulta entre archivo y archivo: false mientras se esté escribiendo. */
     private val puedeSeguir: () -> Boolean = { true },
+    /** Crea el PDF de un cuaderno. Las páginas se leen de una en una, según se piden. */
+    private val pdf: ((Sequence<ContenidoPagina>) -> ByteArray)? = null,
 ) {
     private val estado = EstadoSync(archivoEstado)
 
-    private class Subida(val ruta: String, val marca: String, val datos: () -> Preparada?)
+    private class Subida(
+        val ruta: String,
+        val marca: String,
+        val nombre: String = ruta.substringAfterLast('/'),
+        val datos: () -> Preparada?,
+    )
+
+    /** Se volvió a escribir a mitad de un PDF. */
+    private class Interrumpida : Exception()
     private class Preparada(val marca: String, val datos: ByteArray)
 
     @Synchronized
@@ -113,8 +125,8 @@ class Sincronizador(
                 avisos += "Una página de Drive no se pudo descargar: ${e.message}"
             }
         }
-        // Los dibujos se vuelven a generar sobre los mismos archivos.
-        existentes.filter { it.ruta.startsWith("dibujos/") }.forEach { entradas[it.ruta] = EstadoSync.Entrada(it.id) }
+        // Los dibujos y los PDF se vuelven a generar sobre los mismos archivos.
+        existentes.filter { it.ruta.startsWith("dibujos/") || it.ruta.startsWith("pdf/") }.forEach { entradas[it.ruta] = EstadoSync.Entrada(it.id) }
 
         avisos += almacen.incorporarBiblioteca(principal?.second ?: Biblioteca(), versiones)
         estado.entradas.clear()
@@ -170,6 +182,23 @@ class Sincronizador(
         val marca = "r${biblioteca.revision}"
         return paginas + Subida(Rutas.BIBLIOTECA, marca) {
             Preparada(marca, Formato.comprimir(Formato.biblioteca(biblioteca, almacen.dispositivoId)))
+        } + pdfDe(biblioteca)
+    }
+
+    /** Un PDF por cuaderno a la vista. Al final: es una comodidad, y lo importante ya está a salvo. */
+    private fun pdfDe(biblioteca: Biblioteca): List<Subida> {
+        val crear = pdf ?: return emptyList()
+        return biblioteca.cuadernos.values.filter(biblioteca::visible).sortedBy { it.id }.mapNotNull { cuaderno ->
+            val paginas = biblioteca.paginasDe(cuaderno.id).filter { it.versionContenido > 0 }
+            if (paginas.isEmpty()) return@mapNotNull null
+            val contenido = paginas.joinToString(prefix = "$versionDibujo ${cuaderno.nombre} ") { "${it.id}:${it.versionContenido}" }
+            val marca = huella(contenido.toByteArray())
+            Subida(Rutas.pdf(cuaderno.id), marca, "${cuaderno.nombre}.pdf") {
+                Preparada(marca, crear(paginas.asSequence().mapNotNull { p ->
+                    if (!puedeSeguir()) throw Interrumpida()
+                    almacen.paginaLista(p.id)?.let { Formato.leerPagina(it.datos) }
+                }))
+            }
         }
     }
 
@@ -200,11 +229,13 @@ class Sincronizador(
                     val lista = s.datos() ?: throw ArchivoDanado("${s.ruta} no está en la tableta o")
                     val id = estado.entradas.getValue(s.ruta).id
                     val esperada = huella(lista.datos)
-                    if (remoto.guardar(id, s.ruta, lista.datos).huella != esperada) {
+                    if (remoto.guardar(id, s.ruta, s.nombre, lista.datos).huella != esperada) {
                         throw ErrorRemoto("Drive no confirmó ${s.ruta}.")
                     }
                     estado.entradas[s.ruta] = EstadoSync.Entrada(id, lista.marca, esperada)
                     if (++subidos % 20 == 0) estado.guardar()
+                } catch (_: Interrumpida) {
+                    return Resultado.Pausado(subidos)
                 } catch (e: ErrorRemoto) {
                     avisos += e.message.orEmpty()
                 } catch (e: ArchivoDanado) {
