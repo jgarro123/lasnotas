@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Las notas: muestra de animaciones</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#ececec;color:#000;font:400 16px/1.5 Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* Mandos de la muestra: no son parte de la app */
+#mandos{display:flex;flex-wrap:wrap;gap:8px 28px;padding:14px 24px;align-items:center}
+#mandos div{display:flex;flex-wrap:wrap;gap:4px}
+#mandos button{height:44px;padding:0 14px;border-radius:99px}
+#mandos button[aria-pressed=true]{background:#000;color:#fff}
+#marco{margin:0 auto;overflow:hidden;border-radius:14px;position:relative}
+#notas{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
+#notas h2{font-weight:300;font-size:32px;letter-spacing:-.03em;margin:0 0 20px}
+#notas p{border-top:1px solid #000;margin:0;padding:14px 0 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px}
+#notas b{font-weight:500}
+
+/* La tablet */
+#t{--f:#000;--x:#fff;--g:#808080;--r:#3b3b3b;--mesa:#222;position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--f);color:var(--x)}
+#t.claro{--f:#fff;--x:#000;--g:#757575;--r:#d9d9d9;--mesa:#ececec}
+.pant{position:absolute;inset:0;overflow-y:auto;padding:0 40px 64px;scrollbar-width:none;background:var(--f)}
+.cab{display:flex;align-items:center;justify-content:space-between;height:76px;font-size:20px;font-weight:300}
+.cab nav{display:flex;gap:28px}.cab button{height:48px}
+.d{font-weight:300;font-size:68px;line-height:1.08;letter-spacing:-.035em;margin:0;text-wrap:balance}
+.ini{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;padding:44px 0 40px}
+.ini .d{width:600px}
+.acc{display:flex;gap:8px;flex-wrap:wrap}
+.p{height:48px;padding:0 24px;border:1px solid currentColor;border-radius:99px;font-size:17px;font-weight:400;white-space:nowrap;transition:background .3s,color .3s;display:inline-flex;align-items:center;gap:10px}
+.p:hover,.p[aria-pressed=true]{background:var(--x);color:var(--f);border-color:var(--x)}
+.cua{display:grid;grid-template-columns:repeat(3,1fr);gap:48px 16px}
+.cua .o{display:block;width:100%;aspect-ratio:1;overflow:hidden}
+.o svg{width:100%;height:100%;display:block;transition:transform .5s cubic-bezier(.4,0,.2,1)}
+.cua .o:hover svg{transform:scale(1.03)}
+.pie{display:flex;justify-content:space-between;align-items:flex-start;padding-top:18px;font-size:28px;font-weight:300;line-height:1.25;letter-spacing:-.02em}
+.pie span{display:block;color:var(--g)}
+.ic{width:48px;height:48px;display:grid;place-items:center;flex:none}
+.pie .ic{margin:-8px -12px 0 0}
+
+.tt{font-size:20px;font-weight:300;margin:64px 0 12px;color:var(--g)}
+.lis{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.lis>div{display:flex;align-items:center;border-top:1px solid var(--r)}
+.lis .ab{flex:1;padding:18px 0 20px;font-size:26px;font-weight:300;letter-spacing:-.02em;line-height:1.3}
+.lis span{display:block;color:var(--g)}
+.lis .ic{margin-right:-12px}
+.ban{margin:0 -40px;padding:0 40px;display:flex;justify-content:space-between;gap:24px;overflow:hidden}
+.ban .iz{display:flex;flex-direction:column;flex:1;padding-bottom:36px}
+.ban .d{margin-top:28px}.ban .su{font-size:28px;font-weight:300;letter-spacing:-.02em}
+.ban>svg{width:420px;height:420px;flex:none;margin-right:-40px}
+.ban .acc{margin-top:auto;padding-top:20px}
+.col{width:14px;height:14px;display:inline-block;margin-right:10px}
+
+.ban path[fill^=url]{display:none}
+#t:not(.v) .cua .o{aspect-ratio:4/3}
+
+.por{display:flex;align-items:flex-end;gap:32px;padding:12px 0 44px}.por .ob{width:200px;height:200px;flex:none;overflow:hidden}.por span{font-size:26px;font-weight:300;color:var(--g);letter-spacing:-.02em}
+.cus{display:grid;grid-template-columns:repeat(4,1fr);gap:40px 24px;align-items:start}.hj{display:block;width:100%;aspect-ratio:4/5;overflow:hidden;box-shadow:0 0 0 1px var(--r)}.hj>svg:not(.i){width:100%;display:block}
+.cus .pie{font-size:22px;padding-top:14px}.nv{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-shadow:none;border:1px dashed var(--g);color:var(--g);font-size:18px}
+
+.v .ini{display:block}.v .d{font-size:60px}.v .cua{grid-template-columns:repeat(2,1fr)}
+.e .pant{padding-inline:24px}.e .d{font-size:44px}.e .cua{gap:32px 16px}.e .pie{font-size:22px}.e .cab nav{gap:18px}
+#mandos b{font-weight:500;align-self:center;padding:0 6px 0 0}#mandos .ya{background:#048464;color:#fff}
+canvas{image-rendering:pixelated;display:block}
+.tira{overflow:hidden;position:relative;background:#808080}.tira canvas{position:absolute;top:0}
+.baja{display:flex;align-items:center;justify-content:space-between;gap:16px 32px;flex-wrap:wrap;padding:24px 0 32px}.baja span{font-size:22px;font-weight:300;color:var(--g);letter-spacing:-.01em}
+.lado{display:grid;grid-template-columns:1fr 480px;gap:40px;align-items:end;padding:24px 0 20px}.v .lado{grid-template-columns:1fr 320px}.e .lado{grid-template-columns:1fr}.lado .d{font-size:60px}.v .lado .d{font-size:44px}
+#ent{position:absolute;inset:0;background:var(--f);overflow:hidden;cursor:pointer}#ent .tira{position:absolute}
+#ent small{position:absolute;bottom:24px;left:0;right:0;text-align:center;font-size:16px;color:var(--g)}#ent.llena small{color:#000}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="luz" cx=".75" cy=".8" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs></svg>
+<div id="mandos"></div>
+<div id="marco"><div id="t"></div></div>
+<section id="notas">
+<h2>Qué estás viendo</h2>
+<p><b>Los dibujos son de prueba</b><span>La pelota gris solo sirve para ver el sitio, el tamaño y el movimiento. Los tuyos van en su lugar.</span></p>
+<p><b>La entrada no hace esperar</b><span>Tus notas se abren por debajo mientras se ve. Dura un segundo y medio, y un toque en cualquier parte la salta.</span></p>
+<p><b>La franja se va al bajar</b><span>Desliza la lista: sube con ella y se detiene cuando deja de verse. Con una hoja abierta no existe.</span></p>
+<p><b>Con las animaciones apagadas</b><span>Si la tablet las tiene desactivadas o está ahorrando batería, se ve una imagen quieta y no hay entrada.</span></p>
+</section>
+<script>{
+const ico={atras:'M15 5L8 12L15 19',sig:'M9 5L16 12L9 19',lapiz:'M4 20L5 15L16 4L20 8L9 19Z M13.5 6.5L17.5 10.5',borr:'M8 19L3.5 14.5L13.5 4.5L20 11L12 19Z M8.5 9.5L15 16M12 19H20',lazo:'M12 4C17 4 21 6.5 21 10C21 13.5 17 16 12 16C7 16 3 13.5 3 10C3 6.5 7 4 12 4Z M7 15.5C5 17.5 7 19 9 18C11 17 10.5 20 8 21',img:'M4 5H20V19H4Z M4 16L9 11L13 15L16 12L20 16M15.5 8.5V8.51',des:'M9 5L4 10L9 15M4 10H14C17.5 10 20 12 20 14.5C20 17 17.5 19 14.5 19H11',reh:'M15 5L20 10L15 15M20 10H10C6.5 10 4 12 4 14.5C4 17 6.5 19 9.5 19H13',nueva:'M12 4H5V20H18V13M18 3V9M15 6H21',mas:'M12 5V5.01M12 12V12.01M12 19V19.01'};
+const I=n=>`<svg class="i" viewBox="0 0 24 24" ${n=='mas'?'style="stroke-width:3"':''}><path d="${ico[n]}"/></svg>`;
+const luz='<path fill="url(#luz)" d="M0 0H400V400H0Z"/>';
+const arte=[
+ ['#048464',luz+'<path d="M-20 300C80 40 170 40 170 190S260 360 300 190 400 60 430 120" stroke="#0c544c" stroke-width="74"/><path d="M-20 300C80 40 170 40 170 190S260 360 300 190 400 60 430 120" stroke="#fff" stroke-width="5"/>'],
+ ['#0c544c','<circle cx="150" cy="235" r="118" fill="#fff"/><path d="M60 330L350 60" stroke="#048464" stroke-width="46"/><path d="M290 330H360M290 300H360M290 270H360" stroke="#fff" stroke-width="7"/>'],
+ ['#4c042c','<path d="M40 90C360 20 380 120 200 140S20 220 190 220 390 260 220 300 60 340 330 360" stroke="#fff" stroke-width="26"/><circle cx="318" cy="88" r="34" fill="#808080"/>'],
+ ['#d9d9d9','<path d="M0 400V210L110 120L200 220L290 90L400 230V400Z" fill="#0c544c"/><path d="M0 400V300L150 210L260 310L400 250V400Z" fill="#048464"/><circle cx="110" cy="76" r="40" fill="#000"/>'],
+ ['#0c544c','<path d="M70 210H330A130 130 0 0 1 70 210Z" fill="#fff"/><path d="M140 170C110 130 170 110 140 62M200 170C170 130 230 110 200 62M260 170C230 130 290 110 260 62" stroke="#048464" stroke-width="18"/>'],
+ ['#048464',luz+'<path d="M60 400C60 200 200 200 200 60M200 400C200 260 330 260 330 90M130 400C130 300 60 280 40 190" stroke="#0c544c" stroke-width="30"/><circle cx="200" cy="60" r="38" fill="#fff"/><circle cx="330" cy="90" r="30" fill="#000"/><circle cx="40" cy="190" r="26" fill="#d9d9d9"/>']];
+const A=i=>`<svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="${arte[i][0]}" d="M0 0H400V400H0Z"/>${arte[i][1]}</svg>`;
+const carp=[['Universidad',0,'#fff',['Cálculo',41,'Historia del arte',28,'Seminario',17]],['Trabajo',1,'#fff',['Reuniones',36,'Propuesta de marzo',12]],['MI lector',2,'#fff',['Cien años de soledad',9,'El infinito en un junco',14,'Pedro Páramo',6,'La vorágine',3]],['Viajes',3,'#000',['Nuquí',9]],['Huerta',5,'#fff',['Siembra',26,'Semillas',8]],['Recetas',4,'#fff',[]]];
+const cant=n=>n==0?'Vacía':n==1?'1 cuaderno':n+' cuadernos';
+const pil=(txt,on,extra='')=>`<button class="p" ${on===undefined?'':`aria-pressed="${on}"`} ${extra}>${txt}</button>`;
+const E={ent:'sube',fra:'grande',fra2:'si',fps:'12',tono:'claro',pos:'h',mov:'si'};
+const op={ent:['Al abrir',[['llena','Pantalla completa'],['sube','Sube a su sitio'],['sitio','Dentro de la franja']]],fra:['Arriba',[['grande','Franja grande'],['fina','Franja delgada'],['lado','Al lado de la frase']]],fra2:['Frase',[['si','Pequeña'],['no','Sin frase']]],fps:['Velocidad',[['8','8 por segundo'],['12','12 por segundo']]],tono:['',[['claro','Claro'],['oscuro','Oscuro']]],pos:['',[['h','Acostada'],['v','Parada'],['e','Dividida']]],mov:['Tablet',[['si','Con animaciones'],['no','Sin animaciones']]]};
+const tam={h:[1280,800],v:[800,1280],e:[600,800]},arteTam={grande:[400,80],fina:[640,80],lado:[240,120],llena:[320,200]};
+const t=document.getElementById('t'),marco=document.getElementById('marco'),mandos=document.getElementById('mandos');
+// Letras de 3 x 5 para marcar cada fotograma como prueba
+const G={P:'757446',R:'',0:'75557',1:'26227',2:'71747',3:'71717',4:'55711',5:'74717',6:'74757',7:'71111',8:'75757',9:'75717'};Object.assign(G,{P:'75744',R:'75765',U:'55557',E:'74747',B:'65656',A:'75755'});
+const letras=(c,s,x,y,k=1)=>{for(const l of s){[...(G[l]||'00000')].forEach((f,j)=>{for(let i=0;i<3;i++)if(+f>>(2-i)&1)c.fillRect(x+i*k,y+j*k,k,k)});x+=4*k}};
+const N=48,Q=18; // fotogramas del bucle y de la entrada
+const disco=(c,x,y,r)=>{for(let j=-r;j<=r;j++){const a=Math.round(Math.sqrt(r*r-j*j));c.fillRect(Math.round(x)-a,Math.round(y)+j,2*a+1,1)}};
+const R=(c,q,x,y,w,h)=>{c.fillStyle=q;c.fillRect(Math.round(x),Math.round(y),w,h)};
+function escena(c,w,h,n){ // todo se repite cada N fotogramas
+ const f=n/N,s=h-18;R(c,'#c9c9c9',0,0,w,h);
+ for(let i=-2;i<w/80+1;i++){const x=i*80+f*160;R(c,'#e2e2e2',x,10+(i&1)*9,26,4);R(c,'#e2e2e2',x+6,7+(i&1)*9,13,3)}
+ for(let x=0;x<w;x++){const m=14+Math.round(7*Math.sin(x/19)+4*Math.sin(x/7.3));R(c,'#a6a6a6',x,s-m,1,m)}
+ R(c,'#5c5c5c',0,s,w,18);for(let i=-1;i<w/20+1;i++)R(c,'#7a7a7a',i*20-f*80+20,s+6,9,2);
+ const b=Math.abs(Math.sin(f*Math.PI*6))*Math.min(34,h*.4),x=w/2;R(c,'#454545',x-7,s+2,15,2);c.fillStyle='#fff';disco(c,x,s-9-b,8);
+ const a=f*Math.PI*4;c.fillStyle='#222';disco(c,x+Math.cos(a)*4,s-9-b+Math.sin(a)*4,2);
+ c.fillStyle='#222';letras(c,'PRUEBA '+String(n+1).padStart(2,'0'),w/2-18,4)}
+const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function entrada(c,w,h,n){ // aparece por cuadritos y acaba en el primer fotograma del bucle
+ c.clearRect(0,0,w,h);escena(c,w,h,0);const p=(n+1)/Q*1.15;if(p>=1)return;const u=4;
+ for(let y=0;y<h;y+=u)for(let x=0;x<w;x+=u){const d=Math.hypot((x-w/2)/(w/2),(y-h/2)/(h/2)*.5)/1.12;if(d*.65+B[(y/u%4)*4+x/u%4]/16*.35>p)c.clearRect(x,y,u,u)}}
+function lona(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+// Un píxel del dibujo ocupa siempre un número entero de píxeles de la tablet (2 por punto): nunca se emborrona.
+function caja(tipo,ancho,alto){const [w,h]=arteTam[tipo],k=Math.ceil(Math.max(ancho*2/w,(alto||0)*2/h))/2,d=document.createElement('div'),c=lona(w,h);
+ d.className='tira';d.style.width=ancho+'px';d.style.height=(alto||h*k)+'px';c.style.width=w*k+'px';c.style.height=h*k+'px';c.style.left=Math.round((ancho-w*k)/2)+'px';c.style.top=Math.round(((alto||h*k)-h*k)/2)+'px';d.append(c);return d}
+let fr,ent=null,cuadro=0,qe=-1,fin=0;
+function inicio(){const f='Seis carpetas, quince cuadernos, una sola mano.',bot=`<div class="acc">${pil('Nueva carpeta')}${pil('Nuevo cuaderno')}${pil('Importar PDF')}</div>`,fr=E.fra2=='si'?`<span>6 carpetas, 15 cuadernos</span>`:'';
+return `<div class="pant"><header class="cab"><span>Las notas</span><nav><button>Drive</button><button>Papelera</button></nav></header>${E.fra=='lado'?`<div class="lado"><h1 class="d">${f}</h1><div id="sit"></div></div><div class="baja" style="padding-top:0">${bot}</div>`:`<div id="sit"></div><div class="baja">${fr}${bot}</div>`}
+<div class="cua">${carp.map(c=>`<article><button class="o" aria-label="Carpeta ${c[0]}">${A(c[1])}</button><div class="pie"><div>${c[0]}<span>${cant(c[3].length/2)}</span></div><span class="ic">${I('mas')}</span></div></article>`).join('')}</div></div>`}
+function abrir(){ // la entrada
+ ent?.remove();ent=null;qe=-1;cuadro=0;fr.style.visibility='';if(E.mov=='no')return dibujar();
+ qe=0;if(E.ent=='sitio')return dibujar();
+ const [W,H]=tam[E.pos];ent=document.createElement('div');ent.id='ent';ent.className=E.ent;
+ if(E.ent=='llena')ent.append(caja('llena',W,H));
+ else{const g=caja(E.fra,fr.offsetWidth);g.style.left=(W-fr.offsetWidth)/2+'px';g.style.top=(H-fr.offsetHeight)/2+'px';ent.append(g);fr.style.visibility='hidden'}
+ ent.insertAdjacentHTML('beforeend','<small>Toca para saltarla</small>');ent.onclick=()=>cerrar(true);t.append(ent);dibujar()}
+function cerrar(ya){if(!ent)return;const e=ent,g=e.querySelector('.tira');ent=null;qe=-1;cuadro=0;
+ if(ya){e.remove();fr.style.visibility='';return dibujar()}
+ e.style.pointerEvents='none';e.querySelector('small').remove();
+ if(e.classList.contains('llena')){e.animate([{opacity:1},{opacity:0}],{duration:250,fill:'forwards'}).onfinish=()=>e.remove();return}
+ let x=0,y=0,n=fr;while(n&&n!=t){x+=n.offsetLeft;y+=n.offsetTop;n=n.offsetParent}
+ e.animate([{backgroundColor:getComputedStyle(e).backgroundColor},{backgroundColor:'transparent'}],{duration:350,fill:'forwards'});
+ const o=fr;g.animate([{},{left:x+'px',top:y+'px'}],{duration:350,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'}).onfinish=()=>{o.style.visibility='';e.remove()}}
+function dibujar(){const c=fr.firstChild,x=c.getContext('2d');
+ if(qe>=0&&!ent)entrada(x,c.width,c.height,qe);else escena(x,c.width,c.height,cuadro%N);
+ if(ent){const k=ent.querySelector('canvas');entrada(k.getContext('2d'),k.width,k.height,qe)}}
+let antes=0;function paso(ms){requestAnimationFrame(paso);if(ms-antes<1000/+E.fps)return;antes=ms;if(E.mov=='no')return;
+ if(qe>=0){const q=Math.round(1.5*+E.fps);fin=(fin||0)+1;qe=Math.min(Q-1,Math.round(fin/q*Q));if(fin>=q){fin=0;ent?cerrar():qe=-1}}
+ else{const p=t.querySelector('.pant');if(p.scrollTop>fr.offsetTop+fr.offsetHeight)return;cuadro++}
+ dibujar()}
+function pintar(ab){const [W,H]=tam[E.pos];
+ mandos.innerHTML=Object.keys(op).filter(k=>k!='fra2'||E.fra!='lado').map(k=>`<div>${op[k][0]?`<b>${op[k][0]}</b>`:''}${op[k][1].map(o=>`<button data-e="${k}:${o[0]}" aria-pressed="${E[k]==o[0]}">${o[1]}</button>`).join('')}</div>`).join('')+'<button class="ya" data-ya>Volver a abrir la app</button>';
+ t.className=[E.tono,E.pos=='h'?'':'v',E.pos=='e'?'e':''].join(' ').trim();t.style.width=W+'px';t.style.height=H+'px';
+ const s=Math.min((document.documentElement.clientWidth-32)/W,Math.max(520,innerHeight-mandos.offsetHeight-20)/H);
+ marco.style.width=W*s+'px';marco.style.height=H*s+'px';t.style.transform=`scale(${s})`;
+ t.innerHTML=inicio();const z=t.querySelector('#sit');fr=caja(E.fra,z.offsetWidth);z.append(fr);ent=null;fin=0;ab?abrir():(qe=-1,dibujar())}
+document.addEventListener('click',e=>{const b=e.target.closest('#mandos button');if(!b)return;if('ya' in b.dataset)return pintar(true);const [k,v]=b.dataset.e.split(':');E[k]=v;pintar(k=='ent')});
+addEventListener('resize',()=>pintar());
+location.hash.slice(1).split('&').forEach(x=>{const [k,v]=x.split('=');if(k in E)E[k]=v});
+pintar(!location.hash.includes('quieta'));requestAnimationFrame(paso);
+window.muestra={E,pintar};
+}</script></body></html>
