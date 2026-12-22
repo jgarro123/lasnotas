@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
         pedirPantallaRapida()
         Drive.iniciar(this)
         pagina.cargarEstuche { preferencias.getString(CLAVE_ESTUCHE, null) }
+        pagina.borrador = AjusteBorrador.leer(this)
 
         lienzo = LienzoView(this, pagina)
         val barra = compose { Barra(pagina, libreta, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar) }

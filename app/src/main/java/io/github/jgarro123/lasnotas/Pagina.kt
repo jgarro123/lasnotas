@@ -34,7 +34,7 @@ class Trazo(
     override val ordenGuardado get() = original?.orden
     private val creadoEn = original?.creadoEn ?: Instant.now().toString()
 
-    override fun aGuardado(orden: Long) = original ?: TrazoGuardado(
+    override fun aGuardado(orden: Long) = original?.con(orden) ?: TrazoGuardado(
         id = id,
         orden = orden,
         creadoEn = creadoEn,
@@ -47,6 +47,10 @@ class Trazo(
 
     val contorno: RectF? = tinta.shape.computeBoundingBox()?.let { RectF(it.xMin, it.yMin, it.xMax, it.yMax) }
 }
+
+/** Un trazo que reemplaza a otro se crea antes de saber su orden: lo pone la hoja al guardarlo. */
+private fun TrazoGuardado.con(orden: Long) = if (orden == this.orden) this
+else TrazoGuardado(id, orden, creadoEn, pincel, puntos, entrada, semilla, cmPorUnidad)
 
 /** Lo que hay sobre la mesa: la hoja abierta y las herramientas. Vive más que la pantalla: resiste los giros. */
 class Pagina : ViewModel() {
@@ -68,6 +72,7 @@ class Pagina : ViewModel() {
         }
     var estuche by mutableStateOf(Estuche())
     var conDedo by mutableStateOf(false)
+    var borrador by mutableStateOf(AjusteBorrador())
 
     private var estucheCargado = false
 
@@ -106,6 +111,7 @@ class Pagina : ViewModel() {
     /** [en]: la hoja donde se escribió, que puede no ser ya la abierta. */
     fun agregar(nuevos: List<Trazo>, en: Hoja<Trazo>?) = cambiar(en) { agregar(nuevos) }
     fun borrar(quitar: Set<Trazo>) = cambiar { borrar(quitar) }
+    fun vaciar() = borrar(trazos.toSet())
 
     /** Cambia cada trazo por los de su lista, en su lugar y en un solo paso de deshacer. */
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }

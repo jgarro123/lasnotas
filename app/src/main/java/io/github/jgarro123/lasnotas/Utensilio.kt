@@ -38,4 +38,10 @@ interface Utensilio {
 
     /** Trazos que el lienzo no debe dibujar porque se están borrando, o porque los pinta la herramienta. */
     val ocultos: Set<Trazo> get() = emptySet()
+
+    /**
+     * Trazos que por ahora se ven de otra forma: en su lugar, el lienzo dibuja los de su lista. Se
+     * consulta una vez por fotograma. Avisar con [Mesa.redibujarTrazos] cuando cambie.
+     */
+    val cambiados: Map<Trazo, List<Trazo>> get() = emptyMap()
 }
