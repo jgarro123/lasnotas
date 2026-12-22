@@ -7,6 +7,7 @@ import io.github.jgarro123.lasnotas.almacen.ContenidoPagina
 import io.github.jgarro123.lasnotas.almacen.ContornoSimple
 import io.github.jgarro123.lasnotas.almacen.Contornos
 import io.github.jgarro123.lasnotas.almacen.Formato
+import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.VersionMasNueva
 import io.github.jgarro123.lasnotas.almacen.dibujarSvg
 import io.github.jgarro123.lasnotas.almacen.huella
@@ -203,10 +204,13 @@ class Sincronizador(
                 Subida(Rutas.trazos(p.id), marca(p.versionContenido)) {
                     almacen.paginaLista(p.id)?.let { Preparada(marca(it.versionContenido), it.datos) }
                 },
-                Subida(Rutas.dibujo(p.id), marcaDibujo(p.versionContenido)) {
-                    almacen.paginaLista(p.id)?.let {
-                        val svg = dibujarSvg(Formato.leerPagina(it.datos), contornos)
-                        Preparada(marcaDibujo(it.versionContenido), svg.toByteArray())
+                biblioteca.papelDe(p).let { papel ->
+                    Subida(Rutas.dibujo(p.id), marcaDibujo(p.versionContenido, papel)) {
+                        almacen.paginaLista(p.id)?.let {
+                            // Manda la biblioteca: el archivo de la página puede tener el tipo de hoja anterior.
+                            val svg = dibujarSvg(Formato.leerPagina(it.datos).con(papel), contornos)
+                            Preparada(marcaDibujo(it.versionContenido, papel), svg.toByteArray())
+                        }
                     }
                 },
             )
@@ -257,7 +261,10 @@ class Sincronizador(
     }
 
     private fun marca(version: Int) = "v$version"
-    private fun marcaDibujo(version: Int) = "v$version-d$versionDibujo"
+
+    /** Cambiar el tipo de hoja rehace el dibujo aunque no cambie lo escrito. */
+    private fun marcaDibujo(version: Int, papel: Papel) = "v$version-d$versionDibujo" +
+        if (papel.esBlanca) "" else "-${papel.clave},${papel.separacion},${papel.color}"
 
     /** Los id se anotan antes de subir: si se corta la red, se repite sobre el mismo archivo. */
     private fun reservar(pendientes: List<Subida>, existentes: Set<String>) {

@@ -3,6 +3,8 @@ package io.github.jgarro123.lasnotas.sincronizacion
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Formato
 import io.github.jgarro123.lasnotas.almacen.HORIZONTAL
+import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.TipoPapel
 import io.github.jgarro123.lasnotas.almacen.VERTICAL
 import io.github.jgarro123.lasnotas.almacen.agregar
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
@@ -259,6 +261,25 @@ class SincronizadorTest {
         remoto.subidas.clear()
         assertEquals(Resultado.ActualizarApp, a.sincronizar())
         assertTrue(remoto.subidas.isEmpty())
+    }
+
+    // --- Tipo de hoja ---
+
+    @Test
+    fun `cambiar la hoja solo rehace los dibujos, y se recupera en otra tableta`() {
+        val p = a.paginaCon("x")
+        val cuaderno = a.almacen.biblioteca.paginas.getValue(p).cuadernoId
+        a.sincronizar()
+        remoto.subidas.clear()
+        a.almacen.cambiarPapelDelCuaderno(cuaderno, Papel(TipoPapel.LINEAS))
+        a.sincronizar()
+        assertEquals(listOf(Rutas.dibujo(p), Rutas.BIBLIOTECA), remoto.subidas)
+        assertTrue("stroke" in String(remoto.datos(Rutas.dibujo(p))))
+        assertEquals(Resultado.Terminado(0, emptyList()), a.sincronizar())
+        val b = Tableta("b")
+        b.sincronizador().recuperar()
+        assertEquals(Papel(TipoPapel.LINEAS), b.almacen.leerPagina(p).papel)
+        assertEquals(listOf("x"), b.trazos(p))
     }
 
     // --- PDF importados ---

@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 
@@ -32,6 +33,8 @@ class Hoja<T : Guardable>(
     val alto: Float = ALTO_PAGINA,
     /** La página de PDF que va debajo, o null en una hoja en blanco. */
     val fondo: FondoHoja? = null,
+    /** El tipo de hoja. Cambiarlo no se puede deshacer: no es algo escrito en ella. */
+    var papel: Papel = Papel.BLANCA,
 ) {
     private val historial = Historial(iniciales)
 

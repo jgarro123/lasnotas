@@ -72,9 +72,9 @@ class AlmacenNotas(
     }
 
     @Synchronized
-    fun crearCuaderno(nombre: String, en: String? = null): Cuaderno {
+    fun crearCuaderno(nombre: String, en: String? = null, papel: Papel = Papel.BLANCA): Cuaderno {
         exigirCarpeta(en)
-        val nuevo = Cuaderno(nuevoId(), limpiar(nombre), en, ahora())
+        val nuevo = Cuaderno(nuevoId(), limpiar(nombre), en, ahora(), papel = papel.takeUnless { it.esBlanca })
         guardar(biblioteca.copy(cuadernos = biblioteca.cuadernos + (nuevo.id to nuevo)))
         return nuevo
     }
@@ -125,7 +125,9 @@ class AlmacenNotas(
     @Synchronized
     fun moverPagina(id: String, cuadernoId: String, posicion: Int = Int.MAX_VALUE) {
         exigirCuaderno(cuadernoId)
-        val movida = tocar(pagina(id)).copy(cuadernoId = cuadernoId)
+        val actual = pagina(id)
+        // Conserva su aspecto aunque el cuaderno nuevo tenga otro tipo de hoja.
+        val movida = tocar(actual).copy(cuadernoId = cuadernoId, papel = excepcion(biblioteca.papelDe(actual), cuadernoId))
         guardar(biblioteca.copy(paginas = biblioteca.paginas + colocar(movida, posicion)))
     }
 
@@ -136,6 +138,33 @@ class AlmacenNotas(
     fun restaurarPagina(id: String) {
         exigirCuaderno(pagina(id).cuadernoId)
         cambiarPagina(id) { it.copy(borradoEn = null) }
+    }
+
+    // --- Tipo de hoja ---
+
+    @Synchronized
+    fun cambiarPapel(paginaId: String, papel: Papel) =
+        cambiarPagina(paginaId) { it.copy(papel = excepcion(papel, it.cuadernoId)) }
+
+    /** Lo cambia en todas sus páginas, también en las que tenían otro y en las de la papelera. */
+    @Synchronized
+    fun cambiarPapelDelCuaderno(cuadernoId: String, papel: Papel) {
+        val actual = requireNotNull(biblioteca.cuadernos[cuadernoId]) { "El cuaderno no existe." }
+        val nuevo = actual.copy(papel = papel.takeUnless { it.esBlanca })
+        val excepciones = biblioteca.paginas.values.filter { it.cuadernoId == cuadernoId && it.papel != null }
+        if (nuevo == actual && excepciones.isEmpty()) return
+        guardar(
+            biblioteca.copy(
+                cuadernos = if (nuevo == actual) biblioteca.cuadernos else biblioteca.cuadernos + (cuadernoId to tocar(nuevo)),
+                paginas = biblioteca.paginas + excepciones.associate { it.id to tocar(it).copy(papel = null) },
+            ),
+        )
+    }
+
+    /** Lo que debe guardar una página para verse así: nada, si su cuaderno ya es igual. */
+    private fun excepcion(papel: Papel, cuadernoId: String): Papel? {
+        val delCuaderno = biblioteca.cuadernos[cuadernoId]?.papel ?: Papel.BLANCA
+        return papel.takeUnless { it == delCuaderno || it.esBlanca && delCuaderno.esBlanca }
     }
 
     // --- PDF importados ---
@@ -245,6 +274,7 @@ class AlmacenNotas(
             ficha.ancho,
             ficha.alto,
             ficha.fondo,
+            biblioteca.papelDe(ficha),
         )
     }
 
@@ -367,7 +397,7 @@ class AlmacenNotas(
     private fun ahora() = reloj().toString()
 
     private fun contenido(p: PaginaGuardada, version: Int, trazos: List<TrazoGuardado>) =
-        ContenidoPagina(p.id, p.cuadernoId, version, ahora(), trazos, p.ancho, p.alto, p.fondo)
+        ContenidoPagina(p.id, p.cuadernoId, version, ahora(), trazos, p.ancho, p.alto, p.fondo, biblioteca.papelDe(p))
 
     private fun leerContenido(id: String) =
         archivoPagina(id).takeIf { it.exists() }?.let { Formato.leerPagina(it.readBytes()) }
@@ -402,12 +432,13 @@ class AlmacenNotas(
             val leido = runCatching { leerContenido(id) }
             val version = leido.fold({ it?.version ?: 0 }, { 1 })
             val contenido = leido.getOrNull()
+            val papel = contenido?.papel?.takeUnless { it.esBlanca }
             val fondo = contenido?.fondo
-                ?: return@mapIndexed PaginaGuardada(id, RECUPERADAS, desde + i, version, momento, version = 0)
+                ?: return@mapIndexed PaginaGuardada(id, RECUPERADAS, desde + i, version, momento, version = 0, papel = papel)
             porCompletar += fondo.documentoId
             PaginaGuardada(
                 id, cuadernoRecuperado(fondo.documentoId), fondo.pagina, version, momento, version = 0,
-                ancho = contenido.ancho, alto = contenido.alto, fondo = fondo,
+                ancho = contenido.ancho, alto = contenido.alto, fondo = fondo, papel = papel,
             )
         }
         guardarRecuperadas(paginas, momento)

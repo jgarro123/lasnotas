@@ -113,6 +113,8 @@ private fun BarraHoja(
     val paginas = remember(biblioteca, cuaderno.id) { biblioteca.paginasDe(cuaderno.id) }
     val i = paginas.indexOfFirst { it.id == paginaId }
     var menu by remember { mutableStateOf(false) }
+    var eligiendoHoja by remember { mutableStateOf(false) }
+    if (eligiendoHoja) DialogoTipoHoja(paginaId, pagina, libreta) { eligiendoHoja = false }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton({ libreta.cerrarCuaderno(pagina) }) { Text("‹ Cuadernos") }
@@ -136,6 +138,7 @@ private fun BarraHoja(
                     accion()
                 })
                 opcion("Ajustar zoom", ajustar)
+                opcion("Tipo de hoja") { eligiendoHoja = true }
                 opcion(if (pagina.conDedo) "Dejar de escribir con el dedo" else "Escribir con el dedo") {
                     pagina.conDedo = !pagina.conDedo
                 }

@@ -15,15 +15,24 @@ object Formato {
     class CopiaBiblioteca(val dispositivoId: String, val biblioteca: Biblioteca)
 
     fun biblioteca(b: Biblioteca, dispositivoId: String): ByteArray = JSONObject()
-        .put("formato", if (b.paginas.values.any { it.fondo != null }) FORMATO else FORMATO_SIN_FONDO)
+        .put(
+            "formato",
+            formato(
+                conFondo = b.paginas.values.any { it.fondo != null },
+                conLoNuevo = b.cuadernos.values.any { it.papel != null } || b.paginas.values.any { it.papel != null },
+            ),
+        )
         .put("tipo", "biblioteca")
         .put("dispositivoId", dispositivoId)
         .put("revision", b.revision)
         .put("carpetas", lista(b.carpetas.values) { ficha(it).put("nombre", it.nombre).putOpt("carpetaId", it.carpetaId) })
-        .put("cuadernos", lista(b.cuadernos.values) { ficha(it).put("nombre", it.nombre).putOpt("carpetaId", it.carpetaId) })
+        .put("cuadernos", lista(b.cuadernos.values) {
+            ficha(it).put("nombre", it.nombre).putOpt("carpetaId", it.carpetaId).putOpt("papel", it.papel?.let(::papel))
+        })
         .put("paginas", lista(b.paginas.values) {
             ficha(it).put("cuadernoId", it.cuadernoId).put("orden", it.orden).put("versionContenido", it.versionContenido)
                 .apply { if (it.fondo != null) put("ancho", decimal(it.ancho)).put("alto", decimal(it.alto)).put("fondo", fondo(it.fondo)) }
+                .putOpt("papel", it.papel?.let(::papel))
         })
         .toString().toByteArray()
 
@@ -42,14 +51,14 @@ object Formato {
                 json.getJSONArray("cuadernos").objetos {
                     Cuaderno(
                         id(it), it.getString("nombre"), carpetaId(it), it.getString("creadoEn"),
-                        it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"),
+                        it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), leerPapel(it),
                     )
                 }.associateBy { it.id },
                 json.getJSONArray("paginas").objetos {
                     val ficha = PaginaGuardada(
                         id(it), identificador(it.getString("cuadernoId")), it.getInt("orden"),
                         it.getInt("versionContenido"), it.getString("creadoEn"),
-                        it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"),
+                        it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), papel = leerPapel(it),
                     )
                     val fondo = leerFondo(it)
                     if (fondo == null) ficha else ficha.copy(ancho = medida(it, "ancho"), alto = medida(it, "alto"), fondo = fondo)
@@ -61,7 +70,7 @@ object Formato {
     /** Comprimido con gzip: los navegadores también lo saben abrir. */
     fun pagina(c: ContenidoPagina): ByteArray = comprimir(
         JSONObject()
-            .put("formato", if (c.fondo != null) FORMATO else FORMATO_SIN_FONDO)
+            .put("formato", formato(conFondo = c.fondo != null, conLoNuevo = !c.papel.esBlanca))
             .put("tipo", "pagina")
             .put("paginaId", c.paginaId)
             .put("cuadernoId", c.cuadernoId)
@@ -70,6 +79,7 @@ object Formato {
             .put("ancho", decimal(c.ancho))
             .put("alto", decimal(c.alto))
             .putOpt("fondo", c.fondo?.let(::fondo))
+            .putOpt("papel", c.papel.takeUnless { it.esBlanca }?.let(::papel))
             .put("trazos", lista(c.trazos, ::trazo))
             .toString().toByteArray(),
     )
@@ -84,6 +94,7 @@ object Formato {
             medida(json, "ancho"),
             medida(json, "alto"),
             leerFondo(json),
+            leerPapel(json) ?: Papel.BLANCA,
         )
     }
 
@@ -173,6 +184,26 @@ object Formato {
     private fun carpetaId(j: JSONObject) = j.texto("carpetaId")?.let(::identificador)
     private fun JSONObject.texto(clave: String): String? = if (isNull(clave)) null else getString(clave)
 
+    /** El menor que protege lo que lleva el archivo: ver [FORMATO]. */
+    private fun formato(conFondo: Boolean, conLoNuevo: Boolean) = when {
+        conLoNuevo -> FORMATO
+        conFondo -> FORMATO_CON_FONDO
+        else -> FORMATO_SIN_FONDO
+    }
+
+    private fun papel(p: Papel) = JSONObject()
+        .put("tipo", p.clave).put("separacion", decimal(p.separacion)).put("color", "#%08X".format(p.color))
+
+    /** Es solo el aspecto de la hoja: si no se entiende, se ignora y lo escrito se abre igual. */
+    private fun leerPapel(j: JSONObject): Papel? {
+        val papel = j.optJSONObject("papel") ?: return null
+        val clave = papel.optString("tipo").ifEmpty { return null }
+        val separacion = papel.optDouble("separacion").toFloat().takeIf { it.isFinite() && it > 0 } ?: Papel.SEPARACION
+        return Papel(clave, separacion, leerColor(papel) ?: Papel.COLOR)
+    }
+
+    internal fun leerColor(j: JSONObject): Int? = j.optString("color").removePrefix("#").toLongOrNull(16)?.toInt()
+
     private fun fondo(f: Fondo) = JSONObject().put("documentoId", f.documentoId).put("pagina", f.pagina)
 
     private fun leerFondo(j: JSONObject): Fondo? = if (j.isNull("fondo")) null else j.getJSONObject("fondo").let {
@@ -187,7 +218,7 @@ object Formato {
         j.getDouble(clave).toFloat().also { require(it.isFinite() && it > 0) { "Medida inválida" } }
 
     /** 0.05f se escribe 0.05, no 0.05000000074505806. */
-    private fun decimal(v: Float) = v.toString().toDouble()
+    internal fun decimal(v: Float) = v.toString().toDouble()
 
     private fun ficha(f: Ficha): JSONObject = JSONObject()
         .put("id", f.id)

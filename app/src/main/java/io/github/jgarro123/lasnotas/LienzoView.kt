@@ -384,6 +384,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
         private val pintor = CanvasStrokeRenderer.create()
         private val papel = Paint().apply { color = Color.WHITE }
+        private val papelHoja = PapelLienzo()
         private val resaltados = ArrayList<Bloque>()
         private val escritos = ArrayList<Bloque>()
         private val grabadaEn = Matrix()
@@ -402,6 +403,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             canvas.concat(aVista)
             canvas.drawRect(0f, 0f, ancho, alto, papel)
             canvas.clipRect(0f, 0f, ancho, alto)
+            pagina.hoja?.let { if (it.fondo == null) papelHoja.dibujar(canvas, it.papel, ancho, alto) }
             fondo.dibujar(canvas)
             canvas.restore()
 

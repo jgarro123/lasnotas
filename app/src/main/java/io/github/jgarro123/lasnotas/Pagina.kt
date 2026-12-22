@@ -10,6 +10,7 @@ import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.lifecycle.ViewModel
+import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import java.time.Instant
@@ -111,6 +112,12 @@ class Pagina : ViewModel() {
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }
     fun deshacer() = cambiar { deshacer() }
     fun rehacer() = cambiar { rehacer() }
+
+    /** Solo cambia lo que se ve: guardarlo es cosa de [Libreta.cambiarPapel]. */
+    fun mostrarPapel(papel: Papel) {
+        hoja?.papel = papel
+        alCambiar?.invoke()
+    }
 
     private fun cambiar(en: Hoja<Trazo>? = hoja, accion: Hoja<Trazo>.() -> Unit) {
         en?.accion()

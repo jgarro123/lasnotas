@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
+import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 
 /** Los cuadernos y carpetas, y qué se está viendo de ellos. */
@@ -44,10 +45,16 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     /** Hace un cambio en la biblioteca y después actualiza la pantalla. */
     fun cambiar(accion: (AlmacenNotas) -> Unit) = enDisco(accion) {}
 
-    fun crearCuaderno(nombre: String, pagina: Pagina) {
+    fun crearCuaderno(nombre: String, papel: Papel, pagina: Pagina) {
         val en = carpeta
-        abrir(pagina) { it.crearPagina(it.crearCuaderno(nombre, en).id).id }
+        abrir(pagina) { it.crearPagina(it.crearCuaderno(nombre, en, papel).id).id }
     }
+
+    /** El tipo de hoja de una página o, con [todas], el de su cuaderno entero. */
+    fun cambiarPapel(paginaId: String, papel: Papel, todas: Boolean, pagina: Pagina) = enDisco({
+        if (todas) it.cambiarPapelDelCuaderno(it.biblioteca.paginas.getValue(paginaId).cuadernoId, papel)
+        else it.cambiarPapel(paginaId, papel)
+    }) { if (pagina.hoja?.paginaId == paginaId) pagina.mostrarPapel(papel) }
 
     /** Abre el cuaderno por su última página o, si es de un PDF, por donde se dejó. */
     fun abrirCuaderno(id: String, pagina: Pagina) = abrir(pagina) {
@@ -131,6 +138,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val fondo = contenido.fondo?.let { FondoHoja(almacen.documento(it.documentoId), it.pagina) }
         Hoja(
             id, trazos, sesion, (guardados.maxOfOrNull { it.orden } ?: -1) + 1, error, contenido.ancho, contenido.alto, fondo,
+            contenido.papel,
         ) to guardados.size - trazos.size
     }) { (hoja, sinDibujar) ->
         pagina.mostrar(hoja)
