@@ -84,7 +84,7 @@ class AlmacenNotas(
     @Synchronized
     fun crearCuaderno(nombre: String, en: String? = null, papel: Papel = Papel.BLANCA): Cuaderno {
         exigirCarpeta(en)
-        val nuevo = Cuaderno(nuevoId(), limpiar(nombre), en, ahora(), papel = papel.takeUnless { it.esBlanca })
+        val nuevo = Cuaderno(nuevoId(), limpiar(nombre), en, ahora(), papel = papel.visible.takeUnless { it.esBlanca })
         guardar(biblioteca.copy(cuadernos = biblioteca.cuadernos + (nuevo.id to nuevo)))
         return nuevo
     }
@@ -206,7 +206,7 @@ class AlmacenNotas(
     @Synchronized
     fun cambiarPapelDelCuaderno(cuadernoId: String, papel: Papel) {
         val actual = requireNotNull(biblioteca.cuadernos[cuadernoId]) { "El cuaderno no existe." }
-        val nuevo = actual.copy(papel = papel.takeUnless { it.esBlanca })
+        val nuevo = actual.copy(papel = papel.visible.takeUnless { it.esBlanca })
         val excepciones = biblioteca.paginas.values.filter { it.cuadernoId == cuadernoId && it.papel != null }
         if (nuevo == actual && excepciones.isEmpty()) return
         guardar(
@@ -220,7 +220,7 @@ class AlmacenNotas(
     /** Lo que debe guardar una página para verse así: nada, si su cuaderno ya es igual. */
     private fun excepcion(papel: Papel, cuadernoId: String): Papel? {
         val delCuaderno = biblioteca.cuadernos[cuadernoId]?.papel ?: Papel.BLANCA
-        return papel.takeUnless { it == delCuaderno || it.esBlanca && delCuaderno.esBlanca }
+        return papel.visible.takeUnless { it == delCuaderno.visible }
     }
 
     // --- PDF importados ---

@@ -289,12 +289,12 @@ class Sincronizador(
             // Todavía no se sabe dibujar aquí el fondo, y un PDF con las notas flotando sin él engaña.
             // Lo mismo con las imágenes y los textos. Ver docs/almacenamiento-y-drive.md, sección 13.
             if (paginas.any { it.fondo != null || it.objetos > 0 }) return@mapNotNull null
-            val contenido = paginas.joinToString(prefix = "$versionDibujo ${cuaderno.nombre} ") { "${it.id}:${it.versionContenido}" }
+            val contenido = paginas.joinToString(prefix = "$versionDibujo ${cuaderno.nombre} ") { "${it.id}:${it.versionContenido}${marca(biblioteca.papelDe(it))}" }
             val marca = huella(contenido.toByteArray())
             Subida(Rutas.pdf(cuaderno.id), marca, "${cuaderno.nombre}.pdf") {
                 Preparada(marca, crear(paginas.asSequence().mapNotNull { p ->
                     if (!puedeSeguir()) throw Interrumpida()
-                    almacen.paginaLista(p.id)?.let { Formato.leerPagina(it.datos) }
+                    almacen.paginaLista(p.id)?.let { Formato.leerPagina(it.datos).con(biblioteca.papelDe(p)) }
                 }))
             }
         }
@@ -308,8 +308,12 @@ class Sincronizador(
 
     /** Cambiar el tipo de hoja rehace el dibujo aunque no cambie lo escrito. */
     private fun marcaDibujo(version: Int, papel: Papel, faltan: Int) = "v$version-d$versionDibujo" +
-        (if (papel.esBlanca) "" else "-${papel.clave},${papel.separacion},${papel.color}") +
-        if (faltan == 0) "" else "-faltan$faltan"
+        marca(papel) + if (faltan == 0) "" else "-faltan$faltan"
+
+    /** Vacía en una hoja blanca, y sin lo que sea como siempre: así no se rehace lo que ya está en Drive. */
+    private fun marca(papel: Papel) = if (papel.esBlanca) "" else papel.visible.run {
+        "-$clave,$separacion,$color" + (if (grosor == Papel.GROSOR) "" else ",g$grosor") + if (colorHoja == Papel.BLANCO) "" else ",h$colorHoja"
+    }
 
     /** Los id se anotan antes de subir: si se corta la red, se repite sobre el mismo archivo. */
     private fun reservar(pendientes: List<Subida>, existentes: Set<String>) {

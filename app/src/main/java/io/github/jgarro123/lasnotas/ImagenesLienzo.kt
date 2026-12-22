@@ -2,7 +2,6 @@ package io.github.jgarro123.lasnotas
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.RectF
@@ -64,16 +63,16 @@ object LectorImagenAndroid : LectorImagen {
 /**
  * Una copia ligera para el SVG o un PDF. Null si no se puede leer.
  *
- * @param sinTransparencia siempre JPEG, con blanco en lo transparente: es lo más simple de poner en un PDF.
+ * @param sobre siempre JPEG, con este color en lo transparente: es lo más simple de poner en un PDF.
  */
-fun reducirImagen(archivo: File, lado: Int = 1600, sinTransparencia: Boolean = false): Reducida? = try {
+fun reducirImagen(archivo: File, lado: Int = 1600, sobre: Int? = null): Reducida? = try {
     var mapa = leerImagen(archivo, lado, paraPantalla = false)
     try {
-        if (sinTransparencia && mapa.hasAlpha()) {
+        if (sobre != null && mapa.hasAlpha()) {
             val opaco = Bitmap.createBitmap(mapa.width, mapa.height, Bitmap.Config.ARGB_8888)
             opaco.setHasAlpha(false)
             Canvas(opaco).run {
-                drawColor(Color.WHITE)
+                drawColor(sobre)
                 drawBitmap(mapa, 0f, 0f, null)
             }
             mapa.recycle()

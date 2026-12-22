@@ -39,5 +39,5 @@ En la tableta, en modo avión:
 1. Abrir una nota desde un pasaje, escribir y volver con el botón. Repetir con el gesto de atrás.
 2. Renombrarla en Las notas y abrirla otra vez desde el libro: es la misma.
 3. Mandarla a la papelera y abrirla desde el libro: ofrece restaurarla.
-4. Cambiar el tipo de hoja y volver: la imagen cambia.
+4. Cambiar el tipo de hoja, su color o sus guías y volver: la imagen cambia.
 5. Pedirla con Las notas cerrada y con otra hoja abierta.

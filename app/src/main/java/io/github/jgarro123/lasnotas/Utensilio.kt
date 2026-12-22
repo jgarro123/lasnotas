@@ -48,4 +48,10 @@ interface Utensilio {
 
     /** Radio de lo que tocará, para mostrarlo al acercar el lápiz. Con 0 se ve solo un punto. */
     val alcance: Float get() = 0f
+
+    /**
+     * Trazos que por ahora se ven de otra forma: en su lugar, el lienzo dibuja los de su lista. Se
+     * consulta una vez por fotograma. Avisar con [Mesa.redibujarTrazos] cuando cambie.
+     */
+    val sustitutos: Map<Trazo, List<Trazo>> get() = emptyMap()
 }

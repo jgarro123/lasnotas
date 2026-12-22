@@ -33,11 +33,13 @@ class MainActivity : ComponentActivity() {
     private val pagina: Pagina by viewModels()
     private val libreta: Libreta by viewModels()
     private val exportacion: Exportacion by viewModels()
+    private val actualizador: Actualizador by viewModels()
     private val entregaPdf = EntregaPdf(this) { exportacion }
     private lateinit var lienzo: LienzoView
     private lateinit var barra: View
     private lateinit var zona: View
     private lateinit var panel: View
+    private lateinit var favoritos: VistaFavoritos
     private var bordes = Insets.NONE
     private val preferencias by lazy { getSharedPreferences("pinceles", MODE_PRIVATE) }
     private val comodidad by lazy { getSharedPreferences("comodidad", MODE_PRIVATE) }
@@ -50,6 +52,7 @@ class MainActivity : ComponentActivity() {
         Drive.iniciar(this)
         pagina.cargarEstuche { preferencias.getString(CLAVE_ESTUCHE, null) }
         pagina.ajustes = Ajustes.deTexto(comodidad.getString(CLAVE_AJUSTES, null)) // se guardan con cada cambio
+        pagina.borrador = AjusteBorrador.leer(this)
 
         lienzo = LienzoView(this, pagina)
         lienzo.hayPagina = { paso -> vecina(paso) != null }
@@ -62,11 +65,13 @@ class MainActivity : ComponentActivity() {
         val medidor = compose { if (verMedidor) PanelMedidor(pagina) }
         val salir = compose { SalirPantallaCompleta(pagina) }
         panel = compose { PanelHerramienta(pagina, libreta) }
+        favoritos = VistaFavoritos(this, pagina, lienzo, listOf(panel, salir), compose { BarraFavoritos(pagina) })
 
         // Vistas de Android, no Compose: así el lápiz llega al lienzo sin intermediarios.
         zona = FrameLayout(this).apply {
             addView(lienzo, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(medidor, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+            addView(favoritos, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
             addView(panel, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             addView(salir, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
         }
@@ -83,7 +88,7 @@ class MainActivity : ComponentActivity() {
             addView(zona)
         }
         // Los cuadernos tapan el editor en vez de reemplazarlo: así el lápiz ya está listo al abrir una hoja.
-        val cuadernos = compose { PantallaCuadernos(libreta, pagina, exportacion) }.apply { isClickable = true }
+        val cuadernos = compose { PantallaCuadernos(libreta, pagina, exportacion, actualizador) }.apply { isClickable = true }
         setContentView(
             FrameLayout(this).apply {
                 addView(editor, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -164,6 +169,14 @@ class MainActivity : ComponentActivity() {
     private fun apartarHoja() {
         val arriba = if (pagina.ajustes.lado == LadoBarra.ARRIBA && !pagina.pantallaCompleta) 0 else bordes.top
         lienzo.margenes(maxOf(arriba, panel.height), bordes.bottom)
+        // El lado donde está la barra ya no toca el borde de la pantalla.
+        val lado = pagina.ajustes.lado.takeUnless { pagina.pantallaCompleta }
+        favoritos.apartar(
+            Insets.of(
+                if (lado == LadoBarra.IZQUIERDA) 0 else bordes.left, arriba,
+                if (lado == LadoBarra.DERECHA) 0 else bordes.right, bordes.bottom,
+            ),
+        )
     }
 
     override fun onStop() {

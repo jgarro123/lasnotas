@@ -3,26 +3,42 @@ package io.github.jgarro123.lasnotas
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import androidx.ink.geometry.ImmutableSegment
-import androidx.ink.geometry.ImmutableVec
-import androidx.ink.geometry.MutableParallelogram
 
-/** Quita trazos enteros. También se usa con el botón del lápiz y con su punta de borrador. */
+/**
+ * Quita trazos enteros o solo la parte que toca, según [Pagina.borrador]. También se usa con el botón
+ * del lápiz y con su punta de borrador.
+ *
+ * Mientras se borra, la página no cambia: el lienzo dibuja [sustitutos]. Al levantar se guarda todo en
+ * un solo paso de deshacer.
+ */
 class Borrador(private val mesa: Mesa) : Utensilio {
-    private val borrados = HashSet<Trazo>()
-    override val ocultos: Set<Trazo> get() = borrados
+    /** Un trazo por el que pasa el borrador. Se prepara una vez por cada toque. */
+    private class Tocado(val trazo: Trazo) {
+        val guardado = trazo.aGuardado(trazo.ordenGuardado ?: 0)
+        val recorrido = trazo.tinta.aRecorrido(guardado.puntos)
+        var borrado = emptyList<Tramo>()
+        var pedazos = emptyMap<Tramo, Trazo?>()
+        var alDia = true
+    }
 
+    private val tocados = HashMap<Trazo, Tocado>()
+    private val cambios = HashMap<Trazo, List<Trazo>>()
+    private var alDia = true
+
+    private var ajuste = AjusteBorrador()
     private var tocando = false
     private var x = 0f
     private var y = 0f
-    private val franja = MutableParallelogram()
-    private val radio get() = 10 * mesa.dp
+    private val radio get() = ajuste.tamano.radio * mesa.dp
     private val pintura = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = Color.GRAY
     }
 
+    override val alcance get() = mesa.pagina.borrador.tamano.radio * mesa.dp
+
     override fun bajar(x: Float, y: Float) {
+        ajuste = mesa.pagina.borrador
         tocando = true
         this.x = x
         this.y = y
@@ -30,36 +46,76 @@ class Borrador(private val mesa: Mesa) : Utensilio {
     }
 
     override fun mover(x: Float, y: Float) {
-        // Se prueba toda la franja recorrida: un movimiento rápido no se salta trazos.
-        val radio = radio
-        franja.populateFromSegmentAndPadding(ImmutableSegment(ImmutableVec(this.x, this.y), ImmutableVec(x, y)), radio)
+        // Se prueba todo lo recorrido: un movimiento rápido no se salta trazos.
+        val pasada = Pasada(this.x, this.y, x, y, radio)
         val izquierda = minOf(this.x, x) - radio
         val derecha = maxOf(this.x, x) + radio
         val arriba = minOf(this.y, y) - radio
         val abajo = maxOf(this.y, y) + radio
 
-        val antes = borrados.size
-        for (candidato in mesa.pagina.trazos) {
-            val contorno = candidato.contorno ?: continue
-            if (candidato !in borrados && contorno.intersects(izquierda, arriba, derecha, abajo) &&
-                candidato.tinta.shape.computeCoverageIsGreaterThan(franja, 0f)
-            ) borrados += candidato
+        for (trazo in mesa.pagina.trazos) {
+            val contorno = trazo.contorno ?: continue
+            if (!contorno.intersects(izquierda, arriba, derecha, abajo)) continue
+            if (ajuste.soloResaltador && trazo.pincel.tipo != TipoPincel.RESALTADOR) continue
+            val tocado = tocados.getOrPut(trazo) { Tocado(trazo) }
+            if (!ajuste.parcial && tocado.borrado.isNotEmpty()) continue
+            val borrado = tocado.borrado.unir(tocado.recorrido.tocado(pasada))
+            if (borrado == tocado.borrado) continue
+            tocado.borrado = borrado
+            tocado.alDia = false
+            alDia = false
         }
-        if (borrados.size != antes) mesa.redibujarTrazos()
+        if (!alDia) mesa.redibujarTrazos()
         this.x = x
         this.y = y
         mesa.redibujar()
     }
 
+    /**
+     * Los pedazos se crean aquí, cuando el lienzo va a dibujarlos: el lápiz avisa varias veces por
+     * fotograma y solo importa el último resultado.
+     */
+    override val sustitutos: Map<Trazo, List<Trazo>>
+        get() {
+            if (!alDia) tocados.values.forEach { if (!it.alDia) partir(it) }
+            alDia = true
+            return cambios
+        }
+
+    /** [definitivo]: para guardar. Si no, un pedazo largo puede ir en bloques, que solo sirven para verlo. */
+    private fun partir(tocado: Tocado, definitivo: Boolean = false) {
+        tocado.alDia = true
+        val trazo = tocado.trazo
+        if (!ajuste.parcial) {
+            cambios[trazo] = emptyList()
+            return
+        }
+        // Los pedazos que no cambiaron desde la última vez se aprovechan.
+        val recorrido = tocado.recorrido
+        val quedan = recorrido.quedan(tocado.borrado)
+        val entero = quedan.singleOrNull() == recorrido.entero
+        val tramos = if (entero) emptyList() else if (definitivo) quedan else quedan.flatMap(recorrido::enBloques)
+        tocado.pedazos = tramos.associateWith { tocado.pedazos[it] ?: trazo.pedazo(tocado.guardado, it) }
+        val pedazos = tocado.pedazos.values.filterNotNull()
+        // Si algún pedazo no se pudo crear, el trazo se deja como estaba: mejor que perder tinta.
+        if (entero || pedazos.size < tocado.pedazos.size) cambios.remove(trazo) else cambios[trazo] = pedazos
+    }
+
     override fun levantar() {
-        mesa.pagina.borrar(borrados.toSet())
+        tocados.values.forEach { if (it.borrado.isNotEmpty()) partir(it, definitivo = true) }
+        val listos = HashMap(cambios)
         cancelar()
+        val pagina = mesa.pagina
+        if (listos.isNotEmpty()) pagina.reemplazar(listos)
+        if (ajuste.volver && pagina.herramienta == Herramienta.BORRADOR) pagina.herramienta = Herramienta.LAPIZ
     }
 
     override fun cancelar() {
         tocando = false
-        if (borrados.isNotEmpty()) {
-            borrados.clear()
+        tocados.clear()
+        alDia = true
+        if (cambios.isNotEmpty()) {
+            cambios.clear()
             mesa.redibujarTrazos()
         }
         mesa.redibujar()
@@ -67,7 +123,8 @@ class Borrador(private val mesa: Mesa) : Utensilio {
 
     override fun dibujar(canvas: Canvas) {
         if (!tocando) return
+        // El borde exterior de la línea es el límite exacto de lo que toca.
         pintura.strokeWidth = mesa.dp
-        canvas.drawCircle(x, y, radio, pintura)
+        canvas.drawCircle(x, y, radio - mesa.dp / 2, pintura)
     }
 }

@@ -20,6 +20,12 @@ Los cuatro primeros, sin personalizar, usan el pincel original de la biblioteca.
 
 En la barra, retocar el color o el grosor de un pincel propio no lo modifica: al tocarlo otra vez vuelve como se guardó. Para cambiarlo está «Editar pincel».
 
+## Las figuritas
+
+Cada tipo tiene un dibujo propio en `Figuritas.kt`, hecho con trazados en código: se tiñe con el color elegido, es nítido a cualquier tamaño y no pesa. La raya de al lado muestra cómo escribe y engorda con el grosor. Se ven en la barra flotante, en los tipos de pincel y en los pinceles propios. Con el tema oscuro van sobre un fondo claro, para que la tinta oscura se distinga.
+
+La lámina con todas es [muestras/figuritas.html](muestras/figuritas.html). Es una copia: si cambian los dibujos, hay que rehacerla.
+
 ## Versión de `androidx.ink`: 1.0.0
 
 Comprobado el 21-12-2026 en las [notas de versión](https://developer.android.com/jetpack/androidx/releases/ink) y en el código fuente publicado de ambas versiones.

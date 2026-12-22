@@ -150,7 +150,7 @@ class PdfCuadernoTest {
         val girada = Recuadro(500f, 400f, 300f, 200f, (Math.PI / 2).toFloat())
         val conTodo = ContenidoPagina(
             "p", "c", 1, FECHA, listOf(trazo(TipoPincel.PLUMA)),
-            papel = Papel("cuadricula", 100f, 0xFF90A4AE.toInt()),
+            papel = Papel("cuadricula", 100f, 0xFF90A4AE.toInt(), colorHoja = 0xFFFF9900.toInt()),
             objetos = listOf(
                 Objeto("foto", FECHA, girada, Imagen(archivo), 0),
                 Objeto("repetida", FECHA, girada.copy(centroY = 900f), Imagen(archivo), 1),
@@ -159,12 +159,17 @@ class PdfCuadernoTest {
         )
         var pedidas = 0
         fun crear(foto: FotoPdf?) = ByteArrayOutputStream().also { salida ->
-            crearPdf(sequenceOf(conTodo), ContornoSimple, salida, foto = { pedidas++; foto })
+            crearPdf(sequenceOf(conTodo), ContornoSimple, salida, foto = { _, sobre ->
+                assertEquals(0xFFFF9900.toInt(), sobre)
+                pedidas++
+                foto
+            })
         }.toByteArray()
         val pdf = crear(FotoPdf(byteArrayOf(-1, -40, 1), 30, 20))
         assertEquals(1, pedidas) // la misma foto se escribe una vez
         val dibujo = dibujos(pdf).single()
         val lineas = dibujo.indexOf(" l S\n")
+        assertTrue(dibujo.indexOf("\n1 0.6 0 rg 0 0 1000") in 0 until lineas)
         // Girada un cuarto de vuelta, el ancho baja por la página y el alto va hacia la derecha.
         val foto = Regex("q (\\S+) 300 200 (\\S+) 400 250 cm /F(\\d+) Do Q").find(dibujo)!!
         val texto = dibujo.indexOf("0.0667 0.1333 0.2 rg")

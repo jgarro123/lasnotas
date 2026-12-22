@@ -337,8 +337,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun botonPulsado(evento: MotionEvent) = evento.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0
 
     @SuppressLint("WrongConstant") // el tipo de la palma existe, pero no es público
-    private fun esPalma(evento: MotionEvent, i: Int) =
+    internal fun esPalma(evento: MotionEvent, i: Int) =
         evento.getToolType(i) == TIPO_PALMA || evento.getTouchMajor(i) > PALMA * densidad
+
+    /** El lápiz escribe o acaba de estar encima: lo que toque ahora la pantalla es la mano. */
+    internal fun lapizCerca(t: Long) = puntero != NINGUNO && escribeElLapiz || gestos.lapizCerca(t)
 
     private fun anotarDedos(evento: MotionEvent) {
         for (i in 0 until evento.pointerCount) {
@@ -636,7 +639,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         private fun dibujarBloques(canvas: Canvas, bloques: MutableList<Bloque>, trazos: List<Trazo>) {
             // Se agrupa antes de ocultar lo que tiene una herramienta: así solo cambia el bloque afectado.
             val ocultos = utensilioVisible?.ocultos.orEmpty()
-            val grupos = trazos.chunked(TRAZOS_POR_BLOQUE) { grupo -> grupo.filter { it !in ocultos } }
+            val sustitutos = utensilioVisible?.sustitutos.orEmpty()
+            val grupos = trazos.chunked(TRAZOS_POR_BLOQUE) { grupo ->
+                if (sustitutos.isEmpty()) grupo.filter { it !in ocultos }
+                else grupo.flatMap { sustitutos[it] ?: if (it in ocultos) emptyList() else listOf(it) }
+            }
             if (!canvas.isHardwareAccelerated) return grupos.forEach { dibujar(canvas, it, aVista) }
 
             grupos.forEachIndexed { i, grupo ->

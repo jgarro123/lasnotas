@@ -146,6 +146,9 @@ class ContenidoPagina(
     /** Van entre la hoja y la tinta, según su orden. */
     val objetos: List<Objeto> = emptyList(),
 ) {
+    /** Lo que se pinta antes que nada. Debajo de un PDF siempre es blanco. */
+    val colorHoja get() = if (fondo == null) papel.colorHoja else Papel.BLANCO
+
     fun con(papel: Papel) =
         ContenidoPagina(paginaId, cuadernoId, version, escritoEn, trazos, ancho, alto, fondo, papel, objetos)
 }

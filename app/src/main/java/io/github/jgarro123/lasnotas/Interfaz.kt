@@ -3,7 +3,6 @@ package io.github.jgarro123.lasnotas
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -42,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,13 +49,11 @@ import androidx.compose.ui.unit.dp
 import io.github.jgarro123.lasnotas.almacen.Cuaderno
 import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
 import io.github.jgarro123.lasnotas.almacen.esEnlazado
-import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONException
 
 @Composable
 fun Barra(
@@ -84,7 +79,8 @@ fun Barra(
         LadoBarra.IZQUIERDA -> WindowInsetsSides.Left + WindowInsetsSides.Vertical
         LadoBarra.DERECHA -> WindowInsetsSides.Right + WindowInsetsSides.Vertical
     }
-    val favoritos = pagina.estuche.favoritos
+    // Con la barra flotante a la vista no se repiten aquí.
+    val favoritos = if (pagina.ajustes.favoritos.visible) emptyList() else pagina.estuche.favoritos
     Surface(tonalElevation = 3.dp) {
         BoxWithConstraints(Modifier.windowInsetsPadding(insetsBarra.only(bordes))) {
             val largo = if (vertical) maxHeight else maxWidth
@@ -107,9 +103,8 @@ fun Barra(
                 centro = {
                     Herramientas(pagina)
                     favoritos.take(reparto.favoritos).forEach { favorito ->
-                        BotonFavorito(favorito, pagina.herramienta == Herramienta.LAPIZ && favorito == pagina.estuche.actual) {
-                            pagina.estuche = pagina.estuche.usar(favorito)
-                            pagina.herramienta = Herramienta.LAPIZ
+                        BotonFavorito(favorito, pagina.estuche, pagina.herramienta == Herramienta.LAPIZ && favorito == pagina.estuche.actual) {
+                            pagina.usarFavorito(favorito)
                         }
                     }
                 },
@@ -189,7 +184,7 @@ fun PanelHerramienta(pagina: Pagina, libreta: Libreta) {
                 when (pagina.herramienta) {
                     Herramienta.LAPIZ -> {
                         TiposPincel(pagina)
-                        BarraPincel(pagina.estuche) { pagina.estuche = it }
+                        BarraPincel(pagina.estuche, conFavoritos = !pagina.ajustes.favoritos.visible) { pagina.estuche = it }
                     }
                     Herramienta.BORRADOR -> BarraBorrador(pagina)
                     Herramienta.LAZO -> BarraLazo(pagina)
@@ -208,10 +203,16 @@ private fun TiposPincel(pagina: Pagina) = Row(verticalAlignment = Alignment.Cent
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TipoPincel.entries.forEach { tipo ->
-            Opcion(tipo.nombre, pagina.herramienta == Herramienta.LAPIZ && pagina.estuche.esDeFabrica(tipo)) {
-                pagina.estuche = pagina.estuche.elegir(tipo)
-                pagina.herramienta = Herramienta.LAPIZ
-            }
+            FilterChip(
+                pagina.herramienta == Herramienta.LAPIZ && pagina.estuche.esDeFabrica(tipo),
+                {
+                    pagina.estuche = pagina.estuche.elegir(tipo)
+                    pagina.herramienta = Herramienta.LAPIZ
+                },
+                { Text(tipo.nombre) },
+                // Con el color y el grosor que recuerda cada uno.
+                leadingIcon = { Figurita(remember(pagina.estuche, tipo) { pagina.estuche.elegir(tipo).actual }, 28.dp) },
+            )
         }
     }
     BotonIcono(Iconos.Plegar, "Ocultar opciones") { pagina.ajustes = pagina.ajustes.copy(opciones = false) }
@@ -280,12 +281,15 @@ private fun MenuHoja(
             }
             opcion("Pantalla completa") { pagina.pantallaCompleta = true }
             opcion("Ajustar zoom", accion = ajustar)
-            opcion("Tipo de hoja") { eligiendoHoja = true }
+            opcion("Configurar la hoja") { eligiendoHoja = true }
             opcion(if (pagina.ajustes.zoomFijo) "Desbloquear zoom" else "Bloquear zoom") {
                 pagina.ajustes = pagina.ajustes.copy(zoomFijo = !pagina.ajustes.zoomFijo)
             }
             opcion(if (pagina.conDedo) "Dejar de escribir con el dedo" else "Escribir con el dedo") {
                 pagina.conDedo = !pagina.conDedo
+            }
+            opcion(if (pagina.ajustes.favoritos.visible) "Ocultar barra de favoritos" else "Mostrar barra de favoritos") {
+                pagina.cambiarFavoritos { copy(visible = !visible) }
             }
             opcion("Barra, lápiz y gestos") { abrirAjustes() }
             opcion(if (verMedidor) "Ocultar medidor" else "Mostrar medidor", accion = alternarMedidor)
@@ -323,43 +327,6 @@ fun Avisos(libreta: Libreta) {
             },
         )
     }
-}
-
-@Composable
-private fun Opcion(texto: String, elegida: Boolean, alTocar: () -> Unit) =
-    FilterChip(elegida, alTocar, { Text(texto) })
-
-/** Se consulta una vez por pantalla, no cada vez que se vuelve a los cuadernos. */
-@Composable
-fun buscarVersionNueva(): Actualizacion? {
-    var nueva by remember { mutableStateOf<Actualizacion?>(null) }
-    LaunchedEffect(Unit) { nueva = withContext(Dispatchers.IO) { comprobar() } }
-    return nueva
-}
-
-@Composable
-fun AvisoActualizacion(nueva: Actualizacion?) {
-    val navegador = LocalUriHandler.current
-    nueva?.let {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Hay una versión nueva: ${it.version}")
-            Button({ navegador.openUri(it.url) }) { Text("Descargar") }
-        }
-    }
-}
-
-/** Sin internet no se molesta: se volverá a comprobar la próxima vez que se abra la app. */
-private fun comprobar(): Actualizacion? = try {
-    buscarActualizacion(BuildConfig.VERSION_NAME)
-} catch (error: IOException) {
-    Log.w("Actualizaciones", "Sin respuesta de GitHub", error)
-    null
-} catch (error: JSONException) {
-    Log.w("Actualizaciones", "Respuesta de GitHub inesperada", error)
-    null
 }
 
 @Composable

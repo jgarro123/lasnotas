@@ -58,9 +58,10 @@ private sealed interface Dialogo {
 
 /** La pantalla de inicio: carpetas, cuadernos y papelera. */
 @Composable
-fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion) {
-    val nueva = buscarVersionNueva()
-    if (pagina.hoja != null) return
+fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion, actualizador: Actualizador) {
+    val escribiendo = pagina.hoja != null
+    LaunchedEffect(escribiendo) { if (escribiendo) actualizador.alEscribir() }
+    if (escribiendo) return
     val biblioteca = libreta.biblioteca
     BackHandler(enabled = libreta.enPapelera || libreta.carpeta != null) {
         if (libreta.enPapelera) libreta.enPapelera = false
@@ -68,19 +69,23 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-            AvisoActualizacion(nueva)
-            when {
-                biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
-                biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion)
-                libreta.ocupada -> Text("Abriendo tus notas…")
-                else -> {
-                    Text("No se pudieron abrir tus notas. No se ha borrado nada.")
-                    Button(libreta::abrirBiblioteca) { Text("Reintentar") }
+            AvisoActualizacion(actualizador)
+            Column(Modifier.weight(1f)) {
+                when {
+                    biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
+                    biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion)
+                    libreta.ocupada -> Text("Abriendo tus notas…")
+                    else -> {
+                        Text("No se pudieron abrir tus notas. No se ha borrado nada.")
+                        Button(libreta::abrirBiblioteca) { Text("Reintentar") }
+                    }
                 }
             }
+            BuscarActualizaciones(actualizador)
         }
     }
     Avisos(libreta)
+    ProcesoActualizacion(actualizador, libreta, pagina)
 }
 
 @Composable
@@ -139,7 +144,7 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, 
     val cerrar = { dialogo = null }
     when (val d = dialogo) {
         null -> Unit
-        Dialogo.NuevoCuaderno -> DialogoNuevoCuaderno(cerrar) { nombre, papel -> libreta.crearCuaderno(nombre, papel, pagina) }
+        Dialogo.NuevoCuaderno -> DialogoNuevoCuaderno(pagina, cerrar) { nombre, papel -> libreta.crearCuaderno(nombre, papel, pagina) }
         Dialogo.NuevaCarpeta -> PedirNombre("Nueva carpeta", "", cerrar) { nombre ->
             val en = libreta.carpeta
             libreta.cambiar { it.crearCarpeta(nombre, en) }

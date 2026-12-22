@@ -2,7 +2,6 @@ package io.github.jgarro123.lasnotas
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -38,7 +37,7 @@ fun dibujarPagina(almacen: AlmacenNotas, pagina: ContenidoPagina, ancho: Int, co
         (pagina.ancho * escala).roundToInt().coerceAtLeast(1), (pagina.alto * escala).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888,
     )
     try {
-        mapa.eraseColor(Color.WHITE)
+        mapa.eraseColor(pagina.colorHoja)
         val lienzo = Canvas(mapa)
         dibujarFondo(lienzo, almacen, pagina, escala)
         lienzo.scale(escala, escala)

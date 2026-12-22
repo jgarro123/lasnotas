@@ -213,6 +213,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Instalar una versión nueva cierra la app: antes se guarda la hoja y se espera al disco. No hace nada si está [ocupada]. */
+    fun guardarAntesDeInstalar(pagina: Pagina, luego: () -> Unit) =
+        dejar(pagina) { Disco.hilo.execute { principal.post(luego) } }
+
     /** Sigue solo si lo escrito ya está en el disco; si no, pregunta. */
     private fun dejar(pagina: Pagina, luego: () -> Unit) {
         if (ocupada) return

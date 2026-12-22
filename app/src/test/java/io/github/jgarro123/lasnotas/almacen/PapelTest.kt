@@ -150,4 +150,87 @@ class PapelTest {
         assertTrue(!svg(lineas, Fondo("ab".repeat(32), 0)).contains("stroke"))
         assertEquals(svg(Papel.BLANCA), svg(Papel("pentagrama")))
     }
+
+    private val crema = 0xFFFFFAEE.toInt()
+
+    @Test
+    fun `lo guardado antes se lee igual y se vuelve a escribir igual`() {
+        val antes = """{"papel":{"tipo":"cuadricula","separacion":34,"color":"#FFC5CBD3"}}"""
+        val leido = Formato.leerPapel(JSONObject(antes))!!
+        assertEquals(Papel(TipoPapel.CUADRICULA), leido)
+        assertEquals(1f, leido.grosorLinea, 0f)
+        assertEquals(2f, leido.radioPunto, 0f)
+        assertEquals(Papel.COLOR, leido.colorGuias)
+        assertEquals(JSONObject(antes).getJSONObject("papel").toString(), Formato.papel(leido).toString())
+    }
+
+    @Test
+    fun `los ajustes nuevos se guardan en el cuaderno y en la pagina`() {
+        val mia = Papel(TipoPapel.PUNTOS, 61.5f, 0x803366CC.toInt(), 2.25f, crema)
+        val p = almacen.crearPagina(almacen.crearCuaderno("C", papel = mia).id).id
+        escribir(p, "a")
+        reabrir()
+        assertEquals(mia, papel(p))
+        assertEquals(mia, Formato.leerPagina(almacen.paginaLista(p)!!.datos).papel)
+    }
+
+    @Test
+    fun `una hoja sin guias pero de color no es una hoja blanca`() {
+        val color = Papel(TipoPapel.BLANCA, colorHoja = crema)
+        assertTrue(Papel.BLANCA.esBlanca && !color.esBlanca)
+        val c = almacen.crearCuaderno("C", papel = color).id
+        val (p, q) = List(2) { almacen.crearPagina(c).id }
+        escribir(p, "a")
+        assertEquals(listOf(3, 3), listOf(formatoBiblioteca(), formato(p)))
+        almacen.cambiarPapel(q, Papel.BLANCA)
+        reabrir()
+        assertEquals(listOf(color, Papel.BLANCA), listOf(papel(p), papel(q)))
+        // Las guías que no se ven no cuentan: sigue siendo la del cuaderno.
+        almacen.cambiarPapel(q, Papel(TipoPapel.BLANCA, 80f, 7, 3f, crema))
+        assertNull(almacen.biblioteca.paginas.getValue(q).papel)
+        almacen.cambiarPapelDelCuaderno(c, Papel(TipoPapel.BLANCA, 80f))
+        assertNull(almacen.biblioteca.cuadernos.getValue(c).papel)
+    }
+
+    @Test
+    fun `los valores extranos no tapan la hoja ni la dejan sin color`() {
+        fun leer(papel: String) = Formato.leerPapel(JSONObject("""{"papel":$papel}"""))!!
+        val roto = leer("""{"tipo":"puntos","separacion":1e30,"grosor":"mucho","colorHoja":"crema"}""")
+        assertEquals(listOf(Papel.GROSOR, Papel.BLANCO.toFloat()), listOf(roto.grosor, roto.colorHoja.toFloat()))
+        assertTrue(roto.puntos(1000f, 1414f).size < 100)
+        assertEquals(Papel.GROSOR, leer("""{"tipo":"lineas","grosor":-3}""").grosor, 0f)
+        for (grosor in listOf(1e-9f, 1f, 1e9f)) for (separacion in listOf(0.001f, 15f, 1e9f)) {
+            val papel = Papel(TipoPapel.PUNTOS, separacion, grosor = grosor)
+            val paso = separacion.coerceIn(10f, 300f)
+            assertTrue(papel.grosorLinea in 0.1f..paso / 2)
+            assertTrue("siempre queda hoja entre los puntos", papel.radioPunto * 2 in 0.1f..paso / 2)
+        }
+        // Una hoja translúcida no existe.
+        assertEquals(crema, leer("""{"tipo":"blanca","colorHoja":"#10FFFAEE"}""").colorHoja)
+    }
+
+    @Test
+    fun `la opacidad mezcla la guia con el color de la hoja`() {
+        fun guias(color: Long, hoja: Int = Papel.BLANCO) = Papel(TipoPapel.LINEAS, color = color.toInt(), colorHoja = hoja).colorGuias
+        assertEquals(0xFF102030.toInt(), guias(0xFF102030, crema))
+        assertEquals(crema, guias(0x00102030, crema))
+        assertEquals(0xFF7F7F7F.toInt(), guias(0x80000000))
+    }
+
+    @Test
+    fun `los milimetros van de medio en medio y respetan los de siempre`() {
+        for (medios in 6..60) assertEquals(medios / 2f, Papel.aMm(Papel.deMm(medios / 2f)), 0f)
+        assertEquals(Papel.SEPARACION, Papel.deMm(7.1f), 0f)
+        assertEquals(12.5f / 210 * 1000, Papel.deMm(12.5f), 0.01f)
+    }
+
+    @Test
+    fun `el dibujo lleva el color de la hoja y el grosor elegidos`() {
+        val papel = Papel(TipoPapel.LINEAS, color = 0x80000000.toInt(), grosor = 3f, colorHoja = crema)
+        fun svg(fondo: Fondo?) = dibujarSvg(ContenidoPagina("p", "c", 1, FECHA, emptyList(), fondo = fondo, papel = papel), ContornoSimple)
+        val dibujo = svg(null)
+        assertTrue("""height="1414" fill="#fffaee"/>""" in dibujo)
+        assertTrue("""stroke="#7f7d77" stroke-width="3"""" in dibujo)
+        assertTrue("fffaee" !in svg(Fondo("ab".repeat(32), 0)))
+    }
 }

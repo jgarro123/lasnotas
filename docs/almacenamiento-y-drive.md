@@ -300,16 +300,24 @@ Se usa `PdfRenderer`, incluido en Android: no aumenta el tamaño de la app, Andr
 ## 12. Tipo de hoja
 
 ```json
-"papel": { "tipo": "cuadricula", "separacion": 34, "color": "#FFC5CBD3" }
+"papel": { "tipo": "cuadricula", "separacion": 34, "color": "#80C5CBD3", "grosor": 2, "colorHoja": "#FFFFFAEE" }
 ```
 
 - `tipo` es `blanca`, `lineas`, `cuadricula` o `puntos`. `separacion` va en unidades de página: 34 son unos 7 mm.
+- `color` es el de las guías, y su alfa la opacidad. `grosor` es el ancho de las líneas; un punto mide cuatro veces más de lado a lado. `colorHoja` es el fondo, siempre opaco.
+- `grosor` y `colorHoja` son opcionales: si faltan valen 1 y blanco, y solo se escriben si son otros. Lo guardado antes se ve igual.
+- **Un valor extraño se corrige al usarlo:** la separación queda entre 10 y 300 unidades, el grosor entre 0,4 y 5, y una línea o un punto nunca pasa de la mitad de la separación.
+- **Una hoja sin guías pero de color no es una hoja blanca:** se guarda, y el archivo lleva el formato 3. En una hoja sin guías solo cuenta su color.
 - **El cuaderno guarda el suyo y la página solo si es distinta.** Así una página nueva lo hereda sin copiar nada. «Todo el cuaderno» cambia una ficha y quita las excepciones de sus páginas.
 - La ausencia significa blanca. Una página blanca en un cuaderno con líneas lo dice: `"tipo": "blanca"`.
 - **Manda la biblioteca.** El archivo de la página lleva una copia de lo que tenía al guardarse, para rescatarla si se pierde la biblioteca.
 - Un tipo que esta versión no conozca se ve como hoja blanca y se conserva. Un `papel` ilegible se toma como ausente: nunca impide abrir la biblioteca.
 - En una página de PDF no se dibuja: el fondo es el PDF.
 - No entra en «Deshacer»: es un ajuste de la hoja, no algo escrito en ella.
+
+**Un solo aspecto.** `Papel.colorGuias` mezcla la opacidad de las guías con el color de la hoja y da un color opaco. Lo usan el lienzo, el PDF, el SVG y la imagen para MI lector: así los cruces de la cuadrícula no se oscurecen y todo sale igual. El fondo es `ContenidoPagina.colorHoja`, blanco bajo un PDF. En el PDF exportado, lo transparente de una imagen toma ese color.
+
+La hoja con que empiezan los cuadernos nuevos es un ajuste de la tablet (`Ajustes.hojaNueva`): no va en la biblioteca ni en Drive.
 
 **Dibujo.** `Papel.lineas` y `Papel.puntos` calculan las posiciones una vez; el lienzo las dibuja como líneas, no como imagen, y por eso son nítidas con cualquier ampliación. El trazo en curso va en otra capa: mientras el lápiz se mueve, la hoja no se vuelve a dibujar.
 

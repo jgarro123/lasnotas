@@ -54,7 +54,8 @@ fun crearPdf(paginas: Sequence<ContenidoPagina>, contornos: Contornos): ByteArra
  * @param fondo punto de extensión para las páginas importadas de un PDF. Se pide una vez por
  *   página, justo antes de dibujarla, y se suelta enseguida: basta con generar aquí la imagen.
  * @param letras la forma de los textos.
- * @param foto una imagen por su archivo, o null si falta: en su lugar se ve su marco vacío.
+ * @param foto una imagen por su archivo, o null si falta: en su lugar se ve su marco vacío. Un
+ *   JPEG no tiene transparencia: lo transparente debe llevar el color de la hoja.
  * @param comprobar se llama antes de cada página y de cada trazo. Para cancelar, lanza una excepción.
  */
 fun crearPdf(
@@ -64,7 +65,7 @@ fun crearPdf(
     titulo: String? = null,
     fondo: (ContenidoPagina) -> FondoPdf? = { null },
     letras: Letras = LetrasSimples,
-    foto: (archivo: String) -> FotoPdf? = { null },
+    foto: (archivo: String, colorHoja: Int) -> FotoPdf? = { _, _ -> null },
     comprobar: () -> Unit = {},
 ) {
     val pdf = EscritorPdf(salida)
@@ -88,7 +89,7 @@ private fun EscritorPdf.pagina(
     contornos: Contornos,
     fondo: FondoPdf?,
     letras: Letras,
-    foto: (String) -> FotoPdf?,
+    foto: (String, Int) -> FotoPdf?,
     comprobar: () -> Unit,
 ): Int {
     val imagen = fondo?.let(::jpeg)
@@ -97,7 +98,7 @@ private fun EscritorPdf.pagina(
     val fotos = HashMap<String, Int>()
     for (archivo in piezas.mapNotNullTo(LinkedHashSet()) { (it as? Pieza.Foto)?.archivo }) {
         comprobar()
-        foto(archivo)?.let { fotos[archivo] = jpeg(it) }
+        foto(archivo, pagina.colorHoja)?.let { fotos[archivo] = jpeg(it) }
     }
     val (ancho, alto) = medidas(pagina)
     val opacidades = sortedSetOf<Int>()
@@ -107,7 +108,8 @@ private fun EscritorPdf.pagina(
             val comprimida = DeflaterOutputStream(salida, compresor)
             // En un PDF la altura crece hacia arriba: se voltea para usar las coordenadas de la página.
             val escala = decimal(PUNTOS_POR_UNIDAD)
-            comprimida.texto("$escala 0 0 -$escala 0 ${decimal(alto)} cm\n1 1 1 rg 0 0 ${pagina.ancho} ${pagina.alto} re f\n")
+            comprimida.texto("$escala 0 0 -$escala 0 ${decimal(alto)} cm\n")
+            comprimida.texto("${buildString { color(pagina.colorHoja) }}rg 0 0 ${pagina.ancho} ${pagina.alto} re f\n")
             if (imagen != null) comprimida.texto("q ${pagina.ancho} 0 0 -${pagina.alto} 0 ${pagina.alto} cm /Fondo Do Q\n")
             for (pieza in piezas) {
                 comprobar()

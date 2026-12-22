@@ -177,8 +177,8 @@ class Exportacion(app: Application, private val guardado: SavedStateHandle) : An
                     contenidos, ContornoTinta, salida, pedido.cuaderno,
                     fondo = { dibujarFondo(almacen, dibujante, it, numero) },
                     letras = LetrasAndroid,
-                    foto = { archivo ->
-                        almacen.imagen(archivo)?.let { reducirImagen(it, sinTransparencia = true) }?.let { FotoPdf(it.datos, it.ancho, it.alto) }
+                    foto = { archivo, colorHoja ->
+                        almacen.imagen(archivo)?.let { reducirImagen(it, sobre = colorHoja) }?.let { FotoPdf(it.datos, it.ancho, it.alto) }
                     },
                     comprobar = comprobar,
                 )
