@@ -8,7 +8,7 @@ Dos reglas por encima de todas: **nada añade trabajo mientras el lápiz se muev
 
 | Momento | Qué se hace | Dónde |
 |---|---|---|
-| Flota sobre la hoja | Mover el círculo del cursor, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
+| Flota sobre la hoja | Al escribir, nada. Con el borrador, mover su círculo, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
 | Se apoya | Detener lo que se movía, elegir pincel (ya preparado) y empezar el trazo | `alBajar` |
 | Cada punto | Anotarlo en el medidor, predecir el siguiente y entregarlo a `androidx.ink`. **Nada más** | `alMover` |
 | Se levanta | Cerrar el trazo | `alLevantar`, `soltar` |
@@ -50,11 +50,11 @@ Revisado en el código, de la 0.7.0 a la 0.9.0. **Visto en el código** signific
 | Versión | Hallazgo | Estado |
 |---|---|---|
 | Todas | El trabajo por cada punto no ha cambiado desde la 0.7.0 | Visto en el código |
-| 0.8.0 | El cursor nuevo ocupaba todo el lienzo: se redibujaba la hoja entera en cada paso del lápiz en el aire, y justo al apoyarlo. **Principal sospechoso** | Corregido |
+| 0.8.0 | El cursor nuevo ocupaba todo el lienzo: se redibujaba la hoja entera en cada paso del lápiz en el aire, y justo al apoyarlo. **Principal sospechoso** | Corregido; además, al escribir ya no hay círculo |
 | 0.8.0 y 0.9.0 | Deshacer y rehacer se rehacían con cada trazo. Ya pasaba antes, pero la barra creció y ahora comparte capa con muchas herramientas | Corregido |
 | Todas | Al levantar el lápiz se redibujaba el lienzo sin necesidad | Corregido |
 | Todas | Al pasar la tinta a la hoja se recorrían todos los trazos | Corregido |
-| 0.8.0 | Con un pincel con grano, el color del cursor se calculaba al acercar el lápiz por primera vez | Corregido |
+| 0.8.0 | Con un pincel con grano, el color del cursor se calculaba al acercar el lápiz por primera vez | Ya no se calcula |
 | Todas | El medidor creaba objetos por cada punto, y su panel hacía cuentas mientras se escribía | Corregido |
 | Todas | Tras instalar o actualizar, el código del lápiz va sin compilar hasta que Android ve qué se usa. **Sospecha:** actualizar a menudo puede notarse como una bajada | Se añade la lista `baseline-prof.txt`. Comprobado que entra en la app; falta ver su efecto en la tablet |
 

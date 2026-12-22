@@ -10,7 +10,7 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 - Pluma, marcador, resaltador y línea discontinua, con color, grosor y favoritos.
 - Borrador de trazos enteros, de tamaño fijo. También se activa con el botón del lápiz o con su punta de borrador.
 - Deshacer y rehacer, ampliar con dos dedos, escribir con el dedo.
-- Mover la hoja con un dedo, deshacer con un toque de dos dedos y rehacer con tres, pasar de página deslizando, botón del lápiz a elegir, barra fija arriba con todas las herramientas, pantalla completa, zoom bloqueado y cursor al acercar el lápiz (ver sección 4).
+- Mover la hoja con un dedo, deshacer con un toque de dos dedos y rehacer con tres, pasar de página deslizando, botón del lápiz a elegir, barra fija arriba con todas las herramientas, pantalla completa, zoom bloqueado y un círculo con el tamaño del borrador al acercar el lápiz (ver sección 4).
 - Lazo: mover, cambiar tamaño y color, girar, duplicar, borrar, y copiar o cortar para pegar en otra página o cuaderno. Enderezar al sostener. Ver la sección 2.
 - Pinceles propios con editor, importar PDF y exportar a PDF.
 - Nube de favoritos: pinceles ilustrados, colores y herramientas (ver sección 4).

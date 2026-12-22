@@ -9,7 +9,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
- * Dónde caerá el lápiz, con el color y el grosor de lo que se va a usar. Se mueve como propiedad de la
+ * Qué tocará el borrador, mientras el lápiz se acerca. Al escribir no se muestra nada. Se mueve como propiedad de la
  * vista, que ocupa solo lo que el círculo: Android vuelve a dibujar todo lo que hay debajo de ella en cada
  * paso, y si ocupara el lienzo entero sería la página completa, con todos sus trazos, mientras el lápiz
  * flota entre letra y letra.
@@ -18,7 +18,6 @@ class CursorLapiz(context: Context) : View(context) {
     private val dp = resources.displayMetrics.density
     private var radio = 0f
     private var lado = 0
-    private val relleno = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borde = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp
@@ -30,12 +29,11 @@ class CursorLapiz(context: Context) : View(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    /** [x] e [y]: en píxeles del lienzo. Con [color] transparente se ve solo el contorno. */
-    fun mostrar(x: Float, y: Float, radio: Float, color: Int) {
-        val visible = radio.coerceAtLeast((if (color == Color.TRANSPARENT) 4 else 2) * dp)
-        if (visible != this.radio || color != relleno.color) {
+    /** Todo en píxeles del lienzo. */
+    fun mostrar(x: Float, y: Float, radio: Float) {
+        val visible = radio.coerceAtLeast(4 * dp)
+        if (visible != this.radio) {
             this.radio = visible
-            relleno.color = color
             ajustarLado()
             invalidate()
         }
@@ -65,7 +63,6 @@ class CursorLapiz(context: Context) : View(context) {
     override fun hasOverlappingRendering() = false
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawCircle(width / 2f, height / 2f, radio, relleno)
         canvas.drawCircle(width / 2f, height / 2f, radio, borde)
     }
 }

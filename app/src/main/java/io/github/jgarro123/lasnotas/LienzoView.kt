@@ -526,17 +526,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             cursor.ocultar()
             return true
         }
-        val utensilio = utensilios[herramientaPara(evento, 0)]
-        if (utensilio != null) {
-            cursor.mostrar(evento.x, evento.y, utensilio.alcance * escala, Color.TRANSPARENT)
-        } else {
-            val pincel = pincelPara(evento)
-            cursor.mostrar(evento.x, evento.y, pincel.grosor * escala / 2, pincel.colorVisible)
-        }
+        // Solo lo que tiene tamaño, como el borrador: al escribir, un círculo junto a la punta estorba.
+        val alcance = utensilios[herramientaPara(evento, 0)]?.alcance ?: 0f
+        if (alcance > 0f) cursor.mostrar(evento.x, evento.y, alcance * escala) else cursor.ocultar()
         return true
     }
 
-    /** Ya se dibuja nuestro cursor: sobra el de Android. */
+    /** Tampoco se quiere el de Android: la punta ya dice dónde se escribe. */
     override fun onResolvePointerIcon(evento: MotionEvent, i: Int): PointerIcon? {
         val esLapiz = evento.isFromSource(InputDevice.SOURCE_STYLUS)
         return if (esLapiz) PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL) else super.onResolvePointerIcon(evento, i)
