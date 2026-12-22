@@ -139,7 +139,7 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina, 
     val cerrar = { dialogo = null }
     when (val d = dialogo) {
         null -> Unit
-        Dialogo.NuevoCuaderno -> PedirNombre("Nuevo cuaderno", "", cerrar) { libreta.crearCuaderno(it, pagina) }
+        Dialogo.NuevoCuaderno -> DialogoNuevoCuaderno(cerrar) { nombre, papel -> libreta.crearCuaderno(nombre, papel, pagina) }
         Dialogo.NuevaCarpeta -> PedirNombre("Nueva carpeta", "", cerrar) { nombre ->
             val en = libreta.carpeta
             libreta.cambiar { it.crearCarpeta(nombre, en) }

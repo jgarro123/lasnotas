@@ -1,0 +1,45 @@
+package io.github.jgarro123.lasnotas
+
+import android.graphics.Canvas
+import io.github.jgarro123.lasnotas.almacen.Objeto
+
+/** Lo que una herramienta puede usar del lienzo. */
+interface Mesa {
+    val pagina: Pagina
+
+    /** Cuántas unidades de página mide un dp con la ampliación actual: para tamaños fijos en pantalla. */
+    val dp: Float
+
+    /** Vuelve a dibujar lo que pinta la herramienta. */
+    fun redibujar()
+
+    /** Vuelve a dibujar los trazos, por ejemplo si cambió [Utensilio.ocultos]. */
+    fun redibujarTrazos()
+}
+
+/**
+ * Una herramienta que no deja tinta: borrador, lazo… Cada una vive en su archivo y se registra en
+ * [LienzoView]. Todas las coordenadas están en unidades de página.
+ *
+ * La tinta no pasa por aquí: el camino del lápiz sigue siendo directo.
+ */
+interface Utensilio {
+    fun bajar(x: Float, y: Float)
+    fun mover(x: Float, y: Float)
+    fun levantar()
+
+    /** El toque no valía (era la palma, o empezó un gesto): se descarta lo que iba haciendo. */
+    fun cancelar()
+
+    /** Se cambió de herramienta o de página: no debe quedar nada a la vista. */
+    fun guardar() = cancelar()
+
+    /** Encima de la página, también sin tocar la pantalla mientras sea la herramienta elegida. */
+    fun dibujar(canvas: Canvas) {}
+
+    /** Trazos que el lienzo no debe dibujar porque se están borrando, o porque los pinta la herramienta. */
+    val ocultos: Set<Trazo> get() = emptySet()
+
+    /** Imágenes y textos que se están moviendo, por su id: el lienzo los dibuja así mientras tanto. */
+    val cambiados: Map<String, Objeto> get() = emptyMap()
+}

@@ -10,6 +10,8 @@ import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.lifecycle.ViewModel
+import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import java.time.Instant
@@ -20,7 +22,7 @@ import kotlin.math.sin
 const val ANCHO_PAGINA = 1000f
 const val ALTO_PAGINA = 1414f
 
-enum class Herramienta { LAPIZ, BORRADOR }
+enum class Herramienta { LAPIZ, BORRADOR, LAZO, OBJETOS }
 
 /** Un trazo terminado y el pincel con que se hizo. El contorno ya calculado hace que borrar sea rápido. */
 class Trazo(
@@ -31,6 +33,7 @@ class Trazo(
     override val seGuarda: Boolean = true,
 ) : Guardable {
     override val id: String = original?.id ?: UUID.randomUUID().toString()
+    override val ordenGuardado get() = original?.orden
     private val creadoEn = original?.creadoEn ?: Instant.now().toString()
 
     override fun aGuardado(orden: Long) = original ?: TrazoGuardado(
@@ -57,7 +60,14 @@ class Pagina : ViewModel() {
     /** Cambia con cada modificación, para que la interfaz se entere. */
     var revision by mutableIntStateOf(0)
         private set
-    var herramienta by mutableStateOf(Herramienta.LAPIZ)
+    private var elegida by mutableStateOf(Herramienta.LAPIZ)
+    var herramienta: Herramienta
+        get() = elegida
+        set(nueva) {
+            if (nueva == elegida) return
+            elegida = nueva
+            alCambiarHerramienta?.invoke()
+        }
     var estuche by mutableStateOf(Estuche())
     var conDedo by mutableStateOf(false)
 
@@ -80,6 +90,9 @@ class Pagina : ViewModel() {
     /** El lienzo se suscribe aquí para redibujarse. */
     var alCambiar: (() -> Unit)? = null
 
+    /** El lienzo se suscribe aquí para recoger la herramienta anterior. */
+    var alCambiarHerramienta: (() -> Unit)? = null
+
     /** La pantalla se suscribe aquí para pasar de los cuadernos a la hoja y al revés. */
     var alCambiarHoja: (() -> Unit)? = null
 
@@ -87,6 +100,7 @@ class Pagina : ViewModel() {
         hoja?.consolidar() // por si se escribió algo mientras se abría la otra
         hoja = nueva
         revision++
+        alCambiarHerramienta?.invoke() // una selección no pasa de una hoja a otra
         alCambiarHoja?.invoke()
         alCambiar?.invoke()
     }
@@ -94,8 +108,34 @@ class Pagina : ViewModel() {
     /** [en]: la hoja donde se escribió, que puede no ser ya la abierta. */
     fun agregar(nuevos: List<Trazo>, en: Hoja<Trazo>?) = cambiar(en) { agregar(nuevos) }
     fun borrar(quitar: Set<Trazo>) = cambiar { borrar(quitar) }
+
+    /** Cambia cada trazo por los de su lista, en su lugar y en un solo paso de deshacer. */
+    fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }
     fun deshacer() = cambiar { deshacer() }
     fun rehacer() = cambiar { rehacer() }
+
+    // --- Imágenes y textos ---
+
+    val objetos: List<Objeto> get() = hoja?.objetos.orEmpty()
+
+    /** El id del que se está colocando. Es un id porque el objeto cambia con cada movimiento. */
+    var objetoElegido by mutableStateOf<String?>(null)
+    val elegido: Objeto? get() = objetoElegido?.let { id -> objetos.find { it.id == id } }
+    var editandoTexto by mutableStateOf(false)
+
+    /** Qué parte de la hoja se ve, para poner ahí lo nuevo. Lo mantiene al día el lienzo. */
+    var zonaVisible: Limites? = null
+
+    fun agregarObjeto(nuevo: Objeto) = cambiar { agregarObjeto(nuevo) }
+    fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) = cambiar { cambiarObjeto(viejo, nuevo) }
+    fun traerAlFrente(objeto: Objeto) = cambiar { traerAlFrente(objeto) }
+    fun borrarObjeto(objeto: Objeto) = cambiar { borrarObjeto(objeto) }
+
+    /** Solo cambia lo que se ve: guardarlo es cosa de [Libreta.cambiarPapel]. */
+    fun mostrarPapel(papel: Papel) {
+        hoja?.papel = papel
+        alCambiar?.invoke()
+    }
 
     private fun cambiar(en: Hoja<Trazo>? = hoja, accion: Hoja<Trazo>.() -> Unit) {
         en?.accion()

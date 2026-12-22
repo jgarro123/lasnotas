@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas.almacen
 
 import io.github.jgarro123.lasnotas.TipoPincel
+import java.util.Base64
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -48,32 +49,92 @@ object ContornoSimple : Contornos {
     }
 }
 
+/**
+ * Una copia reducida de una imagen, en un formato que entienda cualquier navegador, para meterla dentro
+ * del SVG. Un SVG que se muestra como imagen no puede cargar otros archivos, y un HEIC no se vería.
+ */
+fun interface Reducidas {
+    /** Null si no está o no se puede leer. */
+    fun de(archivo: String): Reducida?
+}
+
+/** [tipo]: `image/jpeg` o `image/png`. El tamaño va en píxeles. */
+class Reducida(val tipo: String, val datos: ByteArray, val ancho: Int, val alto: Int)
+
 /** La página como imagen que abre cualquier navegador. Se puede rehacer: el original son los puntos. */
-fun dibujarSvg(pagina: ContenidoPagina, contornos: Contornos): String = buildString {
+fun dibujarSvg(
+    pagina: ContenidoPagina,
+    contornos: Contornos,
+    letras: Letras = LetrasSimples,
+    reducidas: Reducidas = Reducidas { null },
+): String = buildString {
     val ancho = numero(pagina.ancho)
     val alto = numero(pagina.alto)
     append("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $ancho $alto">""")
     // Sobre un PDF queda transparente: el visor lo pone encima de la página original.
     if (pagina.fondo == null) append("""<rect width="$ancho" height="$alto" fill="#fff"/>""")
+    piezasDe(pagina, letras).forEach { pieza(it, reducidas) }
     // Como en el lienzo: el resaltador va debajo de lo escrito, para que no destiña la tinta.
     val (debajo, encima) = pagina.trazos.partition { it.esResaltador }
     for (trazo in debajo + encima) {
         val formas = contornos.de(trazo).filter { it.size >= 6 }
         if (formas.isEmpty()) continue
-        val argb = trazo.pincel.ajuste.colorVisible
-        append("<path fill=\"#").append((argb and 0xFFFFFF).toString(16).padStart(6, '0')).append('"')
-        val alfa = argb ushr 24
-        if (alfa < 255) append(" fill-opacity=\"").append(numero(alfa / 255f)).append('"')
-        append(" d=\"")
-        for (forma in formas) {
-            for (i in 0 until forma.size - 1 step 2) {
-                append(if (i == 0) 'M' else 'L').append(numero(forma[i])).append(' ').append(numero(forma[i + 1]))
-            }
-            append('Z')
-        }
-        append("\"/>")
+        append("<path").color("fill", trazo.pincel.ajuste.colorVisible).append(" d=\"").contornos(formas).append("\"/>")
     }
     append("</svg>")
+}
+
+private fun StringBuilder.pieza(pieza: Pieza, reducidas: Reducidas) {
+    when (pieza) {
+        is Pieza.Foto -> {
+            val imagen = reducidas.de(pieza.archivo) ?: return pieza(hueco(pieza.marco), reducidas)
+            val m = pieza.marco
+            append("<image width=\"").append(numero(m.ancho)).append("\" height=\"").append(numero(m.alto))
+                .append("\" preserveAspectRatio=\"none\" transform=\"translate(").append(numero(m.centroX)).append(' ')
+                .append(numero(m.centroY)).append(") rotate(").append(numero((m.giro * 180 / PI).toFloat())).append(") translate(")
+                .append(numero(-m.ancho / 2)).append(' ').append(numero(-m.alto / 2)).append(")\" href=\"data:").append(imagen.tipo)
+                .append(";base64,").append(Base64.getEncoder().encodeToString(imagen.datos)).append("\"/>")
+        }
+        is Pieza.Formas -> {
+            val formas = pieza.contornos.filter { it.size >= 6 }
+            if (formas.isNotEmpty()) append("<path").color("fill", pieza.color).append(" d=\"").contornos(formas).append("\"/>")
+        }
+        is Pieza.Lineas -> {
+            append("<path").color("stroke", pieza.color).append(" stroke-width=\"").append(numero(pieza.grosor)).append("\" d=\"")
+            val e = pieza.extremos
+            for (i in 0 until e.size - 3 step 4) {
+                append('M').append(numero(e[i])).append(' ').append(numero(e[i + 1]))
+                append('L').append(numero(e[i + 2])).append(' ').append(numero(e[i + 3]))
+            }
+            append("\"/>")
+        }
+        // Una línea de largo cero con puntas redondas es un punto, y ocupa mucho menos que un círculo.
+        is Pieza.Puntos -> {
+            append("<path").color("stroke", pieza.color)
+                .append(" stroke-linecap=\"round\" stroke-width=\"").append(numero(pieza.radio * 2)).append("\" d=\"")
+            val c = pieza.centros
+            for (i in 0 until c.size - 1 step 2) append('M').append(numero(c[i])).append(' ').append(numero(c[i + 1])).append("h0")
+            append("\"/>")
+        }
+    }
+}
+
+/** [uso]: fill o stroke. */
+private fun StringBuilder.color(uso: String, argb: Int): StringBuilder {
+    append(' ').append(uso).append("=\"#").append((argb and 0xFFFFFF).toString(16).padStart(6, '0')).append('"')
+    val alfa = argb ushr 24
+    if (alfa < 255) append(' ').append(uso).append("-opacity=\"").append(numero(alfa / 255f)).append('"')
+    return this
+}
+
+private fun StringBuilder.contornos(formas: List<FloatArray>): StringBuilder {
+    for (forma in formas) {
+        for (i in 0 until forma.size - 1 step 2) {
+            append(if (i == 0) 'M' else 'L').append(numero(forma[i])).append(' ').append(numero(forma[i + 1]))
+        }
+        append('Z')
+    }
+    return this
 }
 
 private val TrazoGuardado.esResaltador get() = pincel.ajuste.tipo == TipoPincel.RESALTADOR

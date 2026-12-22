@@ -17,9 +17,6 @@ import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.authoring.latency.LatencyData
-import androidx.ink.geometry.ImmutableSegment
-import androidx.ink.geometry.ImmutableVec
-import androidx.ink.geometry.MutableParallelogram
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
@@ -39,6 +36,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val trazosTerminados = CapaTerminada(context)
     private val trazoEnCurso = InProgressStrokesView(context)
     private val fondo = FondoLienzo(trazosTerminados::invalidate)
+    private val objetos = ImagenesLienzo(pagina, trazosTerminados::invalidate)
     private val predictor = MotionEventPredictor.newInstance(this)
 
     // De unidades de página a píxeles de la vista, y al revés.
@@ -61,16 +59,24 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private var pincel = pagina.estuche.actual
     private var brush = pincel.aBrush()
 
-    private val borrados = HashSet<Trazo>()
-    private var borradorX = 0f
-    private var borradorY = 0f
-    private val franja = MutableParallelogram()
-    private val radioBorrador = 10 * resources.displayMetrics.density
-    private val pinturaBorrador = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = resources.displayMetrics.density
-        color = Color.GRAY
+    private val mesa = object : Mesa {
+        override val pagina get() = this@LienzoView.pagina
+        override val dp get() = resources.displayMetrics.density / escala
+        override fun redibujar() = this@LienzoView.invalidate()
+        override fun redibujarTrazos() = trazosTerminados.invalidate()
     }
+
+    /** Las herramientas que no dejan tinta. Una nueva solo necesita su línea aquí. */
+    private val utensilios: Map<Herramienta, Utensilio> = mapOf(
+        Herramienta.BORRADOR to Borrador(mesa),
+        Herramienta.LAZO to Lazo(mesa),
+        Herramienta.OBJETOS to Objetos(mesa),
+    )
+
+    /** La que está tocando la página ahora: puede no ser la elegida, si se usa el botón del lápiz. */
+    private var enUso: Utensilio? = null
+    private val utensilioVisible get() = enUso ?: utensilios[pagina.herramienta]
+    private val punto = FloatArray(2)
 
     private var gesto: Gesto? = null
 
@@ -101,13 +107,19 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        pagina.alCambiar = trazosTerminados::invalidate
+        pagina.alCambiar = {
+            trazosTerminados.invalidate()
+            invalidate() // el recuadro de lo elegido sigue a lo que se deshace o se borra
+        }
+        pagina.alCambiarHerramienta = ::guardarUtensilios
         if (width > 0) alQuedarQuieto()
     }
 
     override fun onDetachedFromWindow() {
         pagina.alCambiar = null
+        pagina.alCambiarHerramienta = null
         fondo.soltar()
+        objetos.soltar()
         super.onDetachedFromWindow()
     }
 
@@ -124,6 +136,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun alQuedarQuieto() {
         trazosTerminados.volverAGrabar()
         fondo.encargar(pagina.hoja, escala, origenX, origenY, width, height)
+        objetos.encargar(escala, origenX, origenY, width, height)
     }
 
     /** Muestra la página completa a lo ancho. */
@@ -205,13 +218,12 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         escribeElLapiz = esLapiz
         // Recibe cada punto en cuanto llega, sin esperar al siguiente fotograma.
         requestUnbufferedDispatch(evento)
-        val quiereBorrar = pagina.herramienta == Herramienta.BORRADOR ||
-            tipo == MotionEvent.TOOL_TYPE_ERASER ||
+        val quiereBorrar = tipo == MotionEvent.TOOL_TYPE_ERASER ||
             evento.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0
-        if (quiereBorrar) {
-            borradorX = evento.getX(i)
-            borradorY = evento.getY(i)
-            borrarHasta(borradorX, borradorY)
+        enUso = utensilios[if (quiereBorrar) Herramienta.BORRADOR else pagina.herramienta]
+        val utensilio = enUso
+        if (utensilio != null) {
+            enPagina(evento.getX(i), evento.getY(i), utensilio::bajar)
         } else {
             pagina.medidor.empezarTrazo(tiempoMs(evento))
             if (pincel != pagina.estuche.actual) {
@@ -235,13 +247,20 @@ class LienzoView(context: Context, private val pagina: Pagina) :
                 trazoEnCurso.addToStroke(evento, puntero, actual, if (sirve) prediccion else null)
                 prediccion?.recycle()
             }
-            else -> {
+            else -> enUso?.let { utensilio ->
                 for (h in 0 until evento.historySize) {
-                    borrarHasta(evento.getHistoricalX(i, h), evento.getHistoricalY(i, h))
+                    enPagina(evento.getHistoricalX(i, h), evento.getHistoricalY(i, h), utensilio::mover)
                 }
-                borrarHasta(evento.getX(i), evento.getY(i))
+                enPagina(evento.getX(i), evento.getY(i), utensilio::mover)
             }
         }
+    }
+
+    private inline fun enPagina(x: Float, y: Float, usar: (Float, Float) -> Unit) {
+        punto[0] = x
+        punto[1] = y
+        aPagina.mapPoints(punto)
+        usar(punto[0], punto[1])
     }
 
     private fun alLevantar(evento: MotionEvent) {
@@ -256,7 +275,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (evento.flags and MotionEvent.FLAG_CANCELED != 0) return cancelar(evento)
 
         trazo?.let { trazoEnCurso.finishStroke(evento, puntero, it) }
-        if (trazo == null) pagina.borrar(borrados.toSet())
+        enUso?.levantar()
         soltar()
     }
 
@@ -265,6 +284,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             trazoEnCurso.cancelStroke(it, evento)
             origenes.remove(it)
         }
+        enUso?.cancelar()
         soltar()
         terminarGesto()
     }
@@ -272,10 +292,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun soltar() {
         puntero = NINGUNO
         trazo = null
-        if (borrados.isNotEmpty()) {
-            borrados.clear()
-            trazosTerminados.invalidate()
-        }
+        enUso = null
         invalidate()
     }
 
@@ -286,6 +303,12 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     fun pausar() = cancelar(null)
+
+    /** Se cambió de página o de herramienta. */
+    private fun guardarUtensilios() {
+        pausar()
+        utensilios.values.forEach(Utensilio::guardar)
+    }
 
     /** El trazo pasa de una capa a la otra en el mismo fotograma, así no parpadea. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
@@ -303,38 +326,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (Build.VERSION.SDK_INT >= 34) evento.getHistoricalEventTimeNanos(h) / 1e6
         else evento.getHistoricalEventTime(h).toDouble()
 
-    // --- Borrador: quita trazos enteros ---
-
-    private fun borrarHasta(x: Float, y: Float) {
-        val puntos = floatArrayOf(borradorX, borradorY, x, y)
-        aPagina.mapPoints(puntos)
-        val (x0, y0, x1, y1) = puntos
-        val radio = radioBorrador / escala
-        // Se prueba toda la franja recorrida: un movimiento rápido no se salta trazos.
-        franja.populateFromSegmentAndPadding(ImmutableSegment(ImmutableVec(x0, y0), ImmutableVec(x1, y1)), radio)
-        val izquierda = minOf(x0, x1) - radio
-        val derecha = maxOf(x0, x1) + radio
-        val arriba = minOf(y0, y1) - radio
-        val abajo = maxOf(y0, y1) + radio
-
-        val antes = borrados.size
-        for (candidato in pagina.trazos) {
-            val contorno = candidato.contorno ?: continue
-            if (candidato !in borrados && contorno.intersects(izquierda, arriba, derecha, abajo) &&
-                candidato.tinta.shape.computeCoverageIsGreaterThan(franja, 0f)
-            ) borrados += candidato
-        }
-        if (borrados.size != antes) trazosTerminados.invalidate()
-        borradorX = x
-        borradorY = y
-        invalidate()
-    }
-
     override fun onDrawForeground(canvas: Canvas) {
         super.onDrawForeground(canvas)
-        if (puntero != NINGUNO && trazo == null) {
-            canvas.drawCircle(borradorX, borradorY, radioBorrador, pinturaBorrador)
-        }
+        val utensilio = utensilioVisible ?: return
+        canvas.save()
+        canvas.concat(aVista)
+        utensilio.dibujar(canvas)
+        canvas.restore()
     }
 
     // --- Mover y ampliar con dos dedos ---
@@ -394,6 +392,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
         private val pintor = CanvasStrokeRenderer.create(Texturas)
         private val papel = Paint().apply { color = Color.WHITE }
+        private val papelHoja = PapelLienzo()
         private val resaltados = ArrayList<Bloque>()
         private val escritos = ArrayList<Bloque>()
         private val grabadaEn = Matrix()
@@ -412,7 +411,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             canvas.concat(aVista)
             canvas.drawRect(0f, 0f, ancho, alto, papel)
             canvas.clipRect(0f, 0f, ancho, alto)
+            pagina.hoja?.let { if (it.fondo == null) papelHoja.dibujar(canvas, it.papel, ancho, alto) }
             fondo.dibujar(canvas)
+            objetos.dibujar(canvas, utensilioVisible?.cambiados.orEmpty())
             canvas.restore()
 
             if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)
@@ -423,8 +424,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
 
         private fun dibujarBloques(canvas: Canvas, bloques: MutableList<Bloque>, trazos: List<Trazo>) {
-            // Se agrupa antes de ocultar lo que toca el borrador: así solo cambia el bloque afectado.
-            val grupos = trazos.chunked(TRAZOS_POR_BLOQUE) { grupo -> grupo.filter { it !in borrados } }
+            // Se agrupa antes de ocultar lo que tiene una herramienta: así solo cambia el bloque afectado.
+            val ocultos = utensilioVisible?.ocultos.orEmpty()
+            val grupos = trazos.chunked(TRAZOS_POR_BLOQUE) { grupo -> grupo.filter { it !in ocultos } }
             if (!canvas.isHardwareAccelerated) return grupos.forEach { dibujar(canvas, it, aVista) }
 
             grupos.forEachIndexed { i, grupo ->

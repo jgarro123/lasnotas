@@ -5,7 +5,10 @@ import io.github.jgarro123.lasnotas.TipoPincel
 import org.json.JSONObject
 
 /** La versión más alta del formato que entiende esta app. Sube solo si cambia de forma incompatible. */
-const val FORMATO = 2
+const val FORMATO = 3
+
+/** El 3 añade el tipo de hoja y los objetos, con la misma regla que el 2: solo en los archivos que los usan. */
+internal const val FORMATO_CON_FONDO = 2
 
 /**
  * El formato 2 añade el fondo de las páginas. Solo se escribe en los archivos que lo usan: una versión
@@ -51,6 +54,8 @@ data class Cuaderno(
     override val actualizadoEn: String = creadoEn,
     override val version: Int = 1,
     override val borradoEn: String? = null,
+    /** El de todas sus páginas, salvo las que lleven otro. Null: blanca. */
+    val papel: Papel? = null,
 ) : Ficha
 
 /** Lo que hay debajo de lo escrito: una página de un PDF importado. */
@@ -76,7 +81,16 @@ data class PaginaGuardada(
     val ancho: Float = 1000f,
     val alto: Float = 1414f,
     val fondo: Fondo? = null,
-) : Ficha
+    /** Solo si es distinto del de su cuaderno: ver [Biblioteca.papelDe]. */
+    val papel: Papel? = null,
+    /** Cuántas imágenes y textos tiene. */
+    val objetos: Int = 0,
+    /** Qué originales necesita. Saberlo aquí evita abrir todas las páginas para averiguarlo. */
+    val imagenes: List<String> = emptyList(),
+) : Ficha {
+    /** Lo que la ficha dice de sus objetos, al día con ellos. */
+    fun con(objetos: List<Objeto>) = copy(objetos = objetos.size, imagenes = objetos.mapNotNull { it.imagen }.distinct().sorted())
+}
 
 /** Todas las fichas. Es inmutable: la interfaz puede leerla sin bloqueos mientras se guarda otra. */
 data class Biblioteca(
@@ -107,6 +121,8 @@ data class Biblioteca(
     fun paginasDe(cuadernoId: String) = paginas.values
         .filter { it.cuadernoId == cuadernoId && it.borradoEn == null }.sortedWith(compareBy({ it.orden }, { it.id }))
 
+    fun papelDe(pagina: PaginaGuardada): Papel = pagina.papel ?: cuadernos[pagina.cuadernoId]?.papel ?: Papel.BLANCA
+
     /** Lo que se borró directamente, de lo más reciente a lo más antiguo. */
     val papelera: List<Ficha>
         get() = (carpetas.values + cuadernos.values + paginas.values)
@@ -126,7 +142,13 @@ class ContenidoPagina(
     val ancho: Float = 1000f,
     val alto: Float = 1414f,
     val fondo: Fondo? = null,
-)
+    val papel: Papel = Papel.BLANCA,
+    /** Van entre la hoja y la tinta, según su orden. */
+    val objetos: List<Objeto> = emptyList(),
+) {
+    fun con(papel: Papel) =
+        ContenidoPagina(paginaId, cuadernoId, version, escritoEn, trazos, ancho, alto, fondo, papel, objetos)
+}
 
 /**
  * Un trazo con sus puntos originales y su pincel. No depende de androidx.ink.

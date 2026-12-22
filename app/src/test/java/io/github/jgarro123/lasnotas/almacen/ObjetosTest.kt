@@ -1,0 +1,296 @@
+package io.github.jgarro123.lasnotas.almacen
+
+import io.github.jgarro123.lasnotas.Recuadro
+import io.github.jgarro123.lasnotas.almacen.ImagenRechazada.Motivo
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.InputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.math.PI
+
+class ObjetosTest {
+    @get:Rule
+    val temporal = TemporaryFolder()
+    private val raiz get() = File(temporal.root, "notas")
+    private var espacio = Long.MAX_VALUE
+    private lateinit var almacen: AlmacenNotas
+    private lateinit var p: String
+    private val gato = nombreDe(foto())
+
+    @Before
+    fun abrir() {
+        almacen = almacenDePrueba(raiz) { espacio }
+        p = almacen.crearPagina(almacen.crearCuaderno("C").id).id
+    }
+
+    private var aperturas = 0
+    private fun reabrir() {
+        almacen = almacenDePrueba(raiz, prefijo = "otro${++aperturas}") { espacio }
+    }
+
+    private fun recibir(foto: ByteArray = foto()) = almacen.recibirImagen(foto.inputStream()).archivo
+    private fun insertar(id: String, foto: ByteArray = foto()) {
+        recibir(foto)
+        almacen.anotar(p, poner(imagen(id, foto)))
+    }
+
+    private fun archivos() = File(raiz, "imagenes").list().orEmpty().sorted()
+    private fun ids() = almacen.leerPagina(p).objetos.map { it.id }
+    private fun formato() = JSONObject(String(Formato.descomprimir(archivoPagina().readBytes()))).getInt("formato")
+    private fun archivoPagina() = File(raiz, "paginas/$p.json.gz")
+
+    // --- Formato ---
+
+    @Test
+    fun `imagenes y textos sobreviven al guardado con su lugar y su giro`() {
+        val girado = imagen("i").con(marco = Recuadro(10.5f, 20.25f, 300f, 200f, (PI / 6).toFloat()))
+        val nota = texto("t", "Hola\nñ 😀 \"x\" ", orden = 1)
+        val leida = Formato.leerPagina(Formato.pagina(ContenidoPagina("p", "c", 1, FECHA, listOf(trazo("a")), objetos = listOf(girado, nota))))
+        assertEquals(listOf("i", "t"), leida.objetos.map { it.id })
+        assertEquals(girado.marco!!.giro, leida.objetos[0].marco!!.giro, 0.001f)
+        assertEquals(girado.marco!!.copy(giro = 0f), leida.objetos[0].marco!!.copy(giro = 0f))
+        assertEquals(Imagen(gato), leida.objetos[0].contenido)
+        assertEquals(nota.contenido, leida.objetos[1].contenido)
+        assertEquals(1, leida.trazos.size)
+    }
+
+    @Test
+    fun `lo desconocido o danado se conserva y no estropea la pagina`() {
+        val raros = listOf(
+            """{"id":"x","orden":5,"tipo":"holograma","x":1,"y":2,"ancho":3,"alto":4,"extra":{"a":[1]}}""",
+            """{"id":"../../fuera","tipo":"imagen","imagen":"../../secreto.jpg","x":1,"y":2,"ancho":3,"alto":4}""",
+            """{"id":"y","tipo":"texto","texto":7,"tamano":"gigante","x":"a","ancho":-3}""",
+            "{}",
+        )
+        almacen.anotar(p, agregar(trazo("a")) + poner(texto("t")))
+        almacen.consolidar(p)
+        val json = JSONObject(String(Formato.descomprimir(archivoPagina().readBytes())))
+        raros.forEach { json.getJSONArray("objetos").put(JSONObject(it)) }
+        json.getJSONArray("objetos").put("ni siquiera es un objeto")
+        archivoPagina().writeBytes(Formato.comprimir(json.toString().toByteArray()))
+        reabrir()
+        val leida = almacen.leerPagina(p)
+        assertEquals(listOf("a"), leida.trazos.map { it.id })
+        assertEquals(5, leida.objetos.size)
+        assertTrue(leida.objetos.filter { it.id != "t" }.all { it.contenido == null })
+        assertNull(leida.objetos.first { it.id == "y" }.marco)
+        dibujarSvg(leida, ContornoSimple)
+        // Guardar otra cosa no cambia ni una coma de lo que no se entiende.
+        almacen.anotar(p, agregar(trazo("b", 1)))
+        almacen.consolidar(p)
+        val despues = Formato.leerPagina(archivoPagina().readBytes()).objetos.map { it.json }
+        raros.forEach { raro -> assertTrue(raro, despues.any { campos(raro) == campos(it) }) }
+    }
+
+    private fun campos(json: String) = JSONObject(json).let { j -> j.keys().asSequence().associateWith { j.get(it).toString() } }
+
+    @Test
+    fun `mover conserva los campos que no se conocen`() {
+        val original = Objeto(JSONObject(imagen("i").json).put("recorte", JSONArray(listOf(1, 2))).toString())
+        val movido = original.con(marco = original.marco!!.copy(centroX = 7f))
+        assertEquals(7f, movido.marco!!.centroX)
+        assertEquals(2, JSONObject(movido.json).getJSONArray("recorte").length())
+        assertEquals(FECHA, JSONObject(movido.json).getString("creadoEn"))
+    }
+
+    // --- Diario ---
+
+    @Test
+    fun `poner, mover y quitar se guardan antes y despues de consolidar`() {
+        fun comprobar(x: Float, vararg esperados: String) {
+            repeat(3) { vuelta ->
+                val objetos = almacen.leerPagina(p).objetos
+                assertEquals(esperados.toList(), objetos.map { it.id })
+                assertEquals(x, objetos.first { it.id == "i" }.marco!!.centroX)
+                if (vuelta == 0) almacen.consolidar(p) else reabrir()
+            }
+        }
+        insertar("i")
+        almacen.anotar(p, poner(texto("t", orden = 1)) + agregar(trazo("a")))
+        comprobar(500f, "i", "t")
+        val i = almacen.leerPagina(p).objetos[0]
+        almacen.anotar(p, poner(i.con(marco = i.marco!!.copy(centroX = 90f))))
+        comprobar(90f, "i", "t")
+        almacen.anotar(p, quitar("t"))
+        comprobar(90f, "i")
+        assertEquals(listOf("a"), almacen.leerTrazos(p).map { it.id })
+        val ficha = almacen.biblioteca.paginas.getValue(p)
+        assertEquals(listOf(1, listOf(gato)), listOf(ficha.objetos, ficha.imagenes))
+    }
+
+    @Test
+    fun `una version anterior se detiene desde el primer objeto, tambien sin consolidar`() {
+        almacen.anotar(p, agregar(trazo("a")))
+        almacen.consolidar(p)
+        assertEquals(1, formato())
+        almacen.anotar(p, poner(texto("t")))
+        assertEquals(3, formato())
+        assertEquals(listOf("a"), almacen.leerTrazos(p).map { it.id })
+        almacen.consolidar(p)
+        assertEquals(3, formato())
+        assertEquals(3, JSONObject(File(raiz, "biblioteca.json").readText()).getInt("formato"))
+        // Al quitarlo todo vuelve a abrirse en cualquier versión, y otro objeto lo marca de nuevo.
+        almacen.anotar(p, quitar("t"))
+        almacen.consolidar(p)
+        assertEquals(1, formato())
+        assertEquals(1, JSONObject(File(raiz, "biblioteca.json").readText()).getInt("formato"))
+        almacen.anotar(p, poner(texto("u")))
+        assertEquals(3, formato())
+    }
+
+    // --- Imágenes ---
+
+    @Test
+    fun `el original se guarda intacto y una sola vez`() {
+        insertar("i")
+        insertar("j")
+        assertEquals(listOf(gato), archivos())
+        assertArrayEquals(foto(), almacen.imagen(gato)!!.readBytes())
+        reabrir()
+        assertEquals(listOf("i", "j"), ids())
+        assertEquals(setOf(gato), almacen.imagenesEnUso())
+    }
+
+    private fun rechazo(foto: ByteArray): Motivo = rechazo(foto.inputStream())
+    private fun rechazo(entrada: InputStream, avance: AvanceImportacion = AvanceImportacion()): Motivo {
+        val motivo = assertThrows(ImagenRechazada::class.java) { almacen.recibirImagen(entrada, avance) }.motivo
+        assertEquals(emptyList<String>(), archivos())
+        assertEquals(emptyList<String>(), ids())
+        return motivo
+    }
+
+    @Test
+    fun `una insercion que falla no deja restos`() {
+        assertEquals(Motivo.NO_ES_IMAGEN, rechazo("esto es un texto largo".toByteArray()))
+        assertEquals(Motivo.NO_ES_IMAGEN, rechazo(ByteArray(0)))
+        assertEquals(Motivo.NO_ES_IMAGEN, rechazo(foto("rota")))
+        assertEquals(Motivo.NO_SE_LEE, rechazo(object : InputStream() {
+            override fun read(): Int = throw IllegalStateException("la nube falló")
+            override fun read(b: ByteArray, off: Int, len: Int): Int = throw IllegalStateException("la nube falló")
+        }))
+        assertEquals(Motivo.ENORME, rechazo(object : InputStream() {
+            override fun read() = 1
+            override fun read(b: ByteArray, off: Int, len: Int) = len
+        }))
+        assertEquals(Motivo.CANCELADA, rechazo(foto().inputStream(), object : AvanceImportacion() {
+            override fun confirmar() = throw PdfRechazado(PdfRechazado.Motivo.CANCELADA)
+        }))
+        espacio = 1_000_000
+        assertEquals(Motivo.SIN_ESPACIO, rechazo(foto()))
+    }
+
+    @Test
+    fun `una imagen recibida que no se usa se descarta, y una en uso no`() {
+        recibir()
+        almacen.descartarImagen(gato)
+        assertEquals(emptyList<String>(), archivos())
+        insertar("i")
+        recibir()
+        almacen.descartarImagen(gato)
+        assertEquals(listOf(gato), archivos())
+    }
+
+    @Test
+    fun `un corte antes de anotar no deja nada, y justo despues la termina`() {
+        recibir()
+        File(raiz, "imagenes/123.tmp").writeText("a medias")
+        reabrir()
+        assertEquals(emptyList<String>(), archivos())
+        insertar("i")
+        assertTrue(File(raiz, "imagenes/$gato").renameTo(File(raiz, "imagenes/$gato.importando")))
+        assertArrayEquals(foto(), almacen.imagen(gato)!!.readBytes())
+        reabrir()
+        assertEquals(listOf(gato), archivos())
+        assertEquals(listOf("i"), ids())
+    }
+
+    @Test
+    fun `si algo esta danado no se borra ninguna imagen`() {
+        insertar("i")
+        assertTrue(File(raiz, "imagenes/$gato").renameTo(File(raiz, "imagenes/$gato.importando")))
+        File(raiz, "paginas/$p.diario").writeText("ilegible\n")
+        reabrir()
+        assertEquals(listOf(gato), archivos())
+    }
+
+    @Test
+    fun `quitar la imagen conserva el original para poder deshacer`() {
+        insertar("i")
+        almacen.anotar(p, quitar("i"))
+        almacen.consolidar(p)
+        reabrir()
+        assertEquals(emptySet<String>(), almacen.imagenesEnUso())
+        assertEquals(listOf(gato), archivos())
+    }
+
+    @Test
+    fun `si falta el original la pagina se abre, y al insertarlo de nuevo reaparece`() {
+        insertar("i")
+        File(raiz, "imagenes/$gato").delete()
+        reabrir()
+        assertNull(almacen.imagen(gato))
+        assertEquals(listOf("i"), ids())
+        insertar("j")
+        assertArrayEquals(foto(), almacen.imagen(gato)!!.readBytes())
+        assertNull(almacen.imagen("../biblioteca.json"))
+    }
+
+    @Test
+    fun `sin biblioteca la pagina vuelve con sus objetos`() {
+        insertar("i")
+        almacen.consolidar(p)
+        raiz.listFiles()!!.filter { it.isFile }.forEach { it.delete() }
+        reabrir()
+        assertEquals(listOf("i"), ids())
+        assertEquals(setOf(gato), almacen.imagenesEnUso())
+        assertEquals(listOf(gato), archivos())
+    }
+
+    @Test
+    fun `reconoce el formato por su contenido`() {
+        fun formato(inicio: String) = temporal.newFile().apply { writeBytes(inicio.toByteArray(Charsets.ISO_8859_1)) }.let(::formatoDeImagen)
+        assertEquals("jpg", formato("\u00FF\u00D8\u00FF\u00E0 resto del archivo"))
+        assertEquals("png", formato("\u0089PNG\r\n\u001A\n resto"))
+        assertEquals("webp", formato("RIFF1234WEBPVP8 "))
+        assertEquals("heic", formato("\u0000\u0000\u0000\u0018ftypheic"))
+        assertNull(formato("\u0000\u0000\u0000\u0018ftypisom")) // un video
+        assertNull(formato("%PDF-1.7 resto"))
+        assertNull(formato("corto"))
+    }
+
+    // --- Dibujo ---
+
+    @Test
+    fun `el dibujo lleva los objetos entre la hoja y la tinta, cada uno en su orden`() {
+        val pagina = ContenidoPagina(
+            "p", "c", 1, FECHA, listOf(trazo("a")), papel = Papel(TipoPapel.LINEAS),
+            objetos = listOf(texto("t", orden = 2), imagen("i", orden = 1)),
+        )
+        val svg = dibujarSvg(pagina, ContornoSimple, reducidas = { Reducida("image/png", byteArrayOf(1, 2, 3), 4, 3) })
+        val nodos = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(svg.byteInputStream()).documentElement.childNodes
+        assertEquals(listOf("rect", "path", "image", "path", "path"), List(nodos.length) { nodos.item(it).nodeName })
+        val foto = nodos.item(2).attributes
+        assertEquals("data:image/png;base64,AQID", foto.getNamedItem("href").nodeValue)
+        assertEquals("translate(500 700) rotate(0) translate(-200 -150)", foto.getNamedItem("transform").nodeValue)
+        // Sin el original queda su hueco, no una referencia rota.
+        assertTrue("<image" !in dibujarSvg(pagina, ContornoSimple))
+    }
+
+    @Test
+    fun `las letras giran con su cuadro`() {
+        val girado = texto("t").con(marco = Recuadro(300f, 100f, 200f, 40f, (PI / 2).toFloat()))
+        val piezas = piezasDe(ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(girado))) { _, _ -> listOf(floatArrayOf(0f, 0f, 200f, 0f, 200f, 40f)) }
+        val forma = (piezas.single() as Pieza.Formas).contornos.single()
+        assertArrayEquals(floatArrayOf(320f, 0f, 320f, 200f, 280f, 200f), forma, 0.01f)
+    }
+}

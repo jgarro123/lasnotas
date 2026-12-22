@@ -42,7 +42,7 @@ class DibujoSvgTest {
 
     @Test
     fun `usa el contorno que le den`() {
-        val svg = dibujarSvg(pagina(trazo("a"))) { listOf(floatArrayOf(0f, 0f, 10.126f, 0f, 10f, -5.5f)) }
+        val svg = dibujarSvg(pagina(trazo("a")), { listOf(floatArrayOf(0f, 0f, 10.126f, 0f, 10f, -5.5f)) })
         assertTrue(svg, svg.contains("d=\"M0 0L10.13 0L10 -5.5Z\""))
     }
 

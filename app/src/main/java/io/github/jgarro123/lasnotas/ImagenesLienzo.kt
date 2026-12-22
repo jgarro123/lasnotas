@@ -1,0 +1,285 @@
+package io.github.jgarro123.lasnotas
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.util.Log
+import io.github.jgarro123.lasnotas.almacen.COLOR_HUECO
+import io.github.jgarro123.lasnotas.almacen.ImagenRechazada
+import io.github.jgarro123.lasnotas.almacen.LectorImagen
+import io.github.jgarro123.lasnotas.almacen.MedidaImagen
+import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.Reducida
+import io.github.jgarro123.lasnotas.almacen.Texto
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.Executors
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * Lee una imagen con su lado mayor de [lado] píxeles como mucho, sin cargarla antes entera. Android ya
+ * la entrega girada según la orientación de la foto. Una imagen incompleta se rechaza.
+ *
+ * @param paraPantalla directamente en la memoria gráfica: mostrarla no cuesta nada, pero no se puede leer.
+ * @throws IOException si no se puede.
+ */
+private fun leerImagen(archivo: File, lado: Int, paraPantalla: Boolean, alMedir: (MedidaImagen) -> Unit = {}): Bitmap = try {
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(archivo)) { lector, datos, _ ->
+        val medida = MedidaImagen(datos.size.width, datos.size.height)
+        alMedir(medida)
+        val factor = minOf(1f, lado.toFloat() / max(medida.ancho, medida.alto))
+        lector.setTargetSize((medida.ancho * factor).roundToInt().coerceAtLeast(1), (medida.alto * factor).roundToInt().coerceAtLeast(1))
+        lector.allocator = if (paraPantalla) ImageDecoder.ALLOCATOR_HARDWARE else ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+} catch (e: RuntimeException) {
+    throw IOException("La imagen no se puede leer.", e)
+} catch (e: OutOfMemoryError) {
+    throw IOException("No hay memoria suficiente para la imagen.", e)
+}
+
+object LectorImagenAndroid : LectorImagen {
+    /** La lee completa aunque en pequeño: así se descubre ahora si está dañada, y no al mostrarla. */
+    override fun medida(archivo: File): MedidaImagen {
+        var medida: MedidaImagen? = null
+        try {
+            leerImagen(archivo, 256, paraPantalla = false) { medida = it }.recycle()
+        } catch (e: IOException) {
+            throw ImagenRechazada(ImagenRechazada.Motivo.NO_ES_IMAGEN, e)
+        }
+        return medida ?: throw ImagenRechazada(ImagenRechazada.Motivo.NO_ES_IMAGEN)
+    }
+}
+
+/**
+ * Una copia ligera para el SVG o un PDF. Null si no se puede leer.
+ *
+ * @param sinTransparencia siempre JPEG, con blanco en lo transparente: es lo más simple de poner en un PDF.
+ */
+fun reducirImagen(archivo: File, lado: Int = 1600, sinTransparencia: Boolean = false): Reducida? = try {
+    var mapa = leerImagen(archivo, lado, paraPantalla = false)
+    try {
+        if (sinTransparencia && mapa.hasAlpha()) {
+            val opaco = Bitmap.createBitmap(mapa.width, mapa.height, Bitmap.Config.ARGB_8888)
+            opaco.setHasAlpha(false)
+            Canvas(opaco).run {
+                drawColor(Color.WHITE)
+                drawBitmap(mapa, 0f, 0f, null)
+            }
+            mapa.recycle()
+            mapa = opaco
+        }
+        val salida = ByteArrayOutputStream()
+        // JPEG no guarda transparencia: una firma recortada saldría con fondo negro.
+        val conTransparencia = mapa.hasAlpha()
+        mapa.compress(if (conTransparencia) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 85, salida)
+        Reducida(if (conTransparencia) "image/png" else "image/jpeg", salida.toByteArray(), mapa.width, mapa.height)
+    } finally {
+        mapa.recycle()
+    }
+} catch (e: IOException) {
+    Log.w("Imagenes", "No se pudo reducir", e)
+    null
+}
+
+/** Memoria para todas las imágenes de una página: 16 millones de píxeles son 64 MB. */
+private const val MAXIMO_PIXELES = 16_000_000f
+
+/** Lo mayor que aceptan todas las tarjetas gráficas. */
+private const val MAXIMO_LADO = 4096f
+
+/**
+ * Con cuántos píxeles por el lado mayor conviene cargar cada imagen, según lo que ocupa en la pantalla.
+ * Si entre todas pasan del [maximo], todas pierden nitidez por igual en vez de agotar la memoria.
+ */
+internal fun repartirNitidez(enPantalla: Map<String, Pair<Float, Float>>, maximo: Float = MAXIMO_PIXELES): Map<String, Int> {
+    val limitadas = enPantalla.mapValues { (_, medida) ->
+        val factor = minOf(1f, MAXIMO_LADO / max(medida.first, medida.second))
+        medida.first * factor to medida.second * factor
+    }
+    val total = limitadas.values.sumOf { (ancho, alto) -> (ancho * alto).toDouble() }.toFloat()
+    val factor = if (total > maximo) sqrt(maximo / total) else 1f
+    return limitadas.mapValues { (_, medida) -> ceil(max(medida.first, medida.second) * factor).toInt().coerceIn(1, MAXIMO_LADO.toInt()) }
+}
+
+/** ¿Vale la que ya hay? Ni muy borrosa ni ocupando mucha más memoria de la que hace falta. */
+internal fun sirveNitidez(cargada: Int, pedida: Int) = cargada >= pedida * 0.9f && cargada <= pedida * 3f
+
+/**
+ * Las imágenes y los textos de la página abierta, entre la hoja y la tinta. Leer imágenes ocurre en un
+ * hilo de prioridad baja: el de la interfaz solo muestra las que ya están listas.
+ */
+class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Unit) {
+    /** [mapa] es null si no se pudo leer. [completa]: tiene todos los píxeles del original. */
+    private class Cargada(val mapa: Bitmap?, val lado: Int, val completa: Boolean)
+
+    private class Vista(val escala: Float, val origenX: Float, val origenY: Float, val ancho: Int, val alto: Int)
+
+    private var hoja: Hoja<Trazo>? = null
+    private var vista: Vista? = null
+    private var revisada = -1
+    private val cargadas = HashMap<String, Cargada>()
+    private var pendientes: Map<String, Int> = emptyMap()
+
+    /** Sube con cada encargo: los anteriores que no hayan empezado ya no hacen falta. */
+    @Volatile
+    private var turno = 0
+
+    private val principal = Handler(Looper.getMainLooper())
+    private val suave = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val relleno = Paint().apply { color = 0xFFF0F1F3.toInt() }
+    private val borde = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        color = COLOR_HUECO
+    }
+    private val letra = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF757575.toInt()
+        textSize = 24f
+        textAlign = Paint.Align.CENTER
+    }
+    private val zona = RectF()
+
+    /** Prepara lo que se ve ahora. Llamar al cambiar de hoja y al terminar de mover o ampliar. */
+    fun encargar(escala: Float, origenX: Float, origenY: Float, ancho: Int, alto: Int) {
+        if (ancho == 0 || alto == 0 || escala <= 0f) return
+        vista = Vista(escala, origenX, origenY, ancho, alto)
+        cargadas.values.removeAll { it.mapa == null } // quizá ahora sí
+        revisar()
+    }
+
+    fun soltar() {
+        turno++
+        olvidar()
+        hoja = null
+        vista = null
+    }
+
+    private fun olvidar() {
+        cargadas.values.forEach { it.mapa?.recycle() }
+        cargadas.clear()
+        pendientes = emptyMap()
+    }
+
+    /** Pide las imágenes que falten o que se vean borrosas. Sin imágenes no cuesta nada. */
+    private fun revisar() {
+        val actual = pagina.hoja
+        if (actual !== hoja) {
+            turno++
+            olvidar()
+            hoja = actual
+        }
+        val v = vista ?: return
+        pagina.zonaVisible = actual?.let {
+            Limites(
+                max(0f, -v.origenX / v.escala), max(0f, -v.origenY / v.escala),
+                minOf(it.ancho, (v.ancho - v.origenX) / v.escala), minOf(it.alto, (v.alto - v.origenY) / v.escala),
+            )
+        }
+        revisada = pagina.revision
+        val visible = pagina.zonaVisible
+        val enPantalla = HashMap<String, Pair<Float, Float>>()
+        for (objeto in actual?.objetos.orEmpty()) {
+            val archivo = objeto.imagen ?: continue
+            val marco = objeto.marco ?: continue
+            // Lo que queda fuera de la vista se guarda como si se viera la hoja entera.
+            val l = marco.limites()
+            val seVe = l.derecha > visible!!.izquierda && l.izquierda < visible.derecha && l.abajo > visible.arriba && l.arriba < visible.abajo
+            val escala = if (seVe) v.escala else minOf(v.escala, v.ancho / actual!!.ancho)
+            val otra = enPantalla[archivo] ?: (0f to 0f)
+            enPantalla[archivo] = max(otra.first, marco.ancho * escala) to max(otra.second, marco.alto * escala)
+        }
+        cargadas.entries.removeAll { (archivo, cargada) ->
+            (archivo !in enPantalla).also { if (it) cargada.mapa?.recycle() }
+        }
+        val pedidas = repartirNitidez(enPantalla).filter { (archivo, lado) ->
+            val cargada = cargadas[archivo] ?: return@filter true
+            cargada.mapa != null && !sirveNitidez(cargada.lado, lado) && !(cargada.completa && cargada.lado <= lado)
+        }
+        if (pedidas == pendientes) return
+        pendientes = pedidas
+        val mio = ++turno
+        for ((archivo, lado) in pedidas) hilo.execute {
+            if (mio == turno) leer(actual!!, archivo, lado)
+        }
+    }
+
+    /** En [hilo]. */
+    private fun leer(para: Hoja<Trazo>, archivo: String, lado: Int) {
+        var entera = 0
+        val mapa = try {
+            para.original(archivo)?.let { original -> leerImagen(original, lado, paraPantalla = true) { entera = max(it.ancho, it.alto) } }
+        } catch (e: IOException) {
+            Log.w("Imagenes", "No se pudo mostrar", e)
+            null
+        }
+        principal.post {
+            val enUso = hoja === para && para.objetos.any { it.imagen == archivo }
+            if (!enUso) return@post mapa?.recycle() ?: Unit
+            if (pendientes[archivo] == lado) pendientes = pendientes - archivo
+            val anterior = cargadas[archivo]
+            // Si falla al afinarla, se sigue viendo la que había.
+            if (mapa == null && anterior?.mapa != null) return@post
+            cargadas[archivo] = Cargada(mapa, lado = mapa?.let { max(it.width, it.height) } ?: 0, completa = lado >= entera)
+            anterior?.mapa?.recycle()
+            alCambiar()
+        }
+    }
+
+    /**
+     * Dibuja los objetos. [lienzo] ya está en unidades de página.
+     *
+     * @param cambiados los que una herramienta está moviendo, por su id: se ven así y no como están guardados.
+     */
+    fun dibujar(lienzo: Canvas, cambiados: Map<String, Objeto>) {
+        if (pagina.revision != revisada || pagina.hoja !== hoja) revisar()
+        val objetos = hoja?.objetos.orEmpty()
+        if (objetos.isEmpty()) return
+        for (objeto in objetos.sortedBy { it.orden }) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
+    }
+
+    private fun dibujar(lienzo: Canvas, objeto: Objeto) {
+        val marco = objeto.marco ?: return
+        lienzo.save()
+        lienzo.translate(marco.centroX, marco.centroY)
+        lienzo.rotate((marco.giro * 180 / PI).toFloat())
+        zona.set(-marco.ancho / 2, -marco.alto / 2, marco.ancho / 2, marco.alto / 2)
+        val texto = objeto.contenido as? Texto
+        val cargada = cargadas[objeto.imagen]
+        when {
+            texto != null -> {
+                lienzo.translate(zona.left, zona.top)
+                maquetar(texto, marco.ancho).draw(lienzo)
+            }
+            cargada?.mapa != null -> lienzo.drawBitmap(cargada.mapa, null, zona, suave)
+            else -> {
+                lienzo.drawRect(zona, relleno)
+                lienzo.drawRect(zona, borde)
+                // Mientras se lee no se dice nada: suele durar un instante.
+                if (cargada != null) lienzo.drawText("Falta esta imagen", 0f, 8f, letra)
+                if (objeto.contenido == null) lienzo.drawText("Hecho con otra versión de la app", 0f, 8f, letra)
+            }
+        }
+        lienzo.restore()
+    }
+
+    private companion object {
+        /** Uno para toda la app: al girar la tableta no quedan dos leyendo a la vez. */
+        val hilo = Executors.newSingleThreadExecutor { tarea ->
+            Thread({
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                tarea.run()
+            }, "imagenes")
+        }
+    }
+}

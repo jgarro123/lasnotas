@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 en adelante. La copia automática admite 25 MB en total: un solo PDF grande dejaría
+<!-- Android 12 en adelante. La copia automática admite 25 MB en total: unas fotos o un PDF grande dejarían
      también las notas sin copia. Al pasar a otra tableta por cable o wifi sí van. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="notas/documentos" />
+        <exclude domain="file" path="notas/imagenes" />
     </cloud-backup>
 </data-extraction-rules>
