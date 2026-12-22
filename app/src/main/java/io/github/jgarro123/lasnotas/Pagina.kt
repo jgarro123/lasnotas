@@ -68,6 +68,25 @@ class Pagina : ViewModel() {
         }
     var estuche by mutableStateOf(Estuche())
     var conDedo by mutableStateOf(false)
+    val pincelesUsados = PincelesUsados()
+
+    private var ajustesActuales by mutableStateOf(Ajustes())
+    var ajustes: Ajustes
+        get() = ajustesActuales
+        set(nuevos) {
+            if (nuevos == ajustesActuales) return
+            ajustesActuales = nuevos
+            alCambiarAjustes?.invoke()
+        }
+
+    private var sinBarras by mutableStateOf(false)
+    var pantallaCompleta: Boolean
+        get() = sinBarras
+        set(nueva) {
+            if (nueva == sinBarras) return
+            sinBarras = nueva
+            alCambiarAjustes?.invoke()
+        }
 
     private var estucheCargado = false
 
@@ -90,6 +109,9 @@ class Pagina : ViewModel() {
 
     /** El lienzo se suscribe aquí para recoger la herramienta anterior. */
     var alCambiarHerramienta: (() -> Unit)? = null
+
+    /** La pantalla se suscribe aquí para guardar los ajustes y colocar las barras. */
+    var alCambiarAjustes: (() -> Unit)? = null
 
     /** La pantalla se suscribe aquí para pasar de los cuadernos a la hoja y al revés. */
     var alCambiarHoja: (() -> Unit)? = null

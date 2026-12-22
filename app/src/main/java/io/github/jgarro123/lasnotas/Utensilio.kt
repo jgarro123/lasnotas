@@ -38,4 +38,7 @@ interface Utensilio {
 
     /** Trazos que el lienzo no debe dibujar porque se están borrando, o porque los pinta la herramienta. */
     val ocultos: Set<Trazo> get() = emptySet()
+
+    /** Radio de lo que tocará, para mostrarlo al acercar el lápiz. Con 0 se ve solo un punto. */
+    val alcance: Float get() = 0f
 }

@@ -1,12 +1,14 @@
 package io.github.jgarro123.lasnotas
 
+import android.annotation.SuppressLint
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.LinearLayout
+import android.widget.RelativeLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -19,12 +21,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : ComponentActivity() {
     private val pagina: Pagina by viewModels()
     private val libreta: Libreta by viewModels()
     private lateinit var lienzo: LienzoView
+    private lateinit var barra: View
+    private lateinit var zona: View
+    private lateinit var panel: View
+    private var bordes = Insets.NONE
     private val preferencias by lazy { getSharedPreferences("pinceles", MODE_PRIVATE) }
+    private val comodidad by lazy { getSharedPreferences("comodidad", MODE_PRIVATE) }
     private var verMedidor by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,20 +45,34 @@ class MainActivity : ComponentActivity() {
         pedirPantallaRapida()
         Drive.iniciar(this)
         pagina.cargarEstuche { preferencias.getString(CLAVE_ESTUCHE, null) }
+        pagina.ajustes = Ajustes.deTexto(comodidad.getString(CLAVE_AJUSTES, null)) // se guardan con cada cambio
 
         lienzo = LienzoView(this, pagina)
-        val barra = compose { Barra(pagina, libreta, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar) }
+        lienzo.hayPagina = { paso -> vecina(paso) != null }
+        lienzo.irAPagina = { paso -> vecina(paso)?.let { libreta.irA(it, pagina) } }
+        barra = compose { Barra(pagina, libreta, verMedidor, { verMedidor = !verMedidor }, lienzo::ajustar) }
         val medidor = compose { if (verMedidor) PanelMedidor(pagina) }
+        val salir = compose { SalirPantallaCompleta(pagina) }
+        panel = compose { PanelHerramienta(pagina) }
 
         // Vistas de Android, no Compose: así el lápiz llega al lienzo sin intermediarios.
-        val zona = FrameLayout(this).apply {
+        zona = FrameLayout(this).apply {
             addView(lienzo, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(medidor, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
+            addView(medidor, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+            addView(panel, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            addView(salir, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
         }
-        val editor = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(barra, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(zona, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        panel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> apartarHoja() }
+        ViewCompat.setOnApplyWindowInsetsListener(zona) { _, nuevos ->
+            bordes = nuevos.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            apartarHoja()
+            nuevos
+        }
+        // La barra cambia de lado moviendo reglas, sin sacar el lienzo de la pantalla.
+        val editor = RelativeLayout(this).apply {
+            barra.id = View.generateViewId()
+            addView(barra)
+            addView(zona)
         }
         // Los cuadernos tapan el editor en vez de reemplazarlo: así el lápiz ya está listo al abrir una hoja.
         val cuadernos = compose { PantallaCuadernos(libreta, pagina) }.apply { isClickable = true }
@@ -63,13 +89,58 @@ class MainActivity : ComponentActivity() {
             editor.importantForAccessibility =
                 if (escribiendo) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            colocarBarras()
         }
         acomodar()
         pagina.alCambiarHoja = {
             lienzo.pausar()
-            lienzo.ajustar()
+            lienzo.encuadrar()
             acomodar()
         }
+        pagina.alCambiarAjustes = {
+            comodidad.edit().putString(CLAVE_AJUSTES, pagina.ajustes.aTexto()).apply()
+            colocarBarras()
+        }
+    }
+
+    /** La página de al lado: siguiente (1) o anterior (-1). */
+    private fun vecina(paso: Int): String? {
+        val biblioteca = libreta.biblioteca ?: return null
+        val actual = biblioteca.paginas[pagina.hoja?.paginaId] ?: return null
+        val paginas = biblioteca.paginasDe(actual.cuadernoId)
+        return paginas.getOrNull(paginas.indexOfFirst { it.id == actual.id } + paso)?.id
+    }
+
+    /** Pone la barra en el lado elegido y muestra u oculta las del sistema. */
+    @SuppressLint("RtlHardcoded") // izquierda y derecha son las de la mano, no las del idioma
+    private fun colocarBarras() {
+        val arriba = pagina.ajustes.lado == LadoBarra.ARRIBA
+        val izquierda = pagina.ajustes.lado == LadoBarra.IZQUIERDA
+        barra.layoutParams =
+            if (arriba) RelativeLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            else RelativeLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply {
+                addRule(if (izquierda) RelativeLayout.ALIGN_PARENT_LEFT else RelativeLayout.ALIGN_PARENT_RIGHT)
+            }
+        zona.layoutParams = RelativeLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
+            addRule(if (arriba) RelativeLayout.BELOW else if (izquierda) RelativeLayout.RIGHT_OF else RelativeLayout.LEFT_OF, barra.id)
+        }
+
+        val escribiendo = pagina.hoja != null
+        val completa = escribiendo && pagina.pantallaCompleta
+        val oscuro = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (completa) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+            // Con la barra a un lado, la hora y la batería quedan sobre la hoja, que siempre es clara.
+            isAppearanceLightStatusBars = !oscuro || escribiendo && !arriba
+        }
+        apartarHoja()
+    }
+
+    /** Deja que la hoja baje lo que tapan el panel de opciones y las barras del sistema. */
+    private fun apartarHoja() {
+        val arriba = if (pagina.ajustes.lado == LadoBarra.ARRIBA && !pagina.pantallaCompleta) 0 else bordes.top
+        lienzo.margenes(maxOf(arriba, panel.height), bordes.bottom)
     }
 
     override fun onStop() {
@@ -80,6 +151,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         pagina.alCambiarHoja = null
+        pagina.alCambiarAjustes = null
         super.onDestroy()
     }
 
@@ -102,6 +174,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val CLAVE_ESTUCHE = "estuche"
+        const val CLAVE_AJUSTES = "ajustes"
     }
 
     private fun compose(contenido: @Composable () -> Unit) = ComposeView(this).apply {

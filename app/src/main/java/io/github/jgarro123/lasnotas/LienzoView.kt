@@ -8,10 +8,14 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RenderNode
 import android.os.Build
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.PointerIcon
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
+import android.widget.OverScroller
 import androidx.ink.authoring.ExperimentalLatencyDataApi
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
@@ -20,14 +24,14 @@ import androidx.ink.authoring.latency.LatencyData
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
-import kotlin.math.hypot
+import kotlin.math.abs
 
 /**
  * El lienzo. Tiene dos capas: los trazos terminados y, encima, el trazo en curso, que
  * androidx.ink dibuja por la vía de menor retraso. Recibe los toques directamente de Android,
  * sin pasar por Compose.
  *
- * El lápiz escribe; dos dedos mueven y amplían la página.
+ * El lápiz escribe; los dedos mueven y amplían la página. Qué hace cada toque lo decide [Gestos].
  */
 @SuppressLint("ViewConstructor")
 class LienzoView(context: Context, private val pagina: Pagina) :
@@ -46,6 +50,16 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private var escala = 0f
     private var origenX = 0f
     private var origenY = 0f
+
+    /** Ampliación respecto a la página completa a lo ancho. */
+    private var aumento = 1f
+
+    // Lo que tapan las barras por arriba y por abajo, en píxeles: la hoja se puede apartar esa medida.
+    private var margenArriba = 0f
+    private var margenAbajo = 0f
+
+    /** Nadie ha movido la hoja desde que se encuadró. */
+    private var recienEncuadrada = true
 
     private var puntero = NINGUNO
     private var dispositivo = 0
@@ -76,11 +90,19 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val utensilioVisible get() = enUso ?: utensilios[pagina.herramienta]
     private val punto = FloatArray(2)
 
-    private var gesto: Gesto? = null
+    /** Si hay página siguiente (1) o anterior (-1), y cómo ir. Lo pone la pantalla. */
+    var hayPagina: (paso: Int) -> Boolean = { false }
+    var irAPagina: (paso: Int) -> Unit = {}
+
+    private val densidad = resources.displayMetrics.density
+    private val gestos = Gestos(densidad, Movimiento())
+    private val cursor = CursorLapiz(context)
+    private val avisoPagina = AvisoPagina(densidad)
 
     init {
         addView(trazosTerminados)
         addView(trazoEnCurso)
+        addView(cursor)
         setWillNotDraw(false) // para poder dibujar el círculo del borrador
         trazoEnCurso.addFinishedStrokesListener(this)
         trazoEnCurso.eagerInit() // el primer trazo no paga el costo de arrancar
@@ -112,6 +134,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     override fun onDetachedFromWindow() {
         pagina.alCambiar = null
         pagina.alCambiarHerramienta = null
+        detener()
+        removeCallbacks(nitidez)
         fondo.soltar()
         super.onDetachedFromWindow()
     }
@@ -119,39 +143,82 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w == 0 || h == 0) return
-        if (w != oldw) return ajustar()
+        if (w != oldw) return encuadrar()
         // Si solo cambia el alto (por ejemplo, aparece un aviso arriba), se conserva la ampliación.
         actualizarMatrices()
         alQuedarQuieto()
     }
 
     /** Vuelve a dibujar todo con la ampliación actual, para que los bordes queden nítidos. */
-    private fun alQuedarQuieto() {
-        trazosTerminados.volverAGrabar()
+    private fun alQuedarQuieto(soloSeMovio: Boolean = false) {
+        removeCallbacks(nitidez)
+        porAclarar = false
+        if (!soloSeMovio || trazosTerminados.cambioEscala()) trazosTerminados.volverAGrabar()
         fondo.encargar(pagina.hoja, escala, origenX, origenY, width, height)
+    }
+
+    /** La hoja se movió y falta volver a dibujarla nítida. */
+    private var porAclarar = false
+    private val nitidez = Runnable {
+        // Si el lápiz volvió a escribir se deja para después: redibujar una página llena lo haría esperar.
+        if (porAclarar && puntero == NINGUNO) alQuedarQuieto(soloSeMovio = true)
+    }
+
+    private fun aclararLuego(espera: Long) {
+        removeCallbacks(nitidez)
+        postDelayed(nitidez, espera)
     }
 
     /** Muestra la página completa a lo ancho. */
     fun ajustar() {
-        escala = width / ancho
+        aumento = 1f
+        colocarArriba()
+    }
+
+    /** Al abrir una hoja o cambiar el ancho. Con el zoom bloqueado se conserva la ampliación. */
+    fun encuadrar() {
+        if (!pagina.ajustes.zoomFijo) aumento = 1f
+        colocarArriba()
+    }
+
+    private fun colocarArriba() {
+        detener()
+        escala = width / ancho * aumento
         origenX = 0f
-        origenY = 0f
+        origenY = margenArriba
+        recienEncuadrada = true
         actualizarMatrices()
         alQuedarQuieto()
     }
 
+    /** Las barras tapan otra parte del lienzo. Nunca mueve la hoja mientras se escribe. */
+    fun margenes(arriba: Int, abajo: Int) {
+        if (arriba.toFloat() == margenArriba && abajo.toFloat() == margenAbajo) return
+        margenArriba = arriba.toFloat()
+        margenAbajo = abajo.toFloat()
+        if (puntero != NINGUNO || width == 0) return
+        val x = origenX
+        val y = origenY
+        // Al elegir algo con el lazo aparecen sus opciones: la hoja no debe saltar por eso.
+        if (recienEncuadrada && pagina.herramienta != Herramienta.LAZO) origenY = margenArriba
+        actualizarMatrices()
+        if (origenX != x || origenY != y) {
+            porAclarar = true
+            aclararLuego(ESPERA_QUIETA)
+        }
+    }
+
     private fun actualizarMatrices() {
-        origenX = limitar(origenX, ancho * escala, width.toFloat())
-        origenY = limitar(origenY, alto * escala, height.toFloat())
+        origenX = limitarX(origenX)
+        origenY = limitarY(origenY)
         aVista.setScale(escala, escala)
         aVista.postTranslate(origenX, origenY)
         aVista.invert(aPagina)
         trazosTerminados.invalidate()
     }
 
-    /** Si la página cabe, la centra; si no, impide que se aleje del borde. */
-    private fun limitar(origen: Float, tamano: Float, espacio: Float) =
-        if (tamano <= espacio) (espacio - tamano) / 2 else origen.coerceIn(espacio - tamano, 0f)
+    private fun limitarX(origen: Float) = limitarOrigen(origen, ancho * escala, width.toFloat())
+    private fun limitarY(origen: Float) = limitarOrigen(origen, alto * escala, height.toFloat(), margenArriba, margenAbajo)
 
     // --- Toques ---
 
@@ -192,45 +259,93 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         val i = evento.actionIndex
         val tipo = evento.getToolType(i)
         val esLapiz = tipo == MotionEvent.TOOL_TYPE_STYLUS || tipo == MotionEvent.TOOL_TYPE_ERASER
-        val esDedoQueEscribe = pagina.conDedo && !esLapiz && evento.pointerCount == 1
-
+        // Con el lápiz apoyado, la mano se ignora. Con el dedo, el segundo dedo es para ampliar.
         if (puntero != NINGUNO) {
-            // Con el lápiz apoyado, la mano se ignora. Con el dedo, el segundo dedo es para ampliar.
             if (escribeElLapiz) return
-            cancelar(evento)
+            cancelarTrazo(evento)
         }
-        if (!esLapiz && !esDedoQueEscribe) {
-            gesto = Gesto.de(evento)
+        detener()
+        if (esLapiz) {
+            gestos.lapiz(evento.eventTime)
+            cursor.ocultar()
+        } else if (!escribeElDedo(evento, i)) {
             return
         }
 
-        terminarGesto()
         puntero = evento.getPointerId(i)
         dispositivo = evento.deviceId
         escribeElLapiz = esLapiz
         // Recibe cada punto en cuanto llega, sin esperar al siguiente fotograma.
         requestUnbufferedDispatch(evento)
-        val quiereBorrar = tipo == MotionEvent.TOOL_TYPE_ERASER ||
-            evento.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0
-        enUso = utensilios[if (quiereBorrar) Herramienta.BORRADOR else pagina.herramienta]
+        enUso = utensilios[herramientaPara(evento, i)]
         val utensilio = enUso
         if (utensilio != null) {
             enPagina(evento.getX(i), evento.getY(i), utensilio::bajar)
         } else {
             pagina.medidor.empezarTrazo(tiempoMs(evento))
-            if (pincel != pagina.estuche.actual) {
-                pincel = pagina.estuche.actual
+            val elegido = pincelPara(evento)
+            if (pincel != elegido) {
+                pincel = elegido
                 brush = pincel.aBrush()
             }
+            pagina.pincelesUsados.usar(pincel)
             trazo = trazoEnCurso.startStroke(evento, puntero, brush, aPagina).also { origenes[it] = Origen(pincel, pagina.hoja) }
         }
+    }
+
+    /** Un contacto que no es el lápiz: lo anota para los gestos y dice si además debe escribir. */
+    private fun escribeElDedo(evento: MotionEvent, i: Int): Boolean {
+        val t = evento.eventTime
+        val palma = esPalma(evento, i)
+        if (evento.actionMasked == MotionEvent.ACTION_DOWN) gestos.abandonar(t) // por si se perdió el final del anterior
+        if (evento.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER) {
+            gestos.unDedoMueve = !pagina.conDedo
+            anotarDedos(evento)
+            gestos.bajar(evento.getPointerId(i), evento.getX(i), evento.getY(i), t, palma)
+        }
+        return pagina.conDedo && evento.pointerCount == 1 && !palma && !gestos.lapizCerca(t)
+    }
+
+    /** La punta de borrador siempre borra; el botón hace lo que eligió el usuario. */
+    private fun herramientaPara(evento: MotionEvent, i: Int) = when {
+        evento.getToolType(i) == MotionEvent.TOOL_TYPE_ERASER -> Herramienta.BORRADOR
+        botonPulsado(evento) -> pagina.ajustes.boton.herramienta
+        else -> pagina.herramienta
+    }
+
+    /** Con el botón se escribe con el pincel de antes o, desde otra herramienta, con el elegido. */
+    private fun pincelPara(evento: MotionEvent): AjustePincel {
+        val actual = pagina.estuche.actual
+        return if (botonPulsado(evento) && pagina.herramienta == Herramienta.LAPIZ) pagina.pincelesUsados.antesDe(actual) else actual
+    }
+
+    private fun botonPulsado(evento: MotionEvent) = evento.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0
+
+    @SuppressLint("WrongConstant") // el tipo de la palma existe, pero no es público
+    private fun esPalma(evento: MotionEvent, i: Int) =
+        evento.getToolType(i) == TIPO_PALMA || evento.getTouchMajor(i) > PALMA * densidad
+
+    private fun anotarDedos(evento: MotionEvent) {
+        for (i in 0 until evento.pointerCount) {
+            if (evento.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER) gestos.poner(evento.getPointerId(i), evento.getX(i), evento.getY(i))
+        }
+    }
+
+    private fun moverDedos(evento: MotionEvent) {
+        for (i in 0 until evento.pointerCount) {
+            // La mano toca primero con poco y va creciendo al apoyarse.
+            if (esPalma(evento, i)) gestos.levantar(evento.getPointerId(i), evento.eventTime, cancelado = true)
+        }
+        anotarDedos(evento)
+        gestos.mover(evento.eventTime)
     }
 
     private fun alMover(evento: MotionEvent) {
         val i = evento.findPointerIndex(puntero)
         val actual = trazo
         when {
-            i < 0 -> gesto?.let { ampliar(it, evento) }
+            puntero == NINGUNO -> moverDedos(evento)
+            i < 0 -> Unit
             actual != null -> {
                 for (h in 0 until evento.historySize) pagina.medidor.punto(tiempoMs(evento, h))
                 pagina.medidor.punto(tiempoMs(evento))
@@ -256,42 +371,53 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     private fun alLevantar(evento: MotionEvent) {
-        if (evento.getPointerId(evento.actionIndex) != puntero) {
-            if (gesto != null) {
-                gesto = Gesto.de(evento, sin = evento.actionIndex)
-                if (gesto == null) alQuedarQuieto()
-            }
+        // Android avisa así cuando decide que el contacto era la palma de la mano.
+        val eraPalma = evento.flags and MotionEvent.FLAG_CANCELED != 0
+        val i = evento.actionIndex
+        if (evento.getPointerId(i) != puntero) {
+            if (evento.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER) gestos.levantar(evento.getPointerId(i), evento.eventTime, eraPalma)
             return
         }
-        // Android avisa así cuando decide que el contacto era la palma de la mano.
-        if (evento.flags and MotionEvent.FLAG_CANCELED != 0) return cancelar(evento)
+        if (eraPalma) return cancelar(evento)
 
         trazo?.let { trazoEnCurso.finishStroke(evento, puntero, it) }
-        enUso?.levantar()
+        val usado = enUso
+        usado?.levantar()
+        if (escribeElLapiz) gestos.lapiz(evento.eventTime) else gestos.abandonar(evento.eventTime)
         soltar()
+        if (usado != null && usado === utensilios[Herramienta.LAZO]) quedarseConElLazo(usado)
     }
 
+    /** Lo rodeado con el botón del lápiz sigue elegido al soltar: el lazo pasa a ser la herramienta. */
+    private fun quedarseConElLazo(lazo: Utensilio) {
+        conservar = lazo
+        pagina.herramienta = Herramienta.LAZO
+        conservar = null
+    }
+
+    private var conservar: Utensilio? = null
+
     private fun cancelar(evento: MotionEvent?) {
+        cancelarTrazo(evento)
+        gestos.abandonar(evento?.eventTime ?: SystemClock.uptimeMillis())
+        detener()
+    }
+
+    private fun cancelarTrazo(evento: MotionEvent?) {
         trazo?.let {
             trazoEnCurso.cancelStroke(it, evento)
             origenes.remove(it)
         }
         enUso?.cancelar()
         soltar()
-        terminarGesto()
     }
 
     private fun soltar() {
         puntero = NINGUNO
         trazo = null
         enUso = null
+        if (porAclarar) aclararLuego(ESPERA_LAPIZ)
         invalidate()
-    }
-
-    private fun terminarGesto() {
-        if (gesto == null) return
-        gesto = null
-        alQuedarQuieto()
     }
 
     fun pausar() = cancelar(null)
@@ -299,7 +425,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     /** Se cambió de página o de herramienta. */
     private fun guardarUtensilios() {
         pausar()
-        utensilios.values.forEach(Utensilio::guardar)
+        utensilios.values.forEach { if (it !== conservar) it.guardar() }
     }
 
     /** El trazo pasa de una capa a la otra en el mismo fotograma, así no parpadea. */
@@ -320,6 +446,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     override fun onDrawForeground(canvas: Canvas) {
         super.onDrawForeground(canvas)
+        avisoPagina.dibujar(canvas, width, height)
         val utensilio = utensilioVisible ?: return
         canvas.save()
         canvas.concat(aVista)
@@ -327,41 +454,123 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         canvas.restore()
     }
 
-    // --- Mover y ampliar con dos dedos ---
+    // --- El lápiz se acerca sin tocar ---
 
-    private class Gesto(val a: Int, val b: Int, val x: Float, val y: Float, val separacion: Float) {
-        companion object {
-            /** Los dos primeros dedos apoyados, o null si hay menos de dos. */
-            fun de(evento: MotionEvent, sin: Int = -1): Gesto? {
-                val dedos = (0 until evento.pointerCount).filter {
-                    it != sin && evento.getToolType(it) == MotionEvent.TOOL_TYPE_FINGER
-                }
-                return if (dedos.size < 2) null else entre(evento, dedos[0], dedos[1])
-            }
+    override fun onInterceptHoverEvent(evento: MotionEvent) = true
 
-            fun entre(evento: MotionEvent, i: Int, j: Int) = Gesto(
-                evento.getPointerId(i),
-                evento.getPointerId(j),
-                (evento.getX(i) + evento.getX(j)) / 2,
-                (evento.getY(i) + evento.getY(j)) / 2,
-                hypot(evento.getX(i) - evento.getX(j), evento.getY(i) - evento.getY(j)).coerceAtLeast(1f),
-            )
+    /** Solo ocurre entre trazos: Android avisa de que el lápiz deja de flotar antes de que toque. */
+    override fun onHoverEvent(evento: MotionEvent): Boolean {
+        val tipo = evento.getToolType(0)
+        if (tipo != MotionEvent.TOOL_TYPE_STYLUS && tipo != MotionEvent.TOOL_TYPE_ERASER) return super.onHoverEvent(evento)
+        if (puntero != NINGUNO || pagina.hoja == null) return true
+        gestos.lapiz(evento.eventTime)
+        if (evento.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
+            cursor.ocultar()
+            return true
         }
+        val utensilio = utensilios[herramientaPara(evento, 0)]
+        if (utensilio != null) {
+            cursor.mostrar(evento.x, evento.y, utensilio.alcance * escala, Color.TRANSPARENT)
+        } else {
+            val pincel = pincelPara(evento)
+            cursor.mostrar(evento.x, evento.y, pincel.grosor * escala / 2, pincel.colorVisible)
+        }
+        return true
     }
 
-    private fun ampliar(antes: Gesto, evento: MotionEvent) {
-        val i = evento.findPointerIndex(antes.a)
-        val j = evento.findPointerIndex(antes.b)
-        if (i < 0 || j < 0) return
-        val ahora = Gesto.entre(evento, i, j)
-        val base = width / ancho
-        val nueva = (escala * ahora.separacion / antes.separacion).coerceIn(base * 0.5f, base * 8f)
-        // El punto de la página que está entre los dedos se queda entre los dedos.
-        origenX = ahora.x - (antes.x - origenX) * nueva / escala
-        origenY = ahora.y - (antes.y - origenY) * nueva / escala
-        escala = nueva
-        gesto = ahora
-        actualizarMatrices()
+    /** Ya se dibuja nuestro cursor: sobra el de Android. */
+    override fun onResolvePointerIcon(evento: MotionEvent, i: Int): PointerIcon? {
+        val esLapiz = evento.isFromSource(InputDevice.SOURCE_STYLUS)
+        return if (esLapiz) PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL) else super.onResolvePointerIcon(evento, i)
+    }
+
+    // --- Mover, ampliar y pasar de página ---
+
+    private val deslizador = OverScroller(context)
+    private val deslizar = object : Runnable {
+        override fun run() {
+            if (!deslizador.computeScrollOffset()) return aclararLuego(ESPERA_QUIETA)
+            origenX = deslizador.currX.toFloat()
+            origenY = deslizador.currY.toFloat()
+            actualizarMatrices()
+            postOnAnimation(this)
+        }
+    }
+    private val velocidadMinima = ViewConfiguration.get(context).scaledMinimumFlingVelocity
+    private val velocidadMaxima = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
+
+    /** Frena el deslizamiento. */
+    private fun detener() {
+        if (deslizador.isFinished) return
+        deslizador.forceFinished(true)
+        removeCallbacks(deslizar)
+        aclararLuego(ESPERA_LAPIZ)
+    }
+
+    private inner class Movimiento : RespuestaGestos {
+        private var escalaPrevia = 0f
+        private var xPrevia = 0f
+        private var yPrevia = 0f
+
+        override fun empezar() {
+            escalaPrevia = escala
+            xPrevia = origenX
+            yPrevia = origenY
+            removeCallbacks(nitidez)
+        }
+
+        override fun mover(xAntes: Float, yAntes: Float, x: Float, y: Float, factor: Float) {
+            val base = width / ancho
+            val nueva = if (pagina.ajustes.zoomFijo) escala else (escala * factor).coerceIn(base * 0.5f, base * 8f)
+            // El punto de la página que está entre los dedos se queda entre los dedos.
+            colocar(nueva, x - (xAntes - origenX) * nueva / escala, y - (yAntes - origenY) * nueva / escala)
+        }
+
+        override fun volver() = colocar(escalaPrevia, xPrevia, yPrevia)
+
+        private fun colocar(nueva: Float, x: Float, y: Float) {
+            escala = nueva
+            aumento = nueva * ancho / width
+            origenX = x
+            origenY = y
+            porAclarar = true
+            recienEncuadrada = false
+            actualizarMatrices()
+        }
+
+        override fun soltar(vx: Float, vy: Float) {
+            val minX = limitarX(-LEJOS).toInt()
+            val maxX = limitarX(LEJOS).toInt()
+            val minY = limitarY(-LEJOS).toInt()
+            val maxY = limitarY(LEJOS).toInt()
+            // Si la página cabe entera en una dirección, no hay nada que deslizar en ella.
+            val sx = if (maxX > minX) vx.coerceIn(-velocidadMaxima, velocidadMaxima) else 0f
+            val sy = if (maxY > minY) vy.coerceIn(-velocidadMaxima, velocidadMaxima) else 0f
+            if (maxOf(abs(sx), abs(sy)) > velocidadMinima) {
+                removeCallbacks(nitidez)
+                deslizador.fling(origenX.toInt(), origenY.toInt(), sx.toInt(), sy.toInt(), minX, maxX, minY, maxY)
+                postOnAnimation(deslizar)
+            } else if (porAclarar) {
+                aclararLuego(ESPERA_QUIETA)
+            }
+        }
+
+        override fun toque(dedos: Int) {
+            if (dedos == 2 && pagina.puedeDeshacer) pagina.deshacer()
+            if (dedos == 3 && pagina.puedeRehacer) pagina.rehacer()
+        }
+
+        override fun puedePasar(paso: Int): Boolean {
+            val enElBorde = if (paso > 0) origenX <= limitarX(-LEJOS) + 1 else origenX >= limitarX(LEJOS) - 1
+            return pagina.ajustes.pasarDeslizando && enElBorde && hayPagina(paso)
+        }
+
+        override fun pasando(avance: Float) {
+            avisoPagina.avance = avance
+            invalidate()
+        }
+
+        override fun pasar(paso: Int) = irAPagina(paso)
     }
 
     /**
@@ -388,6 +597,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         private val escritos = ArrayList<Bloque>()
         private val grabadaEn = Matrix()
         private val ajuste = Matrix()
+
+        /** Si lo grabado se hizo con otra ampliación. Si la hoja solo se movió, sigue nítido. */
+        fun cambioEscala() = abs(grabadaEn.mapRadius(1f) / escala - 1f) > 0.001f
 
         /** Repite la grabación con la ampliación actual, para que los bordes queden nítidos. */
         fun volverAGrabar() {
@@ -446,5 +658,16 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private companion object {
         const val NINGUNO = -1
         const val TRAZOS_POR_BLOQUE = 100
+        const val LEJOS = 1e9f
+
+        /** `MotionEvent.TOOL_TYPE_PALM`: algunas tabletas lo envían, pero Android no lo publica. */
+        const val TIPO_PALMA = 5
+
+        /** A partir de este ancho, en dp (unos 2 cm), el contacto no es un dedo. */
+        const val PALMA = 130
+
+        // Milisegundos antes de volver a dibujar nítido: tras un gesto, y tras usar el lápiz.
+        const val ESPERA_QUIETA = 80L
+        const val ESPERA_LAPIZ = 600L
     }
 }

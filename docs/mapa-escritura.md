@@ -9,7 +9,8 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 
 - Pluma, marcador, resaltador y línea discontinua, con color, grosor y favoritos.
 - Borrador de trazos enteros, de tamaño fijo. También se activa con el botón del lápiz o con su punta de borrador.
-- Deshacer y rehacer, ampliar y mover con dos dedos, escribir con el dedo.
+- Deshacer y rehacer, ampliar con dos dedos, escribir con el dedo.
+- Mover la hoja con un dedo, deshacer con un toque de dos dedos y rehacer con tres, pasar de página deslizando, botón del lápiz a elegir, barra compacta arriba o a un lado, pantalla completa, zoom bloqueado y cursor al acercar el lápiz (ver sección 4).
 - En desarrollo aparte: pinceles propios con editor, importar PDF y exportar a PDF.
 
 ## 1. Borradores
@@ -60,18 +61,29 @@ Para reconocer escritura y formas existe ML Kit de Google: funciona sin internet
 
 | Función | Qué hace | Esfuerzo | Prioridad |
 |---|---|---|---|
-| **Mover la hoja con un dedo** | Hoy un dedo no hace nada y hacen falta dos | Pequeño | 1 |
-| Deshacer con dos dedos | Toque con dos dedos deshace; con tres, rehace | Pequeño | 1 |
-| Botón del lápiz a tu gusto | Borrador, lazo o último pincel | Pequeño | 1 |
-| Barra compacta y movible | Menos filas y más hoja; lado izquierdo o derecho | Medio | 1 |
-| Ver dónde caerá el lápiz | Punto con el color y grosor al acercar el lápiz | Pequeño | 2 |
-| Pasar de página deslizando | Sin buscar los botones | Medio | 2 |
+| **Mover la hoja con un dedo** | Con deslizamiento al soltar | Pequeño | Hecho |
+| Deshacer con dos dedos | Toque con dos dedos deshace; con tres, rehace | Pequeño | Hecho |
+| Botón del lápiz a tu gusto | Borrador, lazo o último pincel | Pequeño | Hecho |
+| Barra compacta y movible | Menos filas y más hoja; lado izquierdo o derecho | Medio | Hecho |
+| Ver dónde caerá el lápiz | Punto con el color y grosor al acercar el lápiz | Pequeño | Hecho |
+| Pasar de página deslizando | Sin buscar los botones; se puede desactivar | Medio | Hecho |
 | Páginas seguidas u hoja larga | Escribir sin saltar de página | Grande | 2 |
-| Bloquear el zoom | Para que la mano no lo cambie | Pequeño | 2 |
-| Pantalla completa | Oculta las barras y deja solo la hoja | Pequeño | 2 |
+| Bloquear el zoom | Para que la mano no lo cambie | Pequeño | Hecho |
+| Pantalla completa | Oculta las barras y deja solo la hoja | Pequeño | Hecho |
 | Ventana de aumento | Escribir grande en un recuadro y que salga pequeño | Grande | 3 |
 
 El «acercar el lápiz» depende de que la tablet lo informe, y cambia según el fabricante.
+
+**Cómo se reconocen los gestos.** `Gestos.kt` decide sin conocer Android y tiene sus pruebas; `LienzoView.kt` solo le pasa los toques. El lápiz siempre gana: mientras escribe, y durante 0,4 s después de alejarse, los dedos no cuentan. Si la mano movió la hoja justo antes de llegar el lápiz, la hoja vuelve a su sitio. Se pasa de página solo si la hoja ya está en ese borde y el movimiento es claramente horizontal.
+
+**Páginas seguidas u hoja larga: qué haría falta.**
+
+1. Hoy el lienzo tiene una sola `Hoja` abierta, y de ella dependen `Pagina`, el historial, el guardado y los utensilios. Habría que tener varias abiertas (la visible y sus vecinas) y saber en cuál cae cada trazo.
+2. Decidir qué pasa con un trazo que cruza de una página a otra, y si «Deshacer» es de la página o del cuaderno.
+3. Cargar y soltar páginas al desplazarse, sin leer del disco ni grabar trazos mientras el lápiz escribe. El fondo de PDF guarda hoy una sola página: necesitaría una imagen por página visible y un límite de memoria.
+4. La hoja larga es otra función: una página que crece. El formato ya guarda el alto de cada página, pero habría que repartirla al exportar a PDF.
+
+Conviene empezar por ver la página vecina sin poder escribir en ella, y medir.
 
 ## Tres piezas que hay que construir una sola vez
 
