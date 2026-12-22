@@ -1,5 +1,7 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.colorSobre
+
 import io.github.jgarro123.lasnotas.Recuadro
 import io.github.jgarro123.lasnotas.Transformacion
 
@@ -63,7 +65,7 @@ fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Piez
                 is Imagen -> Pieza.Foto(contenido.archivo, marco)
                 is Texto -> {
                     val aSuSitio = Transformacion(Recuadro.entre(0f, 0f, marco.ancho, marco.alto), marco)
-                    Pieza.Formas(contenido.color, letras.de(contenido, marco.ancho).map { forma ->
+                    Pieza.Formas(colorSobre(contenido.color, pagina.colorHoja), letras.de(contenido, marco.ancho).map { forma ->
                         FloatArray(forma.size) { i ->
                             val x = forma[i - i % 2]
                             val y = forma[i - i % 2 + 1]

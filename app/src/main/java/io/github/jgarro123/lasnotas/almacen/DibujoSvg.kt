@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas.almacen
 
 import io.github.jgarro123.lasnotas.TipoPincel
+import io.github.jgarro123.lasnotas.sobre
 import java.util.Base64
 import kotlin.math.PI
 import kotlin.math.cos
@@ -79,7 +80,7 @@ fun dibujarSvg(
     for (trazo in debajo + encima) {
         val formas = contornos.de(trazo).filter { it.size >= 6 }
         if (formas.isEmpty()) continue
-        append("<path").color("fill", trazo.pincel.ajuste.colorVisible).append(" d=\"").contornos(formas).append("\"/>")
+        append("<path").color("fill", trazo.pincel.ajuste.sobre(pagina.colorHoja).colorVisible).append(" d=\"").contornos(formas).append("\"/>")
     }
     append("</svg>")
 }

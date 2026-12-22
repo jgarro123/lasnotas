@@ -1,5 +1,6 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.contraste
 import kotlin.math.roundToInt
 
 enum class TipoPapel(val clave: String, val nombre: String) {
@@ -49,6 +50,11 @@ data class Papel(
             fun canal(n: Int) = ((color ushr n and 0xFF) * alfa + (colorHoja ushr n and 0xFF) * (1 - alfa)).roundToInt() shl n
             return 0xFF shl 24 or canal(16) or canal(8) or canal(0)
         }
+
+    /** Con otro color de hoja. Si las guías se perdían en él, toman el gris de siempre. */
+    fun conHoja(nuevo: Int) = copy(colorHoja = nuevo).let {
+        if (contraste(it.colorGuias, nuevo) < 1.1f && contraste(colorGuias, colorHoja) >= 1.1f) it.copy(color = COLOR) else it
+    }
 
     /** Las líneas de la hoja, como x0, y0, x1, y1… Vacío si no tiene. */
     fun lineas(ancho: Float, alto: Float): FloatArray {
