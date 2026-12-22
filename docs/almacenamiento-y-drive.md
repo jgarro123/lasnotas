@@ -23,6 +23,8 @@ Carpeta ─┬─ Carpeta…
 - **Página:** además tiene `versionContenido`, que sube solo cuando cambian sus trazos. Mover una página no obliga a subirla otra vez.
 - **Papelera:** borrar una carpeta solo la marca a ella; su contenido se oculta y vuelve con ella. Si al restaurar algo su carpeta sigue en la papelera, va a la raíz. **Todavía no existe «vaciar papelera».**
 - **Fondo:** una página puede apoyarse en una página de un PDF importado ([§11](#11-pdf-importados)). El tamaño va con cada página: el lado corto mide 1000 y puede ser horizontal.
+- **Tipo de hoja:** blanca, líneas, cuadrícula o puntos. Lo tiene el cuaderno, y una página puede llevar otro ([§12](#12-tipo-de-hoja)).
+- **Objeto:** una imagen o un cuadro de texto dentro de la página ([§13](#13-objetos-imágenes-y-texto)).
 - **Trazo:** `orden` decide cuál queda encima. Al deshacer un borrado, el trazo vuelve a su lugar exacto.
 
 ## 3. Formato en disco
@@ -34,6 +36,7 @@ notas/
   paginas/{id}.json.gz       los trazos de una página
   paginas/{id}.diario        cambios recientes, aún sin pasar al archivo anterior
   documentos/{sha256}.pdf    los PDF importados, tal como llegaron
+  imagenes/{sha256}.jpg      las imágenes insertadas, tal como llegaron (o .png, .webp, .heic…)
   conflictos/                versiones que perdieron al combinar dos copias
 ```
 
@@ -85,7 +88,17 @@ Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuc
 | Página sin fondo, o biblioteca sin ninguna página con fondo | 1, idéntico a antes |
 | Página con fondo, o biblioteca con alguna | 2 |
 
-Quien no importe PDF puede volver a una versión anterior. Quien sí lo haga verá en la 0.5.0 «Actualiza la app», sin que se toque nada. Lo ya guardado se abre igual y no se reescribe.
+**El formato 3 (tipo de hoja y objetos)** sigue la misma regla: una versión anterior los borraría al guardar.
+
+| Archivo | `formato` |
+|---|---|
+| Página con objetos o con un tipo de hoja que no sea blanca | 3 |
+| Biblioteca con algún cuaderno o página así | 3 |
+| Lo demás | 1 o 2, igual que antes |
+
+Si se quita lo nuevo, el archivo vuelve a su número anterior la próxima vez que se guarda.
+
+Quien no importe PDF ni use lo nuevo puede volver a una versión anterior. Quien sí lo haga verá en la 0.5.0 «Actualiza la app», sin que se toque nada. Lo ya guardado se abre igual y no se reescribe.
 
 ## 4. Representación portable
 
@@ -275,6 +288,70 @@ Se usa `PdfRenderer`, incluido en Android: no aumenta el tamaño de la app, Andr
 - **Drive:** los originales se suben y bajan sin cargarlos en la memoria. Al bajar se comprueba la huella. Solo está probado contra un Drive simulado.
 - **PDF por cuaderno en Drive:** los cuadernos con fondo se omiten hasta que ese PDF sepa dibujarlo (`Sincronizador.pdfDe`).
 - **Copia automática de Android:** admite 25 MB en total, y pasarse dejaría sin copia también las notas. Por eso excluye `notas/documentos`. Al pasar los datos directamente de una tablet a otra con Android 12 o posterior sí van.
+
+## 12. Tipo de hoja
+
+```json
+"papel": { "tipo": "cuadricula", "separacion": 34, "color": "#FFC5CBD3" }
+```
+
+- `tipo` es `blanca`, `lineas`, `cuadricula` o `puntos`. `separacion` va en unidades de página: 34 son unos 7 mm.
+- **El cuaderno guarda el suyo y la página solo si es distinta.** Así una página nueva lo hereda sin copiar nada. «Todo el cuaderno» cambia una ficha y quita las excepciones de sus páginas.
+- La ausencia significa blanca. Una página blanca en un cuaderno con líneas lo dice: `"tipo": "blanca"`.
+- **Manda la biblioteca.** El archivo de la página lleva una copia de lo que tenía al guardarse, para rescatarla si se pierde la biblioteca.
+- Un tipo que esta versión no conozca se ve como hoja blanca y se conserva. Un `papel` ilegible se toma como ausente: nunca impide abrir la biblioteca.
+- En una página de PDF no se dibuja: el fondo es el PDF.
+- No entra en «Deshacer»: es un ajuste de la hoja, no algo escrito en ella.
+
+**Dibujo.** `Papel.lineas` y `Papel.puntos` calculan las posiciones una vez; el lienzo las dibuja como líneas, no como imagen, y por eso son nítidas con cualquier ampliación. El trazo en curso va en otra capa: mientras el lápiz se mueve, la hoja no se vuelve a dibujar.
+
+## 13. Objetos: imágenes y texto
+
+### En el archivo de la página
+
+```json
+"objetos": [
+  { "id": "…", "orden": 0, "creadoEn": "…", "tipo": "imagen",
+    "x": 500, "y": 700, "ancho": 600, "alto": 450, "giro": 0,
+    "imagen": "{sha256}.jpg" },
+  { "id": "…", "orden": 1, "creadoEn": "…", "tipo": "texto",
+    "x": 300, "y": 120, "ancho": 400, "alto": 38, "giro": 0,
+    "texto": "Hola", "tamano": 28, "color": "#FF1B2440" }
+]
+```
+
+- `x` e `y` son el **centro**, en unidades de página; `giro`, en grados y en el sentido del reloj. Vale igual para cualquier tipo futuro.
+- `imagen` es el nombre del archivo en `imagenes/`: su SHA-256 y el formato que indican sus primeros bytes. Es el mismo nombre en Drive.
+- **Se conserva el JSON original de cada objeto.** Moverlo solo cambia esos campos. Uno desconocido o dañado no se dibuja o se ve como un recuadro, vuelve a guardarse tal cual y no afecta al resto de la página.
+- La ficha de la página lleva `objetos` (cuántos) e `imagenes` (cuáles). Así se sabe qué originales hacen falta sin abrir todas las páginas.
+
+### Orden de dibujo
+
+1. Hoja (color y cuadrícula) o página del PDF
+2. Objetos, según su `orden`
+3. Resaltador
+4. Tinta
+
+Los objetos van siempre debajo de lo escrito, sin importar cuándo se pongan: insertar una imagen nunca tapa una nota.
+
+### En el diario
+
+Una línea `{"op": "objetos", "objetos": […]}` pone o reemplaza por `id`; quitar usa la misma operación que los trazos. Mover un objeto es una sola línea y conserva su `id`. Antes del primer objeto se marca el archivo de la página con el formato 3: una versión antigua que encontrara ese diario se detiene en vez de saltarse la línea.
+
+### En el historial
+
+Trazos y objetos comparten «Deshacer» en el orden en que se hicieron. `Hoja` lleva un historial de cada clase y una lista que recuerda a cuál pertenece cada paso.
+
+### Una inserción que se corta
+
+1. La foto se copia a `{uuid}.tmp` mientras se calcula su huella, y se comprueba que se pueda dibujar.
+2. Pasa a `{sha256}.jpg.importando`.
+3. **Se anota el objeto en el diario. Este paso confirma la inserción.**
+4. Pasa a `{sha256}.jpg`.
+
+Al abrir la app se terminan primero los diarios. Después, un `.importando` que ninguna página mencione se borra, salvo que algo esté dañado o pendiente. Un original definitivo no se borra aunque se quite el objeto: puede necesitarlo «Deshacer», una versión en `conflictos/` o la papelera.
+
+**Límites:** 50 MB por imagen, y los mismos 100 MB libres que se reservan para las notas.
 
 ## Fuentes
 
