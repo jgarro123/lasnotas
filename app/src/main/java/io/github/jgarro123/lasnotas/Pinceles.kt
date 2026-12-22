@@ -156,6 +156,10 @@ data class AjustePincel(
 /** La opacidad del grafito con el lápiz apenas apoyado; con la máxima presión siempre es 1. */
 fun opacidadMinima(presion: Float) = 1 - 0.8f * presion
 
+/** La misma lista con el elemento de [desde] en el lugar [hasta]. */
+fun <T> List<T>.conMovido(desde: Int, hasta: Int): List<T> =
+    if (desde !in indices || hasta !in indices) this else toMutableList().apply { add(hasta, removeAt(desde)) }
+
 /** Un pincel creado por el usuario. Los trazos no lo mencionan: llevan su propia copia del ajuste. */
 data class PincelPropio(val id: String, val nombre: String, val ajuste: AjustePincel) {
     fun aJson(): JSONObject = JSONObject().put("id", id).put("nombre", nombre).put("ajuste", ajuste.aJson())
@@ -205,6 +209,15 @@ data class Estuche(
         return if (enUso != null) copy(enUso = nuevo) else usar(nuevo)
     }
 
+    /** Si es uno de los pinceles propios, tal como se guardó, también queda elegido como tal. */
+    fun usarFavorito(favorito: AjustePincel) = propios.find { it.ajuste == favorito }?.let(::usarPropio) ?: usar(favorito)
+
+    /** «Pluma 3,5», o el nombre que le puso el usuario. */
+    fun nombreDe(ajuste: AjustePincel) =
+        propios.find { it.ajuste == ajuste }?.nombre ?: "${ajuste.tipo.nombre} %.1f".format(ajuste.grosor)
+
+    fun conFavoritos(lista: List<AjustePincel>) = copy(favoritos = lista.distinct())
+
     fun alternarFavorito() = copy(favoritos = if (actualEsFavorito) favoritos - actual else favoritos + actual)
 
     /** Lo añade o reemplaza al que tenga el mismo id, y lo deja elegido. */
@@ -216,8 +229,11 @@ data class Estuche(
                 rasgos = propio.ajuste.rasgos.validosPara(propio.ajuste.tipo),
             ),
         )
+        // Si estaba en favoritos, allí también cambia: es el mismo instrumento.
+        val viejo = propios.find { it.id == limpio.id }?.ajuste
+        val favoritos = favoritos.map { if (it == viejo) limpio.ajuste else it }.distinct()
         val lista = if (propios.any { it.id == limpio.id }) propios.map { if (it.id == limpio.id) limpio else it } else propios + limpio
-        return copy(propios = lista).usarPropio(limpio)
+        return copy(propios = lista, favoritos = favoritos).usarPropio(limpio)
     }
 
     /** La copia queda al lado del original y elegida. */

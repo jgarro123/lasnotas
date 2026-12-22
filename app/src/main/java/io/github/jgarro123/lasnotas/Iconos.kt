@@ -24,6 +24,10 @@ object Iconos {
     val NuevaPagina = icono("NuevaPagina", "M12 4 H5 V20 H18 V13 M18 3 V9 M15 6 H21")
     val Mas = icono("Mas", "M12 5 V5.01 M12 12 V12.01 M12 19 V19.01", grosor = 3.5f)
     val Plegar = icono("Plegar", "M5 15 L12 8 L19 15")
+    val Bajar = icono("Bajar", "M5 9 L12 16 L19 9")
+    val Agregar = icono("Agregar", "M12 5 V19 M5 12 H19")
+    val Quitar = icono("Quitar", "M6 6 L18 18 M18 6 L6 18")
+    val Asa = icono("Asa", "M9 6 V6.01 M15 6 V6.01 M9 12 V12.01 M15 12 V12.01 M9 18 V18.01 M15 18 V18.01", grosor = 3f)
     val SalirPantallaCompleta = icono("SalirPantallaCompleta", "M9 4 V9 H4 M15 4 V9 H20 M9 20 V15 H4 M15 20 V15 H20")
 
     private fun icono(nombre: String, lineas: String, grosor: Float = 1.8f) =

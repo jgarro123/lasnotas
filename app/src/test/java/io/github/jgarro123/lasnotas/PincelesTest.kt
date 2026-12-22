@@ -181,4 +181,31 @@ class PincelesTest {
         assertEquals(rara, estuche.actual)
         assertEquals(AjustePincel(TipoPincel.CALIGRAFICA), estuche.elegir(TipoPincel.CALIGRAFICA).actual)
     }
+
+    // --- Favoritos ---
+
+    @Test fun unFavoritoPropioSeEligeConSuNombre() {
+        val estuche = Estuche().guardarPropio(mio).alternarFavorito().elegir(TipoPincel.PLUMA)
+        assertEquals("Títulos", estuche.nombreDe(rara))
+        assertEquals("Pluma %.1f".format(5.5f), estuche.nombreDe(roja))
+        assertEquals(mio, estuche.usarFavorito(rara).propioElegido)
+        assertEquals(roja, estuche.usarFavorito(roja).actual)
+        assertEquals(null, estuche.usarFavorito(roja).propioElegido)
+    }
+
+    @Test fun editarUnPincelPropioActualizaSuFavorito() {
+        val estuche = Estuche().usar(roja).alternarFavorito().guardarPropio(mio).alternarFavorito()
+        val azul = rara.copy(color = 0xFF1E66D0.toInt())
+        assertEquals(listOf(roja, azul), estuche.guardarPropio(mio.copy(ajuste = azul)).favoritos)
+    }
+
+    @Test fun losFavoritosSeOrdenanYSeRecuerdan() {
+        val lista = listOf(roja, verde, rara)
+        assertEquals(listOf(verde, roja, rara), lista.conMovido(1, 0))
+        assertEquals(listOf(verde, rara, roja), lista.conMovido(0, 2))
+        assertEquals(lista, lista.conMovido(2, 3))
+        assertEquals(lista, lista.conMovido(-1, 0))
+        val estuche = Estuche().conFavoritos(lista.conMovido(2, 0) + roja)
+        assertEquals(listOf(rara, roja, verde), Estuche.deTexto(estuche.aTexto()).favoritos)
+    }
 }

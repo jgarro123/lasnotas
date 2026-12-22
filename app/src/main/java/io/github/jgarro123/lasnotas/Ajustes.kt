@@ -1,5 +1,7 @@
 package io.github.jgarro123.lasnotas
 
+import io.github.jgarro123.lasnotas.almacen.Formato
+import io.github.jgarro123.lasnotas.almacen.Papel
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -20,6 +22,9 @@ data class Ajustes(
     val pasarDeslizando: Boolean = true,
     /** Si se ven las opciones de la herramienta elegida. */
     val opciones: Boolean = true,
+    /** La hoja con que empiezan los cuadernos nuevos, o null si es la blanca. */
+    val hojaNueva: Papel? = null,
+    val favoritos: AjustesFavoritos = AjustesFavoritos(),
 ) {
     fun aTexto(): String = JSONObject()
         .put("lado", lado.name)
@@ -27,6 +32,8 @@ data class Ajustes(
         .put("zoomFijo", zoomFijo)
         .put("pasarDeslizando", pasarDeslizando)
         .put("opciones", opciones)
+        .putOpt("hojaNueva", hojaNueva?.let(Formato::papel))
+        .put("favoritos", favoritos.aJson())
         .toString()
 
     companion object {
@@ -44,6 +51,8 @@ data class Ajustes(
                 zoomFijo = json.optBoolean("zoomFijo", base.zoomFijo),
                 pasarDeslizando = json.optBoolean("pasarDeslizando", base.pasarDeslizando),
                 opciones = json.optBoolean("opciones", base.opciones),
+                hojaNueva = Formato.leerPapel(json, "hojaNueva"),
+                favoritos = AjustesFavoritos.deJson(json.optJSONObject("favoritos")),
             )
         }
     }

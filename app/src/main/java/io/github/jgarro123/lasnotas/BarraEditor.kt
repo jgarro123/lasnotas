@@ -142,23 +142,25 @@ fun BotonIcono(
 
 /** Un pincel favorito, a un toque. */
 @Composable
-fun BotonFavorito(favorito: AjustePincel, elegido: Boolean, alTocar: () -> Unit) {
-    val nombre = "${favorito.tipo.nombre} %.1f, favorito".format(favorito.grosor)
-    Rotulo(nombre) {
-        Box(
-            Modifier
-                .size(BOTON)
-                .clip(CircleShape)
-                .background(if (elegido) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                .selectable(elegido, role = Role.RadioButton, onClick = alTocar)
-                .semantics { contentDescription = nombre },
-            contentAlignment = Alignment.Center,
-        ) {
-            // El tamaño insinúa el grosor dentro de lo que admite cada tipo.
-            val rango = favorito.tipo.grosores
-            val parte = (favorito.grosor - rango.start) / (rango.endInclusive - rango.start)
-            Box(Modifier.size((12 + 16 * parte.coerceIn(0f, 1f)).dp).background(Color(favorito.color), CircleShape))
-        }
+fun BotonFavorito(favorito: AjustePincel, estuche: Estuche, elegido: Boolean, alTocar: () -> Unit) =
+    BotonFigurita(favorito, "${estuche.nombreDe(favorito)}, favorito", elegido, alTocar)
+
+/** Un botón con la figura de un instrumento. [elegido] es null si no es algo que se elige. */
+@Composable
+fun BotonFigurita(pincel: AjustePincel, nombre: String, elegido: Boolean?, alTocar: () -> Unit) = Rotulo(nombre) {
+    val toque = if (elegido == null) Modifier.clickable(role = Role.Button, onClick = alTocar)
+    else Modifier.selectable(elegido, role = Role.RadioButton, onClick = alTocar)
+    Box(
+        Modifier
+            .size(BOTON)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (elegido == true) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .then(toque)
+            .semantics { contentDescription = nombre },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Elegido, el fondo se ve como un marco alrededor.
+        Figurita(pincel, 40.dp, sobrePapel = elegido == true)
     }
 }
 

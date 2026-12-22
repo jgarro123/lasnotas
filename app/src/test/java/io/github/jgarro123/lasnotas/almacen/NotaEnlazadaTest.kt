@@ -185,7 +185,14 @@ class NotaEnlazadaTest {
         cambia { almacen.anotar(pagina, agregar(trazo("a"))) } // aún en el diario
         assertTrue(escaparate.hojas(PASAJE).single().escrita)
         cambia { almacen.anotar(pagina, poner(texto("t"))) }
-        cambia { almacen.cambiarPapel(pagina, Papel(TipoPapel.CUADRICULA)) }
+        val hoja = Papel(TipoPapel.CUADRICULA)
+        cambia { almacen.cambiarPapel(pagina, hoja) }
+        cambia { almacen.cambiarPapel(pagina, hoja.copy(separacion = 50f)) }
+        cambia { almacen.cambiarPapel(pagina, hoja.copy(color = 0xFF112233.toInt())) }
+        cambia { almacen.cambiarPapel(pagina, hoja.copy(color = 0x80112233.toInt())) }
+        cambia { almacen.cambiarPapel(pagina, hoja.copy(grosor = 2f)) }
+        cambia { almacen.cambiarPapel(pagina, hoja.copy(colorHoja = 0xFFFFFAEE.toInt())) }
+        cambia { almacen.cambiarPapel(pagina, Papel(TipoPapel.BLANCA, colorHoja = 0xFFFFFAEE.toInt())) }
         val antes = escaparate.notas().single().marca
         almacen.renombrarCuaderno(PASAJE, "Otro nombre")
         reabrir()

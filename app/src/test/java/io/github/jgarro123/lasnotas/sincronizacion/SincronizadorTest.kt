@@ -281,6 +281,12 @@ class SincronizadorTest {
         assertEquals(listOf(Rutas.dibujo(p), Rutas.BIBLIOTECA), remoto.subidas)
         assertTrue("stroke" in String(remoto.datos(Rutas.dibujo(p))))
         assertEquals(Resultado.Terminado(0, emptyList()), a.sincronizar())
+        for (otra in listOf(Papel(TipoPapel.LINEAS, grosor = 2f), Papel(TipoPapel.BLANCA, colorHoja = 0xFFFFFAEE.toInt()), Papel(TipoPapel.LINEAS))) {
+            remoto.subidas.clear()
+            a.almacen.cambiarPapelDelCuaderno(cuaderno, otra)
+            a.sincronizar()
+            assertEquals(listOf(Rutas.dibujo(p), Rutas.BIBLIOTECA), remoto.subidas)
+        }
         val b = Tableta("b")
         b.sincronizador().recuperar()
         assertEquals(Papel(TipoPapel.LINEAS), b.almacen.leerPagina(p).papel)

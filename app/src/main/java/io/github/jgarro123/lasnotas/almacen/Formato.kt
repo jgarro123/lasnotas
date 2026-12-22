@@ -202,8 +202,11 @@ object Formato {
         else -> FORMATO_SIN_FONDO
     }
 
-    private fun papel(p: Papel) = JSONObject()
+    /** El grosor y el color de la hoja solo se escriben si no son los de siempre. */
+    internal fun papel(p: Papel): JSONObject = JSONObject()
         .put("tipo", p.clave).put("separacion", decimal(p.separacion)).put("color", color(p.color))
+        .apply { if (p.grosor != Papel.GROSOR) put("grosor", decimal(p.grosor)) }
+        .apply { if (p.colorHoja != Papel.BLANCO) put("colorHoja", color(p.colorHoja)) }
 
     internal fun objetos(objetos: List<Objeto>) = lista(objetos) { JSONObject(it.json) }
 
@@ -221,14 +224,20 @@ object Formato {
     internal fun color(argb: Int) = "#%08X".format(argb)
 
     /** Es solo el aspecto de la hoja: si no se entiende, se ignora y lo escrito se abre igual. */
-    private fun leerPapel(j: JSONObject): Papel? {
-        val papel = j.optJSONObject("papel") ?: return null
+    internal fun leerPapel(j: JSONObject, campo: String = "papel"): Papel? {
+        val papel = j.optJSONObject(campo) ?: return null
         val clave = papel.optString("tipo").ifEmpty { return null }
-        val separacion = papel.optDouble("separacion").toFloat().takeIf { it.isFinite() && it > 0 } ?: Papel.SEPARACION
-        return Papel(clave, separacion, leerColor(papel) ?: Papel.COLOR)
+        fun medida(clave: String, habitual: Float) = papel.optDouble(clave).toFloat().takeIf { it.isFinite() && it > 0 } ?: habitual
+        return Papel(
+            clave,
+            medida("separacion", Papel.SEPARACION),
+            leerColor(papel) ?: Papel.COLOR,
+            medida("grosor", Papel.GROSOR),
+            leerColor(papel, "colorHoja")?.let { it or (0xFF shl 24) } ?: Papel.BLANCO,
+        )
     }
 
-    internal fun leerColor(j: JSONObject): Int? = j.optString("color").removePrefix("#").toLongOrNull(16)?.toInt()
+    internal fun leerColor(j: JSONObject, clave: String = "color"): Int? = j.optString(clave).removePrefix("#").toLongOrNull(16)?.toInt()
 
     private fun fondo(f: Fondo) = JSONObject().put("documentoId", f.documentoId).put("pagina", f.pagina)
 

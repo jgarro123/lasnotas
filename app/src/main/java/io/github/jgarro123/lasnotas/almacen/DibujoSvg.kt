@@ -72,7 +72,7 @@ fun dibujarSvg(
     val alto = numero(pagina.alto)
     append("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $ancho $alto">""")
     // Sobre un PDF queda transparente: el visor lo pone encima de la página original.
-    if (pagina.fondo == null) append("""<rect width="$ancho" height="$alto" fill="#fff"/>""")
+    if (pagina.fondo == null) append("<rect width=\"").append(ancho).append("\" height=\"").append(alto).append('"').color("fill", pagina.colorHoja).append("/>")
     piezasDe(pagina, letras).forEach { pieza(it, reducidas) }
     // Como en el lienzo: el resaltador va debajo de lo escrito, para que no destiña la tinta.
     val (debajo, encima) = pagina.trazos.partition { it.esResaltador }

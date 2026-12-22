@@ -337,8 +337,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun botonPulsado(evento: MotionEvent) = evento.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0
 
     @SuppressLint("WrongConstant") // el tipo de la palma existe, pero no es público
-    private fun esPalma(evento: MotionEvent, i: Int) =
+    internal fun esPalma(evento: MotionEvent, i: Int) =
         evento.getToolType(i) == TIPO_PALMA || evento.getTouchMajor(i) > PALMA * densidad
+
+    /** El lápiz escribe o acaba de estar encima: lo que toque ahora la pantalla es la mano. */
+    internal fun lapizCerca(t: Long) = puntero != NINGUNO && escribeElLapiz || gestos.lapizCerca(t)
 
     private fun anotarDedos(evento: MotionEvent) {
         for (i in 0 until evento.pointerCount) {

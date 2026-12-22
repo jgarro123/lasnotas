@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal val coloresPincel = listOf(
     "Azul oscuro" to 0xFF1B2440,
@@ -53,15 +50,12 @@ internal val coloresPincel = listOf(
     "Morado" to 0xFF7E57C2,
 ).map { (nombre, color) -> nombre to color.toInt() }
 
-/** Color y grosor del pincel elegido, los pinceles propios y los favoritos. */
+/** Color y grosor del pincel elegido, los pinceles propios y, si no se ven en otra parte, los favoritos. */
 @Composable
-fun BarraPincel(estuche: Estuche, alCambiar: (Estuche) -> Unit) {
+fun BarraPincel(estuche: Estuche, conFavoritos: Boolean, alCambiar: (Estuche) -> Unit) {
     val actual = estuche.actual
     var eligiendoColor by remember { mutableStateOf(false) }
     var editando by rememberSaveable(stateSaver = guardaPropio) { mutableStateOf<PincelPropio?>(null) }
-
-    // Se prepara al elegirlo, fuera del hilo de la interfaz: el primer trazo no espera.
-    LaunchedEffect(actual.tipo, actual.rasgos) { withContext(Dispatchers.Default) { actual.aBrush() } }
 
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
@@ -89,21 +83,21 @@ fun BarraPincel(estuche: Estuche, alCambiar: (Estuche) -> Unit) {
         estuche.propioElegido?.let { propio -> TextButton({ editando = propio }) { Text("Editar pincel") } }
         TextButton({ editando = PincelPropio(PincelPropio.nuevoId(), "", actual) }) { Text("Crear pincel") }
 
-        if (estuche.propios.isNotEmpty() || estuche.favoritos.isNotEmpty()) VerticalDivider(Modifier.height(28.dp))
+        if (estuche.propios.isNotEmpty() || conFavoritos && estuche.favoritos.isNotEmpty()) VerticalDivider(Modifier.height(28.dp))
         estuche.propios.forEach { propio ->
             FilterChip(
                 selected = propio.id == estuche.propioElegido?.id,
                 onClick = { alCambiar(estuche.usarPropio(propio)) },
                 label = { Text(propio.nombre) },
-                leadingIcon = { Punto(propio.ajuste.color) },
+                leadingIcon = { Figurita(propio.ajuste, 28.dp) },
             )
         }
-        estuche.favoritos.forEach { favorito ->
+        if (conFavoritos) estuche.favoritos.forEach { favorito ->
             FilterChip(
                 selected = favorito == actual,
-                onClick = { alCambiar(estuche.usar(favorito)) },
-                label = { Text("${favorito.tipo.nombre} %.1f".format(favorito.grosor)) },
-                leadingIcon = { Punto(favorito.color) },
+                onClick = { alCambiar(estuche.usarFavorito(favorito)) },
+                label = { Text(estuche.nombreDe(favorito)) },
+                leadingIcon = { Figurita(favorito, 28.dp) },
             )
         }
     }
@@ -125,9 +119,6 @@ fun BarraPincel(estuche: Estuche, alCambiar: (Estuche) -> Unit) {
         )
     }
 }
-
-@Composable
-private fun Punto(color: Int) = Box(Modifier.size(16.dp).background(Color(color), CircleShape))
 
 @Composable
 internal fun Muestra(nombre: String, color: Int, elegida: Boolean, alTocar: () -> Unit) {
