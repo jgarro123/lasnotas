@@ -11,15 +11,20 @@ import io.github.jgarro123.lasnotas.almacen.VersionMasNueva
 import io.github.jgarro123.lasnotas.almacen.dibujarSvg
 import io.github.jgarro123.lasnotas.almacen.huella
 import java.io.File
+import java.io.IOException
 
 object Rutas {
     const val BIBLIOTECA = "biblioteca.json.gz"
     fun trazos(paginaId: String) = "paginas/$paginaId.json.gz"
     fun dibujo(paginaId: String) = "dibujos/$paginaId.svg"
     fun pdf(cuadernoId: String) = "pdf/$cuadernoId.pdf"
+    fun documento(documentoId: String) = "documentos/$documentoId.pdf"
 
     private val TRAZOS = Regex("paginas/([A-Za-z0-9_-]{1,100})\\.json\\.gz")
     fun paginaDe(ruta: String) = TRAZOS.matchEntire(ruta)?.groupValues?.get(1)
+
+    private val DOCUMENTO = Regex("documentos/([0-9a-f]{64})\\.pdf")
+    fun documentoDe(ruta: String) = DOCUMENTO.matchEntire(ruta)?.groupValues?.get(1)
 }
 
 sealed interface Resultado {
@@ -65,7 +70,9 @@ class Sincronizador(
 
     /** Se volvió a escribir a mitad de un PDF. */
     private class Interrumpida : Exception()
-    private class Preparada(val marca: String, val datos: ByteArray)
+    private class Preparada(val marca: String, val datos: ByteArray, val archivo: File? = null) {
+        constructor(marca: String, archivo: File) : this(marca, ByteArray(0), archivo)
+    }
 
     @Synchronized
     fun sincronizar(): Resultado = proteger {
@@ -129,6 +136,31 @@ class Sincronizador(
         existentes.filter { it.ruta.startsWith("dibujos/") || it.ruta.startsWith("pdf/") }.forEach { entradas[it.ruta] = EstadoSync.Entrada(it.id) }
 
         avisos += almacen.incorporarBiblioteca(principal?.second ?: Biblioteca(), versiones)
+        // Después de la biblioteca: si se corta aquí, los originales ya tienen quien los mencione.
+        for (archivo in existentes) {
+            val id = Rutas.documentoDe(archivo.ruta) ?: continue
+            entradas[archivo.ruta] = try {
+                if (archivo.huella == id) {
+                    almacen.incorporarDocumento(id) { remoto.bajar(archivo.id, it) }
+                    EstadoSync.Entrada(archivo.id, ORIGINAL, id)
+                } else {
+                    // La copia de Drive no es el original. Si esta tableta lo tiene, lo repondrá.
+                    if (almacen.documento(id) == null) avisos += "Un PDF original está dañado en Drive."
+                    EstadoSync.Entrada(archivo.id)
+                }
+            } catch (e: RemotoNoDisponible) {
+                throw e
+            } catch (e: IOException) {
+                avisos += "Un PDF original no se pudo recuperar: ${e.message}"
+                EstadoSync.Entrada(archivo.id)
+            } catch (e: ArchivoDanado) {
+                avisos += e.message.orEmpty()
+                EstadoSync.Entrada(archivo.id)
+            }
+        }
+        avisos += almacen.revisarDocumentos()
+        val faltan = almacen.documentosEnUso().count { almacen.documento(it) == null }
+        if (faltan > 0) avisos += "Faltan $faltan PDF originales. Lo escrito encima está a salvo; al importar de nuevo el mismo PDF, reaparecen."
         estado.entradas.clear()
         estado.entradas.putAll(entradas)
         estado.guardar()
@@ -182,7 +214,23 @@ class Sincronizador(
         val marca = "r${biblioteca.revision}"
         return paginas + Subida(Rutas.BIBLIOTECA, marca) {
             Preparada(marca, Formato.comprimir(Formato.biblioteca(biblioteca, almacen.dispositivoId)))
-        } + pdfDe(biblioteca)
+        } + originalesDe(biblioteca) + pdfDe(biblioteca)
+    }
+
+    /**
+     * Los PDF importados. Van después de la biblioteca aunque ella los mencione: son lo más pesado, y
+     * una red mala no debe retrasar lo escrito a mano. Nunca cambian, así que se suben una vez.
+     */
+    private fun originalesDe(biblioteca: Biblioteca): List<Subida> {
+        val primera = biblioteca.paginas.values.filter { it.fondo != null }.groupBy { it.fondo!!.documentoId }
+            .mapValues { (_, paginas) -> biblioteca.cuadernos[paginas.first().cuadernoId]?.nombre ?: "PDF" }
+        return primera.toSortedMap().mapNotNull { (id, nombre) ->
+            val archivo = almacen.documento(id) ?: return@mapNotNull null
+            Subida(Rutas.documento(id), ORIGINAL, "$nombre (original).pdf") {
+                if (huella(archivo) != id) throw ArchivoDanado("El PDF original de «$nombre»")
+                Preparada(ORIGINAL, archivo)
+            }
+        }
     }
 
     /** Un PDF por cuaderno a la vista. Al final: es una comodidad, y lo importante ya está a salvo. */
@@ -191,6 +239,8 @@ class Sincronizador(
         return biblioteca.cuadernos.values.filter(biblioteca::visible).sortedBy { it.id }.mapNotNull { cuaderno ->
             val paginas = biblioteca.paginasDe(cuaderno.id).filter { it.versionContenido > 0 }
             if (paginas.isEmpty()) return@mapNotNull null
+            // Todavía no se sabe dibujar aquí el fondo, y un PDF con las notas flotando sin él engaña.
+            if (paginas.any { it.fondo != null }) return@mapNotNull null
             val contenido = paginas.joinToString(prefix = "$versionDibujo ${cuaderno.nombre} ") { "${it.id}:${it.versionContenido}" }
             val marca = huella(contenido.toByteArray())
             Subida(Rutas.pdf(cuaderno.id), marca, "${cuaderno.nombre}.pdf") {
@@ -200,6 +250,10 @@ class Sincronizador(
                 }))
             }
         }
+    }
+
+    private companion object {
+        const val ORIGINAL = "original"
     }
 
     private fun marca(version: Int) = "v$version"
@@ -228,8 +282,10 @@ class Sincronizador(
                 try {
                     val lista = s.datos() ?: throw ArchivoDanado("${s.ruta} no está en la tableta o")
                     val id = estado.entradas.getValue(s.ruta).id
-                    val esperada = huella(lista.datos)
-                    if (remoto.guardar(id, s.ruta, s.nombre, lista.datos).huella != esperada) {
+                    val esperada = if (lista.archivo == null) huella(lista.datos) else huella(lista.archivo)
+                    val guardado = if (lista.archivo == null) remoto.guardar(id, s.ruta, s.nombre, lista.datos)
+                    else remoto.guardar(id, s.ruta, s.nombre, lista.archivo)
+                    if (guardado.huella != esperada) {
                         throw ErrorRemoto("Drive no confirmó ${s.ruta}.")
                     }
                     estado.entradas[s.ruta] = EstadoSync.Entrada(id, lista.marca, esperada)

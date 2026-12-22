@@ -106,6 +106,7 @@ private fun Contenido(biblioteca: Biblioteca, libreta: Libreta, pagina: Pagina) 
         TextButton({ verDrive = true }) { Text(if (Drive.pideRecuperar) "Drive: revisar" else "Drive") }
         TextButton({ libreta.enPapelera = true }) { Text("Papelera") }
         OutlinedButton({ dialogo = Dialogo.NuevaCarpeta }) { Text("Nueva carpeta") }
+        BotonImportarPdf(libreta, pagina)
         Button({ dialogo = Dialogo.NuevoCuaderno }) { Text("Nuevo cuaderno") }
     }
 

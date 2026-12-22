@@ -5,6 +5,8 @@
 
     <application
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/copia_de_seguridad"
+        android:fullBackupContent="@xml/copia_de_seguridad_antigua"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"

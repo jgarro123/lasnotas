@@ -4,8 +4,15 @@ import io.github.jgarro123.lasnotas.AjustePincel
 import io.github.jgarro123.lasnotas.TipoPincel
 import org.json.JSONObject
 
-/** Versión del formato guardado en disco y en Drive. Sube solo si cambia de forma incompatible. */
-const val FORMATO = 1
+/** La versión más alta del formato que entiende esta app. Sube solo si cambia de forma incompatible. */
+const val FORMATO = 2
+
+/**
+ * El formato 2 añade el fondo de las páginas. Solo se escribe en los archivos que lo usan: una versión
+ * anterior descartaría el fondo al volver a guardar, y con el 2 se detiene sin tocar nada. Lo que no
+ * tiene fondo sigue en 1 y se abre en cualquier versión.
+ */
+internal const val FORMATO_SIN_FONDO = 1
 
 /** Lo escribió una versión más nueva de la app: se deja intacto, nunca se sobrescribe. */
 class VersionMasNueva(que: String) : Exception("$que es de una versión más nueva de Las notas. Actualiza la app.")
@@ -46,6 +53,14 @@ data class Cuaderno(
     override val borradoEn: String? = null,
 ) : Ficha
 
+/** Lo que hay debajo de lo escrito: una página de un PDF importado. */
+data class Fondo(
+    /** SHA-256 del PDF original. Sirve para encontrarlo y para comprobar que está intacto. */
+    val documentoId: String,
+    /** Desde 0. */
+    val pagina: Int,
+)
+
 /** La ficha de una página. Sus trazos van aparte, en [ContenidoPagina]. */
 data class PaginaGuardada(
     override val id: String,
@@ -57,6 +72,10 @@ data class PaginaGuardada(
     override val actualizadoEn: String = creadoEn,
     override val version: Int = 1,
     override val borradoEn: String? = null,
+    /** El tamaño también va aquí porque una página importada existe antes de que se escriba en ella. */
+    val ancho: Float = 1000f,
+    val alto: Float = 1414f,
+    val fondo: Fondo? = null,
 ) : Ficha
 
 /** Todas las fichas. Es inmutable: la interfaz puede leerla sin bloqueos mientras se guarda otra. */
@@ -94,7 +113,10 @@ data class Biblioteca(
             .filter { it.borradoEn != null }.sortedByDescending { it.borradoEn }
 }
 
-/** Los trazos de una página, en unidades de página (1000 x 1414). */
+/**
+ * Una página completa. Los trazos van en unidades de página: el lado corto mide 1000. Una hoja en
+ * blanco es de 1000 x 1414; la de un PDF tiene su propia forma y puede ser horizontal.
+ */
 class ContenidoPagina(
     val paginaId: String,
     val cuadernoId: String,
@@ -103,6 +125,7 @@ class ContenidoPagina(
     val trazos: List<TrazoGuardado>,
     val ancho: Float = 1000f,
     val alto: Float = 1414f,
+    val fondo: Fondo? = null,
 )
 
 /**

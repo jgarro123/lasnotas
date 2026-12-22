@@ -2,8 +2,12 @@ package io.github.jgarro123.lasnotas.sincronizacion
 
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Formato
+import io.github.jgarro123.lasnotas.almacen.HORIZONTAL
+import io.github.jgarro123.lasnotas.almacen.VERTICAL
 import io.github.jgarro123.lasnotas.almacen.agregar
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
+import io.github.jgarro123.lasnotas.almacen.huella
+import io.github.jgarro123.lasnotas.almacen.pdf
 import io.github.jgarro123.lasnotas.almacen.trazo
 import io.github.jgarro123.lasnotas.sincronizacion.RemotoNoDisponible.Motivo
 import org.junit.Assert.assertEquals
@@ -255,6 +259,102 @@ class SincronizadorTest {
         remoto.subidas.clear()
         assertEquals(Resultado.ActualizarApp, a.sincronizar())
         assertTrue(remoto.subidas.isEmpty())
+    }
+
+    // --- PDF importados ---
+
+    private val libro = pdf(VERTICAL, HORIZONTAL)
+    private val original = Rutas.documento(huella(libro))
+
+    private fun Tableta.importar() = almacen.importarPdf("Libro", null, libro.inputStream()).id
+        .let { almacen.biblioteca.paginasDe(it).map { p -> p.id } }
+
+    @Test
+    fun `el original se sube una sola vez, tras lo escrito`() {
+        val (p, q) = a.importar()
+        a.escribir(q, "x")
+        assertEquals(Resultado.Terminado(4, emptyList()), a.sincronizar())
+        assertEquals(listOf(Rutas.trazos(q), Rutas.dibujo(q), Rutas.BIBLIOTECA, original), remoto.subidas)
+        assertEquals(huella(libro), huella(remoto.datos(original)))
+        remoto.subidas.clear()
+        a.importar()
+        a.escribir(p, "y")
+        a.almacen.borrarPagina(q)
+        a.sincronizar()
+        assertEquals(listOf(Rutas.trazos(p), Rutas.dibujo(p), Rutas.BIBLIOTECA), remoto.subidas)
+    }
+
+    @Test
+    fun `si el original no sube, lo escrito queda a salvo y se reintenta`() {
+        a.importar()
+        remoto.antesDeGuardar = { if (it == original) throw RemotoNoDisponible(Motivo.SIN_CONEXION) }
+        assertEquals(Resultado.NoDisponible(Motivo.SIN_CONEXION), a.sincronizar())
+        assertEquals(a.almacen.biblioteca, remota().biblioteca)
+        remoto.antesDeGuardar = {}
+        assertEquals(Resultado.Terminado(1, emptyList()), a.sincronizar())
+        remoto.tirar(original)
+        assertEquals(Resultado.Terminado(1, emptyList()), a.sincronizar())
+    }
+
+    @Test
+    fun `una tableta nueva recupera el original y sus paginas sin escribir`() {
+        val (p, q) = a.importar()
+        a.escribir(q, "x")
+        a.sincronizar()
+        val b = Tableta("b")
+        assertEquals(Resultado.Recuperado(1, 0, emptyList()), b.sincronizador().recuperar())
+        assertEquals(a.almacen.biblioteca.paginas, b.almacen.biblioteca.paginas)
+        assertEquals(a.almacen.biblioteca.cuadernos, b.almacen.biblioteca.cuadernos)
+        assertEquals(huella(libro), huella(b.almacen.documento(huella(libro))!!))
+        assertEquals(1, b.almacen.leerPagina(q).fondo!!.pagina)
+        assertEquals(0, b.almacen.leerPagina(p).trazos.size)
+        remoto.subidas.clear()
+        b.sincronizar()
+        assertTrue(original !in remoto.subidas)
+    }
+
+    @Test
+    fun `recuperar se puede cortar mientras baja el original`() {
+        a.importar()
+        a.sincronizar()
+        val b = Tableta("b")
+        remoto.antesDeLeer = { if (it == original) throw RemotoNoDisponible(Motivo.SIN_CONEXION) }
+        assertEquals(Resultado.NoDisponible(Motivo.SIN_CONEXION), b.sincronizador().recuperar())
+        assertEquals(emptyList<String>(), File(temporal.root, "b/notas/documentos").list()!!.toList())
+        assertEquals(Resultado.RequiereRecuperar, b.sincronizar())
+        remoto.antesDeLeer = {}
+        assertEquals(Resultado.Recuperado(0, 0, emptyList()), b.sincronizador().recuperar())
+        assertEquals(1, b.almacen.biblioteca.cuadernos.size)
+    }
+
+    @Test
+    fun `un original alterado en Drive no se acepta y quien lo tiene lo repone`() {
+        a.importar()
+        a.sincronizar()
+        remoto.alterar(original, "otra cosa".toByteArray())
+        val b = Tableta("b")
+        assertEquals(2, (b.sincronizador().recuperar() as Resultado.Recuperado).avisos.size)
+        assertEquals(null, b.almacen.documento(huella(libro)))
+        assertEquals(2, b.almacen.biblioteca.paginas.size)
+        assertTrue(a.sincronizar() is Resultado.Terminado)
+        assertEquals(huella(libro), huella(remoto.datos(original)))
+        assertEquals(emptyList<String>(), (b.sincronizador().recuperar() as Resultado.Recuperado).avisos)
+    }
+
+    @Test
+    fun `sin biblioteca en Drive, el PDF se reconstruye con lo escrito en su sitio`() {
+        val (_, q) = a.importar()
+        a.escribir(q, "x")
+        a.sincronizar()
+        remoto.tirar(Rutas.BIBLIOTECA)
+        val b = Tableta("b")
+        b.sincronizador().recuperar()
+        val cuaderno = b.almacen.biblioteca.cuadernos.values.single()
+        assertEquals("PDF recuperado", cuaderno.nombre)
+        val paginas = b.almacen.biblioteca.paginasDe(cuaderno.id)
+        assertEquals(listOf(0, 1), paginas.map { it.fondo!!.pagina })
+        assertEquals(q, paginas[1].id)
+        assertEquals(listOf("x"), b.trazos(q))
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -29,6 +30,11 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     /** Lo que el usuario quería hacer cuando se descubrió que lo último no se pudo guardar. */
     var salidaPendiente by mutableStateOf<(() -> Unit)?>(null)
 
+    val importacion = ImportacionPdf(app)
+
+    /** Por dónde iba cada cuaderno. Si se pierde, no pasa nada. */
+    private val vistas = app.getSharedPreferences("vistas", Context.MODE_PRIVATE)
+
     init {
         abrirBiblioteca()
     }
@@ -43,9 +49,29 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         abrir(pagina) { it.crearPagina(it.crearCuaderno(nombre, en).id).id }
     }
 
-    /** Abre el cuaderno por su última página. */
+    /** Abre el cuaderno por su última página o, si es de un PDF, por donde se dejó. */
     fun abrirCuaderno(id: String, pagina: Pagina) = abrir(pagina) {
-        (it.biblioteca.paginasDe(id).lastOrNull() ?: it.crearPagina(id)).id
+        val paginas = it.biblioteca.paginasDe(id)
+        val vista = if (paginas.none { p -> p.fondo != null }) paginas.lastOrNull()
+        else vistas.getString(id, null).let { ultima -> paginas.find { p -> p.id == ultima } } ?: paginas.first()
+        (vista ?: it.crearPagina(id)).id
+    }
+
+    /** Crea un cuaderno en la carpeta actual con las páginas del PDF y lo abre. */
+    fun importarPdf(uri: Uri, pagina: Pagina) {
+        if (ocupada) {
+            aviso = "Espera un momento y vuelve a elegir el PDF."
+            return
+        }
+        ocupada = true
+        importacion.empezar(uri, carpeta) { resultado ->
+            ocupada = false
+            when (resultado) {
+                is ImportacionPdf.Resultado.Lista -> abrirCuaderno(resultado.cuadernoId, pagina)
+                is ImportacionPdf.Resultado.Fallida -> aviso = resultado.mensaje
+                ImportacionPdf.Resultado.Cancelada -> Unit
+            }
+        }
     }
 
     fun nuevaPagina(cuadernoId: String, posicion: Int, pagina: Pagina) =
@@ -92,7 +118,9 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     private fun abrir(pagina: Pagina, elegir: (AlmacenNotas) -> String) = enDisco({ almacen ->
         val id = elegir(almacen)
-        val guardados = almacen.leerTrazos(id)
+        val contenido = almacen.leerPagina(id)
+        val guardados = contenido.trazos
+        vistas.edit().putString(contenido.cuadernoId, id).apply()
         // Preparar los trazos aquí evita que la pantalla se congele con una página llena.
         val trazos = guardados.mapNotNull { it.aTrazo() }
         val error = mutableStateOf<String?>(null)
@@ -100,7 +128,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             if (e != null) Log.e("Libreta", "No se pudo guardar", e)
             principal.post { error.value = e?.let { it.message ?: "Error desconocido" } }
         }
-        Hoja(id, trazos, sesion, (guardados.maxOfOrNull { it.orden } ?: -1) + 1, error) to guardados.size - trazos.size
+        val fondo = contenido.fondo?.let { FondoHoja(almacen.documento(it.documentoId), it.pagina) }
+        Hoja(
+            id, trazos, sesion, (guardados.maxOfOrNull { it.orden } ?: -1) + 1, error, contenido.ancho, contenido.alto, fondo,
+        ) to guardados.size - trazos.size
     }) { (hoja, sinDibujar) ->
         pagina.mostrar(hoja)
         if (sinDibujar > 0) aviso = "$sinDibujar trazos no se pueden mostrar en esta versión. Siguen guardados."

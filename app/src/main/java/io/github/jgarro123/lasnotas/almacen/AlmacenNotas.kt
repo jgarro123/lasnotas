@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas.almacen
 
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.time.Instant
 import java.util.UUID
 
@@ -13,6 +14,7 @@ import java.util.UUID
  * raiz/biblioteca.anterior.json   el guardado previo, por si el actual se daña
  * raiz/paginas/{id}.json.gz       los trazos de una página
  * raiz/paginas/{id}.diario        cambios aún sin pasar al archivo anterior
+ * raiz/documentos/{sha256}.pdf    los PDF importados, sin modificar (ver [Documentos])
  * raiz/conflictos/                contenidos que perdieron al combinar copias; nunca se borran
  * ```
  *
@@ -24,10 +26,20 @@ class AlmacenNotas(
     val dispositivoId: String,
     private val reloj: () -> Instant = Instant::now,
     private val nuevoId: () -> String = { UUID.randomUUID().toString() },
+    /** Mide las páginas de un PDF. Sin él no se puede importar. */
+    private val lectorPdf: LectorPdf? = null,
+    espacioLibre: () -> Long = raiz::espacioLibre,
 ) {
     private val archivoBiblioteca = File(raiz, "biblioteca.json")
     private val archivoAnterior = File(raiz, "biblioteca.anterior.json")
     private val carpetaPaginas = File(raiz, "paginas")
+    private val documentos = Documentos(File(raiz, "documentos"), espacioLibre)
+
+    /** Alguna biblioteca estaba dañada: puede faltar en ella algo que sí se llegó a guardar. */
+    private var bibliotecaDanada = false
+
+    /** Originales con páginas rescatadas: pueden faltar las demás. */
+    private val porCompletar = HashSet<String>()
 
     @Volatile
     var biblioteca = Biblioteca()
@@ -42,7 +54,9 @@ class AlmacenNotas(
             biblioteca = cargarBiblioteca(this)
             listOf(raiz, carpetaPaginas).flatMap { it.listFiles().orEmpty().toList() }
                 .filter { it.name.endsWith(TEMPORAL) }.forEach { it.delete() }
+            documentos.ordenar(documentosEnUso(), conservarTodo = bibliotecaDanada)
             addAll(rescatarHuerfanas())
+            addAll(revisarDocumentos())
             terminarPendientes(this)
         }
     }
@@ -124,20 +138,127 @@ class AlmacenNotas(
         cambiarPagina(id) { it.copy(borradoEn = null) }
     }
 
+    // --- PDF importados ---
+
+    /**
+     * Crea un cuaderno con una página por cada página del PDF. Se puede llamar sin detener lo demás:
+     * copiar y medir no bloquean el almacén, solo el paso final. Hasta ese paso no existe el
+     * cuaderno; si algo falla o se cancela, no queda nada.
+     *
+     * No cierra [entrada]. Si no se puede importar, lanza [PdfRechazado].
+     */
+    fun importarPdf(nombre: String, en: String?, entrada: InputStream, avance: AvanceImportacion = AvanceImportacion()): Cuaderno {
+        val lector = requireNotNull(lectorPdf) { "Falta el lector de PDF." }
+        val copia = documentos.recibir(entrada, avance)
+        try {
+            val medidas = lector.medidas(copia.archivo, avance::alMedir)
+            avance.confirmar()
+            return registrar(nombre, en, copia, medidas)
+        } catch (e: IOException) {
+            if (e is PdfRechazado) throw e
+            throw PdfRechazado(if (documentos.hayEspacio()) PdfRechazado.Motivo.SIN_GUARDAR else PdfRechazado.Motivo.SIN_ESPACIO, e)
+        } finally {
+            copia.archivo.delete()
+        }
+    }
+
+    /** Guardar la biblioteca es lo que confirma la importación: antes no hay cuaderno, después está completo. */
+    @Synchronized
+    private fun registrar(nombre: String, en: String?, copia: Documentos.Copia, medidas: List<MedidaPdf>): Cuaderno {
+        val cuaderno = Cuaderno(nuevoId(), limpiar(nombre.ifBlank { "PDF importado" }), sitio(en), ahora())
+        val paginas = medidas.mapIndexed { i, medida ->
+            val (ancho, alto) = medida.enUnidades()
+            PaginaGuardada(nuevoId(), cuaderno.id, i, creadoEn = cuaderno.creadoEn, ancho = ancho, alto = alto, fondo = Fondo(copia.id, i))
+        }
+        val esNuevo = documentos.preparar(copia)
+        try {
+            guardar(
+                biblioteca.copy(
+                    cuadernos = biblioteca.cuadernos + (cuaderno.id to cuaderno),
+                    paginas = biblioteca.paginas + paginas.associateBy { it.id },
+                ),
+            )
+        } catch (e: Exception) {
+            if (esNuevo) documentos.deshacer(copia.id)
+            throw e
+        }
+        documentos.confirmar(copia.id)
+        return cuaderno
+    }
+
+    /** El PDF original, solo para leer, o null si no está en esta tableta. */
+    fun documento(documentoId: String): File? = documentos.archivo(documentoId)
+
+    /** Los originales que usa alguna página, también desde la papelera: ninguno de estos sobra. */
+    fun documentosEnUso(): Set<String> = biblioteca.paginas.values.mapNotNullTo(HashSet()) { it.fondo?.documentoId }
+
+    /**
+     * Trae un original de Drive. [descargar] lo escribe en el archivo que recibe; solo se acepta si
+     * su contenido corresponde al identificador. Si se corta, no queda nada a medias.
+     */
+    fun incorporarDocumento(documentoId: String, descargar: (File) -> Unit) = documentos.incorporar(documentoId, descargar)
+
+    /**
+     * Un original sin ninguna página que lo use significa que se perdió la biblioteca: se vuelven a
+     * crear sus páginas en un cuaderno «PDF recuperado».
+     */
+    @Synchronized
+    fun revisarDocumentos(): List<String> {
+        val lector = lectorPdf ?: return emptyList()
+        val usadas = biblioteca.paginas.values.mapNotNull { it.fondo }.groupBy({ it.documentoId }, { it.pagina })
+        return documentos.ids().filter { it !in usadas || it in porCompletar }.mapNotNull { id ->
+            val medidas = try {
+                lector.medidas(documentos.archivo(id)!!) { _, _ -> }
+            } catch (e: IOException) {
+                return@mapNotNull "No se pudo recuperar un PDF importado. Su archivo sigue guardado. ${e.message.orEmpty()}"
+            }
+            val momento = ahora()
+            val nuevas = (medidas.indices - usadas[id].orEmpty().toSet()).map { i ->
+                val (ancho, alto) = medidas[i].enUnidades()
+                PaginaGuardada(
+                    "recuperada-${id.take(16)}-$i", cuadernoRecuperado(id), i, creadoEn = momento, version = 0,
+                    ancho = ancho, alto = alto, fondo = Fondo(id, i),
+                )
+            }
+            if (nuevas.isNotEmpty()) guardarRecuperadas(nuevas, momento)
+            porCompletar -= id
+            if (id in usadas) null else "Se recuperó un PDF importado en el cuaderno «PDF recuperado»."
+        }
+    }
+
     // --- Trazos ---
 
-    /** Los trazos al día, en orden de dibujo. */
+    /**
+     * La página al día: su tamaño, su fondo y sus trazos en orden de dibujo. Sirve también para una
+     * página de un PDF en la que todavía no se ha escrito.
+     */
     @Synchronized
-    fun leerTrazos(paginaId: String): List<TrazoGuardado> {
-        pagina(paginaId)
-        val guardados = leerContenido(paginaId)?.trazos.orEmpty()
-        return Diario.aplicar(guardados, diario(paginaId).leer().operaciones)
+    fun leerPagina(paginaId: String): ContenidoPagina {
+        val ficha = pagina(paginaId)
+        val guardada = leerContenido(paginaId)
+        return ContenidoPagina(
+            paginaId,
+            ficha.cuadernoId,
+            guardada?.version ?: 0,
+            guardada?.escritoEn ?: ficha.creadoEn,
+            Diario.aplicar(guardada?.trazos.orEmpty(), diario(paginaId).leer().operaciones),
+            ficha.ancho,
+            ficha.alto,
+            ficha.fondo,
+        )
     }
+
+    fun leerTrazos(paginaId: String): List<TrazoGuardado> = leerPagina(paginaId).trazos
 
     /** Guarda cambios de trazos. Al volver ya están a salvo en el disco. */
     @Synchronized
     fun anotar(paginaId: String, operaciones: List<Operacion>) {
-        pagina(paginaId)
+        val ficha = pagina(paginaId)
+        // El diario no dice sobre qué se escribe. Con el archivo ya creado, si se perdiera la
+        // biblioteca antes de consolidar, lo escrito volvería a aparecer encima de su PDF.
+        if (ficha.fondo != null && operaciones.isNotEmpty() && !archivoPagina(paginaId).exists()) {
+            escribirAtomico(archivoPagina(paginaId), Formato.pagina(contenido(ficha, 0, emptyList())))
+        }
         diario(paginaId).anotar(operaciones)
     }
 
@@ -157,7 +278,7 @@ class AlmacenNotas(
             val trazos = Diario.aplicar(anterior?.trazos.orEmpty(), lectura.operaciones)
             escribirAtomico(
                 archivoPagina(paginaId),
-                Formato.pagina(ContenidoPagina(paginaId, ficha.cuadernoId, version, ahora(), trazos)),
+                Formato.pagina(contenido(ficha, version, trazos)),
             )
             cambiarPagina(paginaId) { it.copy(versionContenido = version) }
         }
@@ -245,6 +366,9 @@ class AlmacenNotas(
     private fun diario(id: String) = Diario(archivoDiario(id))
     private fun ahora() = reloj().toString()
 
+    private fun contenido(p: PaginaGuardada, version: Int, trazos: List<TrazoGuardado>) =
+        ContenidoPagina(p.id, p.cuadernoId, version, ahora(), trazos, p.ancho, p.alto, p.fondo)
+
     private fun leerContenido(id: String) =
         archivoPagina(id).takeIf { it.exists() }?.let { Formato.leerPagina(it.readBytes()) }
 
@@ -254,6 +378,7 @@ class AlmacenNotas(
             try {
                 return Formato.leerBiblioteca(archivo.readBytes()).biblioteca
             } catch (_: ArchivoDanado) {
+                bibliotecaDanada = true
                 avisos += "La lista de cuadernos estaba dañada. Se apartó en ${apartar(archivo).name} y se recuperó lo posible."
             }
         }
@@ -261,7 +386,8 @@ class AlmacenNotas(
     }
 
     /**
-     * Páginas con trazos que no están en la biblioteca: van al cuaderno «Recuperadas». Sus fichas
+     * Páginas con trazos que no están en la biblioteca: van al cuaderno «Recuperadas» o, si se
+     * escribieron sobre un PDF, a uno propio con las demás páginas de ese PDF. Sus fichas
      * llevan versión 0 para que la original gane si aparece en Drive.
      */
     private fun rescatarHuerfanas(): List<String> {
@@ -270,21 +396,37 @@ class AlmacenNotas(
             .toSortedSet().filter { it !in biblioteca.paginas }
         if (ids.isEmpty()) return emptyList()
         val momento = ahora()
-        val cuaderno = biblioteca.cuadernos[RECUPERADAS]?.copy(borradoEn = null, carpetaId = null)
-            ?: Cuaderno(RECUPERADAS, "Recuperadas", null, momento, version = 0)
         val desde = biblioteca.paginas.values.count { it.cuadernoId == RECUPERADAS }
         val paginas = ids.mapIndexed { i, id ->
             // Una página ilegible también se anota: el aviso saldrá al abrirla y su archivo sigue ahí.
-            val version = runCatching { leerContenido(id)?.version }.getOrDefault(1) ?: 0
-            PaginaGuardada(id, RECUPERADAS, desde + i, version, momento, version = 0)
+            val leido = runCatching { leerContenido(id) }
+            val version = leido.fold({ it?.version ?: 0 }, { 1 })
+            val contenido = leido.getOrNull()
+            val fondo = contenido?.fondo
+                ?: return@mapIndexed PaginaGuardada(id, RECUPERADAS, desde + i, version, momento, version = 0)
+            porCompletar += fondo.documentoId
+            PaginaGuardada(
+                id, cuadernoRecuperado(fondo.documentoId), fondo.pagina, version, momento, version = 0,
+                ancho = contenido.ancho, alto = contenido.alto, fondo = fondo,
+            )
+        }
+        guardarRecuperadas(paginas, momento)
+        return listOf("Se recuperaron ${ids.size} páginas sueltas en el cuaderno «Recuperadas».")
+    }
+
+    private fun cuadernoRecuperado(documentoId: String) = "recuperado-${documentoId.take(16)}"
+
+    private fun guardarRecuperadas(paginas: List<PaginaGuardada>, momento: String) {
+        val cuadernos = paginas.map { it.cuadernoId }.distinct().associateWith { id ->
+            biblioteca.cuadernos[id]?.copy(borradoEn = null, carpetaId = null)
+                ?: Cuaderno(id, if (id == RECUPERADAS) "Recuperadas" else "PDF recuperado", null, momento, version = 0)
         }
         guardar(
             biblioteca.copy(
-                cuadernos = biblioteca.cuadernos + (cuaderno.id to cuaderno),
+                cuadernos = biblioteca.cuadernos + cuadernos,
                 paginas = biblioteca.paginas + paginas.associateBy { it.id },
             ),
         )
-        return listOf("Se recuperaron ${ids.size} páginas sueltas en el cuaderno «Recuperadas».")
     }
 
     private fun terminarPendientes(avisos: MutableList<String>) {

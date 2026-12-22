@@ -15,7 +15,7 @@ object Formato {
     class CopiaBiblioteca(val dispositivoId: String, val biblioteca: Biblioteca)
 
     fun biblioteca(b: Biblioteca, dispositivoId: String): ByteArray = JSONObject()
-        .put("formato", FORMATO)
+        .put("formato", if (b.paginas.values.any { it.fondo != null }) FORMATO else FORMATO_SIN_FONDO)
         .put("tipo", "biblioteca")
         .put("dispositivoId", dispositivoId)
         .put("revision", b.revision)
@@ -23,6 +23,7 @@ object Formato {
         .put("cuadernos", lista(b.cuadernos.values) { ficha(it).put("nombre", it.nombre).putOpt("carpetaId", it.carpetaId) })
         .put("paginas", lista(b.paginas.values) {
             ficha(it).put("cuadernoId", it.cuadernoId).put("orden", it.orden).put("versionContenido", it.versionContenido)
+                .apply { if (it.fondo != null) put("ancho", decimal(it.ancho)).put("alto", decimal(it.alto)).put("fondo", fondo(it.fondo)) }
         })
         .toString().toByteArray()
 
@@ -45,11 +46,13 @@ object Formato {
                     )
                 }.associateBy { it.id },
                 json.getJSONArray("paginas").objetos {
-                    PaginaGuardada(
+                    val ficha = PaginaGuardada(
                         id(it), identificador(it.getString("cuadernoId")), it.getInt("orden"),
                         it.getInt("versionContenido"), it.getString("creadoEn"),
                         it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"),
                     )
+                    val fondo = leerFondo(it)
+                    if (fondo == null) ficha else ficha.copy(ancho = medida(it, "ancho"), alto = medida(it, "alto"), fondo = fondo)
                 }.associateBy { it.id },
             ),
         )
@@ -58,7 +61,7 @@ object Formato {
     /** Comprimido con gzip: los navegadores también lo saben abrir. */
     fun pagina(c: ContenidoPagina): ByteArray = comprimir(
         JSONObject()
-            .put("formato", FORMATO)
+            .put("formato", if (c.fondo != null) FORMATO else FORMATO_SIN_FONDO)
             .put("tipo", "pagina")
             .put("paginaId", c.paginaId)
             .put("cuadernoId", c.cuadernoId)
@@ -66,6 +69,7 @@ object Formato {
             .put("escritoEn", c.escritoEn)
             .put("ancho", decimal(c.ancho))
             .put("alto", decimal(c.alto))
+            .putOpt("fondo", c.fondo?.let(::fondo))
             .put("trazos", lista(c.trazos, ::trazo))
             .toString().toByteArray(),
     )
@@ -77,8 +81,9 @@ object Formato {
             json.getInt("version"),
             json.getString("escritoEn"),
             json.getJSONArray("trazos").objetos(::leerTrazo),
-            json.getDouble("ancho").toFloat(),
-            json.getDouble("alto").toFloat(),
+            medida(json, "ancho"),
+            medida(json, "alto"),
+            leerFondo(json),
         )
     }
 
@@ -167,6 +172,19 @@ object Formato {
     private fun id(j: JSONObject) = identificador(j.getString("id"))
     private fun carpetaId(j: JSONObject) = j.texto("carpetaId")?.let(::identificador)
     private fun JSONObject.texto(clave: String): String? = if (isNull(clave)) null else getString(clave)
+
+    private fun fondo(f: Fondo) = JSONObject().put("documentoId", f.documentoId).put("pagina", f.pagina)
+
+    private fun leerFondo(j: JSONObject): Fondo? = if (j.isNull("fondo")) null else j.getJSONObject("fondo").let {
+        Fondo(documentoId(it.getString("documentoId")), it.getInt("pagina").also { n -> require(n >= 0) { "Página inválida" } })
+    }
+
+    private val DOCUMENTO = Regex("[0-9a-f]{64}")
+    fun esDocumentoId(id: String) = DOCUMENTO.matches(id)
+    private fun documentoId(id: String) = id.also { require(esDocumentoId(it)) { "Documento inválido" } }
+
+    private fun medida(j: JSONObject, clave: String) =
+        j.getDouble(clave).toFloat().also { require(it.isFinite() && it > 0) { "Medida inválida" } }
 
     /** 0.05f se escribe 0.05, no 0.05000000074505806. */
     private fun decimal(v: Float) = v.toString().toDouble()

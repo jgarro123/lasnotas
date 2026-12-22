@@ -19,5 +19,6 @@ object Disco {
     fun abrir(contexto: Context): AlmacenNotas = almacen ?: AlmacenNotas(
         File(contexto.filesDir, "notas"),
         leerOCrearDispositivoId(File(contexto.noBackupFilesDir, "dispositivo")),
+        lectorPdf = LectorPdfAndroid,
     ).also { almacen = it }
 }

@@ -1,5 +1,6 @@
 package io.github.jgarro123.lasnotas.sincronizacion
 
+import java.io.File
 import java.io.IOException
 
 /** Un archivo que ya está en Drive. [ruta] es su nombre lógico, no el que se ve en la carpeta. */
@@ -32,9 +33,15 @@ interface AlmacenRemoto {
 
     fun leer(id: String): ByteArray
 
+    /** Como [leer], pero directo a un archivo: un PDF importado puede no caber en la memoria. */
+    fun bajar(id: String, destino: File)
+
     /** Identificadores nuevos (files.generateIds). Permiten repetir una subida sin duplicarla. */
     fun reservarIds(cantidad: Int): List<String>
 
     /** Crea el archivo con ese id o, si ya existe, reemplaza su contenido. [nombre] es el que se ve en Drive. */
     fun guardar(id: String, ruta: String, nombre: String, datos: ByteArray): ArchivoRemoto
+
+    /** Como [guardar], sin cargar el archivo en la memoria. */
+    fun guardar(id: String, ruta: String, nombre: String, archivo: File): ArchivoRemoto
 }

@@ -24,6 +24,11 @@ class Hoja<T : Guardable>(
     private var siguienteOrden: Long,
     /** Por qué no se está guardando, o null si todo va bien. */
     val error: MutableState<String?> = mutableStateOf(null),
+    /** El tamaño en unidades de página: puede no ser A4 ni vertical. */
+    val ancho: Float = ANCHO_PAGINA,
+    val alto: Float = ALTO_PAGINA,
+    /** La página de PDF que va debajo, o null en una hoja en blanco. */
+    val fondo: FondoHoja? = null,
 ) {
     private val historial = Historial(iniciales)
 

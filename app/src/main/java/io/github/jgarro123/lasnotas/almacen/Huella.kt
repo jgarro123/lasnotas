@@ -6,7 +6,26 @@ import java.util.UUID
 
 /** SHA-256 en hexadecimal, igual que el sha256Checksum que informa Drive. */
 fun huella(datos: ByteArray): String =
-    MessageDigest.getInstance("SHA-256").digest(datos).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+    hexadecimal(MessageDigest.getInstance("SHA-256").digest(datos))
+
+/** Lo mismo, sin cargar el archivo en la memoria. */
+fun huella(archivo: File): String {
+    val resumen = MessageDigest.getInstance("SHA-256")
+    archivo.inputStream().use { entrada ->
+        val bloque = ByteArray(BLOQUE)
+        while (true) {
+            val n = entrada.read(bloque)
+            if (n < 0) break
+            resumen.update(bloque, 0, n)
+        }
+    }
+    return hexadecimal(resumen.digest())
+}
+
+internal const val BLOQUE = 1 shl 16
+
+internal fun hexadecimal(bytes: ByteArray) =
+    bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
 /**
  * Identifica esta instalación. Debe vivir en `noBackupFilesDir`: si Android copiara el

@@ -4,7 +4,10 @@ import io.github.jgarro123.lasnotas.sincronizacion.RemotoNoDisponible.Motivo
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -16,6 +19,16 @@ class Respuesta(val codigo: Int, val cuerpo: ByteArray = ByteArray(0), val ubica
 fun interface Red {
     @Throws(IOException::class)
     fun pedir(metodo: String, url: String, cabeceras: Map<String, String>, cuerpo: ByteArray?): Respuesta
+
+    /** Envía un archivo entero. La red real lo hace sin cargarlo en la memoria. */
+    @Throws(IOException::class)
+    fun enviar(url: String, cabeceras: Map<String, String>, archivo: File): Respuesta =
+        pedir("PUT", url, cabeceras, archivo.readBytes())
+
+    /** Guarda en [destino] lo que responda, si responde bien. */
+    @Throws(IOException::class)
+    fun bajar(url: String, cabeceras: Map<String, String>, destino: File): Respuesta =
+        pedir("GET", url, cabeceras, null).also { if (it.codigo in 200..299) destino.writeBytes(it.cuerpo) }
 }
 
 /** Da permiso para usar Drive durante un rato. Nunca se guarda en disco. */
@@ -80,13 +93,28 @@ class RemotoDrive(
 
     override fun leer(id: String): ByteArray = pedir("GET", "$API/files/${codificar(id)}?alt=media").cuerpo
 
+    override fun bajar(id: String, destino: File) {
+        intentar { red.bajar("$API/files/${codificar(id)}?alt=media", it, destino) }
+    }
+
     override fun reservarIds(cantidad: Int): List<String> =
         json("GET", "$API/files/generateIds?count=$cantidad&space=drive&type=files").getJSONArray("ids")
             .let { ids -> List(ids.length()) { ids.getString(it) } }
 
-    override fun guardar(id: String, ruta: String, nombre: String, datos: ByteArray): ArchivoRemoto {
+    override fun guardar(id: String, ruta: String, nombre: String, datos: ByteArray) =
+        guardar(id, ruta, nombre) { metodo, destino, ficha -> subir(metodo, destino, ficha, ruta, datos) }
+
+    override fun guardar(id: String, ruta: String, nombre: String, archivo: File) =
+        guardar(id, ruta, nombre) { metodo, destino, ficha ->
+            val sesion = abrirSesion(metodo, "$SUBIDAS/files$destino?fields=sha256Checksum&uploadType=", ficha, ruta)
+            interpretar(intentar { red.enviar(sesion, it + ("Content-Type" to tipo(ruta)), archivo) })
+        }
+
+    private fun guardar(
+        id: String, ruta: String, nombre: String, subir: (metodo: String, destino: String, ficha: JSONObject) -> JSONObject,
+    ): ArchivoRemoto {
         val respuesta = if (id in existentes) {
-            subir("PATCH", "/${codificar(id)}", JSONObject().put("name", nombre), ruta, datos)
+            subir("PATCH", "/${codificar(id)}", JSONObject().put("name", nombre))
         } else {
             val ficha = JSONObject()
                 .put("id", id)
@@ -95,11 +123,11 @@ class RemotoDrive(
                 .put("parents", JSONArray().put(carpeta(if (ruta.startsWith("pdf/")) PDF else DATOS)))
                 .put("appProperties", JSONObject().put(PROPIEDAD, ruta))
             try {
-                subir("POST", "", ficha, ruta, datos)
+                subir("POST", "", ficha)
             } catch (e: Rechazo) {
                 if (e.codigo != 409) throw e
                 // Una subida anterior sí llegó, pero se perdió la respuesta.
-                subir("PATCH", "/${codificar(id)}", JSONObject().put("name", nombre), ruta, datos)
+                subir("PATCH", "/${codificar(id)}", JSONObject().put("name", nombre))
             }
         }
         existentes += id
@@ -134,11 +162,15 @@ class RemotoDrive(
                 .toByteArray() + datos + "\r\n--$corte--\r\n".toByteArray()
             return interpretar(pedir(metodo, url + "multipart", "multipart/related; boundary=$corte", cuerpo))
         }
+        return interpretar(pedir("PUT", abrirSesion(metodo, url, ficha, ruta), tipo(ruta), datos))
+    }
+
+    private fun abrirSesion(metodo: String, url: String, ficha: JSONObject, ruta: String): String {
         val sesion = pedir(
             metodo, url + "resumable", JSON, ficha.toString().toByteArray(), mapOf("X-Upload-Content-Type" to tipo(ruta)),
         ).ubicacion
         if (sesion == null || !sesion.startsWith("https://www.googleapis.com/")) throw ErrorRemoto("Drive no abrió la subida.")
-        return interpretar(pedir("PUT", sesion, tipo(ruta), datos))
+        return sesion
     }
 
     private fun json(metodo: String, url: String) = interpretar(pedir(metodo, url))
@@ -151,13 +183,20 @@ class RemotoDrive(
 
     private fun pedir(
         metodo: String, url: String, tipo: String? = null, cuerpo: ByteArray? = null, extra: Map<String, String> = emptyMap(),
-    ): Respuesta {
+    ): Respuesta = intentar { permiso ->
+        red.pedir(metodo, url, extra + permiso + (tipo?.let { mapOf("Content-Type" to it) } ?: emptyMap()), cuerpo)
+    }
+
+    /** Repite el pedido si hace falta otra llave o si Drive está ocupado. */
+    private fun intentar(pedido: (permiso: Map<String, String>) -> Respuesta): Respuesta {
         var renovada = false
         var intentos = 0
         while (true) {
             val token = llave.obtener()
             val r = try {
-                red.pedir(metodo, url, extra + ("Authorization" to "Bearer $token") + (tipo?.let { mapOf("Content-Type" to it) } ?: emptyMap()), cuerpo)
+                pedido(mapOf("Authorization" to "Bearer $token"))
+            } catch (e: ErrorRemoto) {
+                throw e
             } catch (_: IOException) {
                 throw RemotoNoDisponible(Motivo.SIN_CONEXION)
             }
@@ -211,7 +250,42 @@ class RemotoDrive(
 
 /** La red real. No sigue redirecciones: la llave solo viaja a Google. */
 object RedHttp : Red {
-    override fun pedir(metodo: String, url: String, cabeceras: Map<String, String>, cuerpo: ByteArray?): Respuesta {
+    override fun pedir(metodo: String, url: String, cabeceras: Map<String, String>, cuerpo: ByteArray?): Respuesta =
+        conectar(metodo, url, cabeceras, cuerpo?.size?.toLong(), { it.write(cuerpo!!) }) { it.readBytes() }
+
+    override fun enviar(url: String, cabeceras: Map<String, String>, archivo: File): Respuesta =
+        conectar("PUT", url, cabeceras, archivo.length(), { salida -> archivo.inputStream().use { it.copyTo(salida) } }) { it.readBytes() }
+
+    override fun bajar(url: String, cabeceras: Map<String, String>, destino: File): Respuesta =
+        conectar("GET", url, cabeceras, null, {}) { entrada ->
+            try {
+                destino.outputStream()
+            } catch (_: IOException) {
+                throw ErrorRemoto("no se pudo guardar en la tableta.")
+            }.use { salida ->
+                val bloque = ByteArray(1 shl 16)
+                while (true) {
+                    val n = entrada.read(bloque)
+                    if (n < 0) break
+                    try {
+                        salida.write(bloque, 0, n)
+                    } catch (_: IOException) {
+                        throw ErrorRemoto("no hay espacio en la tableta.")
+                    }
+                }
+            }
+            ByteArray(0)
+        }
+
+    /** [recibir] solo lee las respuestas buenas; las demás traen el motivo del rechazo. */
+    private fun conectar(
+        metodo: String,
+        url: String,
+        cabeceras: Map<String, String>,
+        tamano: Long?,
+        enviar: (OutputStream) -> Unit,
+        recibir: (InputStream) -> ByteArray,
+    ): Respuesta {
         val conexion = URL(url).openConnection() as HttpURLConnection
         try {
             conexion.connectTimeout = 15_000
@@ -221,14 +295,14 @@ object RedHttp : Red {
             conexion.requestMethod = if (metodo == "PATCH") "POST" else metodo
             if (metodo == "PATCH") conexion.setRequestProperty("X-HTTP-Method-Override", "PATCH")
             cabeceras.forEach(conexion::setRequestProperty)
-            if (cuerpo != null) {
+            if (tamano != null) {
                 conexion.doOutput = true
-                conexion.setFixedLengthStreamingMode(cuerpo.size)
-                conexion.outputStream.use { it.write(cuerpo) }
+                conexion.setFixedLengthStreamingMode(tamano)
+                conexion.outputStream.use(enviar)
             }
             val codigo = conexion.responseCode
-            val entrada = if (codigo < 400) conexion.inputStream else conexion.errorStream
-            return Respuesta(codigo, entrada?.use { it.readBytes() } ?: ByteArray(0), conexion.getHeaderField("Location"))
+            val cuerpo = if (codigo in 200..299) conexion.inputStream.use(recibir) else conexion.errorStream?.use { it.readBytes() }
+            return Respuesta(codigo, cuerpo ?: ByteArray(0), conexion.getHeaderField("Location"))
         } finally {
             conexion.disconnect()
         }
