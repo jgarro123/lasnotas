@@ -1,0 +1,220 @@
+package io.github.jgarro123.lasnotas.sincronizacion
+
+import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
+import io.github.jgarro123.lasnotas.almacen.ArchivoDanado
+import io.github.jgarro123.lasnotas.almacen.Biblioteca
+import io.github.jgarro123.lasnotas.almacen.ContornoSimple
+import io.github.jgarro123.lasnotas.almacen.Contornos
+import io.github.jgarro123.lasnotas.almacen.Formato
+import io.github.jgarro123.lasnotas.almacen.VersionMasNueva
+import io.github.jgarro123.lasnotas.almacen.dibujarSvg
+import io.github.jgarro123.lasnotas.almacen.huella
+import java.io.File
+
+object Rutas {
+    const val BIBLIOTECA = "biblioteca.json.gz"
+    fun trazos(paginaId: String) = "paginas/$paginaId.json.gz"
+    fun dibujo(paginaId: String) = "dibujos/$paginaId.svg"
+
+    private val TRAZOS = Regex("paginas/([A-Za-z0-9_-]{1,100})\\.json\\.gz")
+    fun paginaDe(ruta: String) = TRAZOS.matchEntire(ruta)?.groupValues?.get(1)
+}
+
+sealed interface Resultado {
+    /** Ciclo completo. Lo que mencione [avisos] se reintenta en el siguiente. */
+    data class Terminado(val subidos: Int, val avisos: List<String>) : Resultado
+
+    /** Se detuvo para no estorbar al lápiz; el siguiente ciclo sigue donde quedó. */
+    data class Pausado(val subidos: Int) : Resultado
+    data class NoDisponible(val motivo: RemotoNoDisponible.Motivo) : Resultado
+
+    /** Drive tiene notas que esta tableta no conoce, o escribe otra. No se tocó nada. */
+    data object RequiereRecuperar : Resultado
+    data object OtraCuenta : Resultado
+    data object ActualizarApp : Resultado
+
+    data class Recuperado(val paginas: Int, val conflictos: Int, val avisos: List<String>) : Resultado
+}
+
+/**
+ * Lleva las notas de la tableta a Drive. La tableta es la única que escribe; los demás
+ * dispositivos solo leen. Se ejecuta en un hilo de fondo, distinto del de guardado.
+ */
+class Sincronizador(
+    private val almacen: AlmacenNotas,
+    private val remoto: AlmacenRemoto,
+    archivoEstado: File,
+    private val contornos: Contornos = ContornoSimple,
+    /** Cambiarla vuelve a subir los dibujos cuando mejore la forma de generarlos. */
+    private val versionDibujo: Int = 1,
+    /** Se consulta entre archivo y archivo: false mientras se esté escribiendo. */
+    private val puedeSeguir: () -> Boolean = { true },
+) {
+    private val estado = EstadoSync(archivoEstado)
+
+    private class Subida(val ruta: String, val marca: String, val datos: () -> Preparada?)
+    private class Preparada(val marca: String, val datos: ByteArray)
+
+    @Synchronized
+    fun sincronizar(): Resultado = proteger {
+        val existentes = remoto.listar()
+        if (hayQueRecuperar(existentes)) return@proteger Resultado.RequiereRecuperar
+
+        // Los cambios que lleguen durante la subida quedan para el siguiente ciclo.
+        val biblioteca = almacen.biblioteca
+        val porId = existentes.associateBy { it.id }
+        val pendientes = subidasDe(biblioteca).filter { s ->
+            val e = estado.entradas[s.ruta]
+            e?.marca != s.marca || porId[e.id]?.huella != e.huella
+        }
+        reservar(pendientes, porId.keys)
+        subir(pendientes)
+    }
+
+    /**
+     * Trae a esta tableta lo que hay en Drive y pasa a ser la que escribe. Une por id sin borrar
+     * nada de ningún lado. Hacen falta la confirmación del usuario y ninguna página abierta.
+     */
+    @Synchronized
+    fun recuperar(): Resultado = proteger {
+        val avisos = almacen.consolidarTodo().toMutableList()
+        val existentes = remoto.listar()
+        val bibliotecas = existentes.filter { it.ruta == Rutas.BIBLIOTECA }.mapNotNull {
+            try {
+                it to Formato.leerBiblioteca(remoto.leer(it.id), comprimida = true).biblioteca
+            } catch (_: ArchivoDanado) {
+                avisos += "La lista de cuadernos de Drive está dañada. Sus páginas irán a «Recuperadas»."
+                null
+            }
+        }
+        val principal = bibliotecas.maxByOrNull { (_, b) -> b.revision }
+
+        val versiones = HashMap<String, Int>()
+        val entradas = HashMap<String, EstadoSync.Entrada>()
+        // Anotar su huella es lo que nos permite escribir encima: ya sabemos lo que contiene. Si
+        // la otra tableta la cambia después, la huella será distinta y habrá que recuperar de nuevo.
+        for ((archivo, _) in bibliotecas) {
+            val ruta = if (archivo === principal?.first) archivo.ruta else "vista/${archivo.id}"
+            entradas[ruta] = EstadoSync.Entrada(archivo.id, "recuperada", archivo.huella)
+        }
+        var conflictos = 0
+        for (archivo in existentes) {
+            val id = Rutas.paginaDe(archivo.ruta) ?: continue
+            try {
+                val combinada = almacen.incorporarPagina(id, remoto.leer(archivo.id))
+                versiones[id] = combinada.version
+                if (combinada.hayConflicto) conflictos++
+                entradas[archivo.ruta] =
+                    if (combinada.ganoRemota) EstadoSync.Entrada(archivo.id, marca(combinada.version), archivo.huella)
+                    else EstadoSync.Entrada(archivo.id)
+            } catch (e: ArchivoDanado) {
+                avisos += "Una página de Drive no se pudo leer: ${e.message}"
+            } catch (e: ErrorRemoto) {
+                avisos += "Una página de Drive no se pudo descargar: ${e.message}"
+            }
+        }
+        // Los dibujos se vuelven a generar sobre los mismos archivos.
+        existentes.filter { it.ruta.startsWith("dibujos/") }.forEach { entradas[it.ruta] = EstadoSync.Entrada(it.id) }
+
+        avisos += almacen.incorporarBiblioteca(principal?.second ?: Biblioteca(), versiones)
+        estado.entradas.clear()
+        estado.entradas.putAll(entradas)
+        estado.guardar()
+        Resultado.Recuperado(versiones.size, conflictos, avisos)
+    }
+
+    private fun proteger(ciclo: () -> Resultado): Resultado = try {
+        val cuenta = remoto.cuenta()
+        if (estado.cuenta != null && estado.cuenta != cuenta) {
+            // Como en el lector: una biblioteca nunca se envía por descuido a otra cuenta.
+            Resultado.OtraCuenta
+        } else {
+            estado.cuenta = cuenta
+            ciclo()
+        }
+    } catch (e: RemotoNoDisponible) {
+        Resultado.NoDisponible(e.motivo)
+    } catch (_: VersionMasNueva) {
+        Resultado.ActualizarApp
+    }
+
+    private fun hayQueRecuperar(existentes: List<ArchivoRemoto>): Boolean {
+        // Instalación nueva y Drive con notas: subir ahora podría tapar las que ya había.
+        if (estado.entradas.isEmpty()) return existentes.isNotEmpty()
+        val conocidas = estado.entradas.values.mapNotNullTo(HashSet()) { it.huella }
+        return existentes.filter { it.ruta == Rutas.BIBLIOTECA && it.huella !in conocidas }.any { archivo ->
+            val copia = try {
+                Formato.leerBiblioteca(remoto.leer(archivo.id), comprimida = true)
+            } catch (_: ArchivoDanado) {
+                return@any false // la tableta tiene la buena y la vuelve a subir
+            }
+            copia.dispositivoId != almacen.dispositivoId || copia.biblioteca.revision > almacen.biblioteca.revision
+        }
+    }
+
+    /** Primero las páginas y al final la biblioteca, para que no anuncie algo que aún no está. */
+    private fun subidasDe(biblioteca: Biblioteca): List<Subida> {
+        val paginas = biblioteca.paginas.values.filter { it.versionContenido > 0 }.sortedBy { it.id }.flatMap { p ->
+            listOf(
+                Subida(Rutas.trazos(p.id), marca(p.versionContenido)) {
+                    almacen.paginaLista(p.id)?.let { Preparada(marca(it.versionContenido), it.datos) }
+                },
+                Subida(Rutas.dibujo(p.id), marcaDibujo(p.versionContenido)) {
+                    almacen.paginaLista(p.id)?.let {
+                        val svg = dibujarSvg(Formato.leerPagina(it.datos), contornos)
+                        Preparada(marcaDibujo(it.versionContenido), svg.toByteArray())
+                    }
+                },
+            )
+        }
+        val marca = "r${biblioteca.revision}"
+        return paginas + Subida(Rutas.BIBLIOTECA, marca) {
+            Preparada(marca, Formato.comprimir(Formato.biblioteca(biblioteca, almacen.dispositivoId)))
+        }
+    }
+
+    private fun marca(version: Int) = "v$version"
+    private fun marcaDibujo(version: Int) = "v$version-d$versionDibujo"
+
+    /** Los id se anotan antes de subir: si se corta la red, se repite sobre el mismo archivo. */
+    private fun reservar(pendientes: List<Subida>, existentes: Set<String>) {
+        val sinId = pendientes.filter { s ->
+            val e = estado.entradas[s.ruta]
+            // Confirmado antes y ausente ahora: alguien lo borró en Drive, se crea de nuevo.
+            e == null || (e.marca != null && e.id !in existentes)
+        }
+        for (grupo in sinId.chunked(1000)) {
+            val ids = remoto.reservarIds(grupo.size)
+            grupo.forEachIndexed { i, s -> estado.entradas[s.ruta] = EstadoSync.Entrada(ids[i]) }
+        }
+        estado.guardar()
+    }
+
+    private fun subir(pendientes: List<Subida>): Resultado {
+        var subidos = 0
+        val avisos = ArrayList<String>()
+        try {
+            for (s in pendientes) {
+                if (!puedeSeguir()) return Resultado.Pausado(subidos)
+                try {
+                    val lista = s.datos() ?: throw ArchivoDanado("${s.ruta} no está en la tableta o")
+                    val id = estado.entradas.getValue(s.ruta).id
+                    val esperada = huella(lista.datos)
+                    if (remoto.guardar(id, s.ruta, lista.datos).huella != esperada) {
+                        throw ErrorRemoto("Drive no confirmó ${s.ruta}.")
+                    }
+                    estado.entradas[s.ruta] = EstadoSync.Entrada(id, lista.marca, esperada)
+                    if (++subidos % 20 == 0) estado.guardar()
+                } catch (e: ErrorRemoto) {
+                    avisos += e.message.orEmpty()
+                } catch (e: ArchivoDanado) {
+                    avisos += e.message.orEmpty()
+                }
+            }
+        } finally {
+            // Si esto no llega a guardarse, lo peor que pasa es repetir algunas subidas.
+            estado.guardar()
+        }
+        return Resultado.Terminado(subidos, avisos)
+    }
+}
