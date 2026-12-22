@@ -74,6 +74,19 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private var escribeElLapiz = false
     private var trazo: InProgressStrokeId? = null
 
+    private val filtro = FiltroLapiz()
+
+    /** La señal del lápiz que se creyó en este toque. */
+    private var creida = Senal.NADA
+    private var toque: RegistroLapiz.Toque? = null
+
+    /** Dice ser la punta de borrador, pero escribe: a la tinta hay que presentarla como un lápiz. */
+    private var puntaEscribe = false
+
+    /** Se borra solo porque el botón está pulsado: al soltarlo hay que parar. */
+    private var borraElBoton = false
+    private var botonSueltoDesde = 0L
+
     /** Con qué pincel y en qué hoja se hizo cada trazo que aún no ha pasado a la página. */
     private class Origen(val pincel: AjustePincel, val hoja: Hoja<Trazo>?)
     private val origenes = HashMap<InProgressStrokeId, Origen>()
@@ -431,6 +444,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(evento: MotionEvent): Boolean {
+        if (puntaEscribe) return seguirComoLapiz(evento)
         if (esDeOtroDispositivo(evento)) return true
         Escritura.marcar()
         predictor.record(evento)
@@ -480,29 +494,110 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         } else if (!escribeElDedo(evento, i)) {
             return
         }
+        val senal = if (esLapiz) senalDe(evento, i) else Senal.NADA
+        creida = filtro.creer(senal, evento.eventTime)
+        val usada = pagina.ajustes.herramientaCon(creida, pagina.herramienta)
         // Una hoja que aún se está abriendo no puede recibir nada: iría a parar a otra.
-        if (!apoyarEn(evento.getX(i), evento.getY(i), utensilios[herramientaPara(evento, i)])) return
+        if (!apoyarEn(evento.getX(i), evento.getY(i), utensilios[usada])) return
+        anotarToque(evento, senal, usada, esLapiz)
 
         puntero = evento.getPointerId(i)
         dispositivo = evento.deviceId
         escribeElLapiz = esLapiz
         // Recibe cada punto en cuanto llega, sin esperar al siguiente fotograma.
         requestUnbufferedDispatch(evento)
-        enUso = utensilios[herramientaPara(evento, i)]
+        borraElBoton = creida == Senal.BOTON && usada == Herramienta.BORRADOR && pagina.herramienta != Herramienta.BORRADOR
+        botonSueltoDesde = 0
+        enUso = utensilios[usada]
         val utensilio = enUso
         if (utensilio != null) {
             enPagina(evento.getX(i), evento.getY(i), utensilio::bajar)
         } else {
             pagina.medidor.empezarTrazo(tiempoMs(evento))
-            pincel = pincelPara(evento)
+            pincel = pincelPara(creida)
             val visible = pincel.sobre(colorHoja)
             if (pincelVisible != visible) {
                 pincelVisible = visible
                 brush = visible.aBrush()
             }
             pagina.pincelesUsados.usar(pincel)
-            trazo = trazoEnCurso.startStroke(evento, puntero, brush, aPagina).also { origenes[it] = Origen(pincel, pagina.hoja) }
+            if (tipo == MotionEvent.TOOL_TYPE_ERASER) {
+                val copia = evento.comoLapiz()
+                predictor.record(copia)
+                empezarTrazo(copia)
+                copia.recycle()
+                puntaEscribe = true
+            } else {
+                empezarTrazo(evento)
+            }
         }
+    }
+
+    private fun empezarTrazo(evento: MotionEvent) {
+        trazo = trazoEnCurso.startStroke(evento, puntero, brush, aPagina).also { origenes[it] = Origen(pincel, pagina.hoja) }
+    }
+
+    /** Solo mientras escribe un lápiz que dice ser borrador: con uno normal no se copia nada. */
+    private fun seguirComoLapiz(evento: MotionEvent): Boolean {
+        puntaEscribe = false
+        val copia = evento.comoLapiz()
+        onTouchEvent(copia)
+        copia.recycle()
+        puntaEscribe = puntaEscribe || puntero != NINGUNO && trazo != null
+        return true
+    }
+
+    private fun senalDe(evento: MotionEvent, i: Int) = Senal.de(
+        punta = evento.getToolType(i) == MotionEvent.TOOL_TYPE_ERASER,
+        boton = botonPulsado(evento),
+    )
+
+    /** Una vez por toque: con cada punto no se anota nada. */
+    private fun anotarToque(evento: MotionEvent, senal: Senal, usada: Herramienta, esLapiz: Boolean) {
+        val t = evento.eventTime
+        toque = pagina.registro.nuevo(t, System.currentTimeMillis()).also {
+            it.dispositivo = evento.deviceId
+            it.conDedo = !esLapiz
+            it.senal = senal
+            it.alSoltar = senal
+            it.duda = filtro.duda(senal, t)
+            it.vuelo = filtro.vuelo(t)
+            it.sostenida = filtro.sostenida(t)
+            it.cambiosAntes = filtro.cambios
+            it.elegida = pagina.herramienta
+            it.usada = usada
+            it.ajuste = pagina.ajustes.boton
+            it.lapizNoBorra = pagina.ajustes.lapizNoBorra
+        }
+    }
+
+    /** Android avisa aparte de cada cambio del botón. Solo se cuenta, para el registro. */
+    override fun onGenericMotionEvent(evento: MotionEvent): Boolean {
+        val cambia = evento.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || evento.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE
+        if (cambia && puntero != NINGUNO && evento.deviceId == dispositivo) toque?.let { it.cambiosDurante++ }
+        return super.onGenericMotionEvent(evento)
+    }
+
+    /**
+     * Si se borraba por el botón y ya no está pulsado, no se borra más. Lo rodeado se borra al levantar:
+     * ahí se perdona soltar el botón un instante antes; si pasa más tiempo, es que se arrepintió.
+     */
+    private fun seSoltoElBoton(evento: MotionEvent): Boolean {
+        if (!borraElBoton) return false
+        if (botonPulsado(evento)) {
+            botonSueltoDesde = 0
+            return false
+        }
+        if (botonSueltoDesde == 0L) botonSueltoDesde = evento.eventTime
+        val rodea = pagina.borrador.rodear
+        if (rodea && evento.eventTime - botonSueltoDesde <= PERDON_BOTON) return true
+        val borrador = enUso
+        enUso = null
+        borraElBoton = false
+        toque?.soltoElBoton = true
+        if (rodea) borrador?.cancelar() else borrador?.levantar()
+        invalidate()
+        return true
     }
 
     /** Hace activa la hoja que hay ahí. Falso si todavía no está lista. */
@@ -535,17 +630,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         return pagina.conDedo && evento.pointerCount == 1 && !palma && !gestos.lapizCerca(t)
     }
 
-    /** La punta de borrador siempre borra; el botón hace lo que eligió el usuario. */
-    private fun herramientaPara(evento: MotionEvent, i: Int) = when {
-        evento.getToolType(i) == MotionEvent.TOOL_TYPE_ERASER -> Herramienta.BORRADOR
-        botonPulsado(evento) -> pagina.ajustes.boton.herramienta
-        else -> pagina.herramienta
-    }
-
     /** Con el botón se escribe con el pincel de antes o, desde otra herramienta, con el elegido. */
-    private fun pincelPara(evento: MotionEvent): AjustePincel {
+    private fun pincelPara(senal: Senal): AjustePincel {
         val actual = pagina.estuche.actual
-        return if (botonPulsado(evento) && pagina.herramienta == Herramienta.LAPIZ) pagina.pincelesUsados.antesDe(actual) else actual
+        val anterior = senal == Senal.BOTON && pagina.ajustes.boton == BotonLapiz.ULTIMO_PINCEL && pagina.herramienta == Herramienta.LAPIZ
+        return if (anterior) pagina.pincelesUsados.antesDe(actual) else actual
     }
 
     private fun botonPulsado(evento: MotionEvent) = evento.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0
@@ -595,6 +684,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
                 prediccion?.recycle()
             }
             else -> enUso?.let { utensilio ->
+                if (seSoltoElBoton(evento)) return
                 for (h in 0 until evento.historySize) {
                     enPagina(evento.getHistoricalX(i, h), evento.getHistoricalY(i, h), utensilio::mover)
                 }
@@ -621,9 +711,22 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (eraPalma) return cancelar(evento)
 
         trazo?.let { trazoEnCurso.finishStroke(evento, puntero, it) }
-        enUso?.levantar()
+        if (botonSueltoDesde == 0L || !seArrepintio(evento)) enUso?.levantar() else enUso?.cancelar()
+        if (escribeElLapiz) terminarToque(evento, i)
         if (escribeElLapiz) gestos.lapiz(evento.eventTime) else gestos.abandonar(evento.eventTime)
         soltar()
+    }
+
+    private fun seArrepintio(evento: MotionEvent) = evento.eventTime - botonSueltoDesde > PERDON_BOTON
+
+    private fun terminarToque(evento: MotionEvent, i: Int) {
+        // Aquí un lápiz que escribe siendo la punta ya va disfrazado: lo que dijo al tocar sigue valiendo.
+        val senal = if (toque?.senal == Senal.PUNTA) Senal.PUNTA else senalDe(evento, i)
+        filtro.levantar(senal, creida, evento.eventTime)
+        toque?.let {
+            it.alSoltar = senal
+            it.dura = evento.eventTime - it.empezo
+        }
     }
 
     private fun cancelar(evento: MotionEvent?) {
@@ -646,6 +749,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         puntero = NINGUNO
         trazo = null
         enUso = null
+        toque = null
+        puntaEscribe = false
+        borraElBoton = false
+        botonSueltoDesde = 0
         if (porAclarar) aclararLuego(ESPERA_LAPIZ)
         post(alLevantarse)
         if (habiaUtensilio) invalidate() // deja de verse; con el lápiz no hay nada que quitar
@@ -718,11 +825,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (puntero != NINGUNO || pagina.hoja == null) return true
         gestos.lapiz(evento.eventTime)
         if (evento.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
+            filtro.salir(evento.eventTime)
             cursor.ocultar()
             return true
         }
+        val senal = senalDe(evento, 0)
+        filtro.flotar(senal, evento.eventTime)
+        val usada = pagina.ajustes.herramientaCon(filtro.creer(senal, evento.eventTime), pagina.herramienta)
         // Solo lo que tiene tamaño, como el borrador: al escribir, un círculo junto a la punta estorba.
-        val alcance = utensilios[herramientaPara(evento, 0)]?.alcance ?: 0f
+        val alcance = utensilios[usada]?.alcance ?: 0f
         if (alcance > 0f) cursor.mostrar(evento.x, evento.y, alcance * escala) else cursor.ocultar()
         return true
     }
@@ -813,6 +924,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private companion object {
         const val NINGUNO = -1
 
+        /** Milisegundos: lo normal al levantar es soltar el botón casi a la vez. */
+        const val PERDON_BOTON = 150L
+
         /** Dos hojas a la vista y una a cada lado. */
         const val CAPAS = 4
         const val LEJOS = 1e9f
@@ -827,4 +941,23 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         const val ESPERA_QUIETA = 80L
         const val ESPERA_LAPIZ = 600L
     }
+}
+
+/** Una copia igual, con todos sus puntos, en la que quien toca es la punta normal y sin botones. */
+internal fun MotionEvent.comoLapiz(): MotionEvent {
+    val quienes = Array(pointerCount) { i ->
+        MotionEvent.PointerProperties().also {
+            getPointerProperties(i, it)
+            if (it.toolType == MotionEvent.TOOL_TYPE_ERASER) it.toolType = MotionEvent.TOOL_TYPE_STYLUS
+        }
+    }
+    fun donde(h: Int) = Array(pointerCount) { i ->
+        MotionEvent.PointerCoords().also { if (h < historySize) getHistoricalPointerCoords(i, h, it) else getPointerCoords(i, it) }
+    }
+    val primero = if (historySize > 0) getHistoricalEventTime(0) else eventTime
+    val copia = MotionEvent.obtain(
+        downTime, primero, action, pointerCount, quienes, donde(0), metaState, 0, xPrecision, yPrecision, deviceId, edgeFlags, source, flags,
+    )
+    for (h in 1..historySize) copia.addBatch(if (h < historySize) getHistoricalEventTime(h) else eventTime, donde(h), metaState)
+    return copia
 }

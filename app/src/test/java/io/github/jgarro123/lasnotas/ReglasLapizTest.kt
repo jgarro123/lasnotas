@@ -51,8 +51,10 @@ class ReglasLapizTest {
         val conocidas = setOf(
             "onTouchEvent", "if", "when", "esDeOtroDispositivo", "marcar", "record", "esLaMano", "alTocar", "alBajar", "alMover",
             "alLevantar", "cancelar", "alSoltar",
+            "seguirComoLapiz", // solo si un lápiz que dice ser borrador está escribiendo
         )
         assertEquals(emptySet<String>(), llamadas - conocidas)
+        assertTrue("if (puntaEscribe) return seguirComoLapiz(evento)" in toque)
     }
 
     /** Lo que lee `revision` se redibuja con cada trazo. Solo pueden hacerlo paneles que no se ven al escribir. */
@@ -76,6 +78,16 @@ class ReglasLapizTest {
             assertFalse(nombre, Regex("invalidate\\(|redibujar|encargar|aclarar\\(|congelar|alVer").containsMatchIn(funcion("LienzoView.kt", nombre)))
         }
         assertTrue("if (!tocando) avisarHoja()" in funcion("Pagina.kt", "activar"))
+    }
+
+    /** Una sola función decide con qué se borra. Nada más puede mirar el botón o la punta para elegir herramienta. */
+    @Test fun nadieBorraSinPasarPorElFiltro() {
+        val bajar = funcion("LienzoView.kt", "alBajar")
+        assertTrue("creida = filtro.creer(senal, evento.eventTime)" in bajar)
+        assertTrue("enUso = utensilios[usada]" in bajar)
+        assertEquals(1, Regex("enUso = utensilios").findAll(codigo("LienzoView.kt")).count())
+        val lectores = carpeta.walk().filter { it.extension == "kt" && "TOOL_TYPE_ERASER" in it.readText().sinComentarios() }.map { it.name }.toList()
+        assertEquals(listOf("LienzoView.kt"), lectores)
     }
 
     /** Las cuentas del medidor no se hacen mientras se escribe. */

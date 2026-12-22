@@ -5,16 +5,19 @@ import io.github.jgarro123.lasnotas.almacen.Papel
 import org.json.JSONException
 import org.json.JSONObject
 
-/** Qué se usa mientras se mantiene pulsado el botón del lápiz. La punta de borrador siempre borra. */
-enum class BotonLapiz(val nombre: String, val herramienta: Herramienta) {
+/** Qué se usa mientras se mantiene pulsado el botón del lápiz. */
+enum class BotonLapiz(val nombre: String, val herramienta: Herramienta?) {
     BORRADOR("Borrador", Herramienta.BORRADOR),
     LAZO("Lazo", Herramienta.LAZO),
     ULTIMO_PINCEL("Último pincel", Herramienta.LAPIZ),
+    NADA("Nada", null),
 }
 
 /** Cómo le gusta escribir al usuario. Se conserva al cerrar la app. */
 data class Ajustes(
     val boton: BotonLapiz = BotonLapiz.BORRADOR,
+    /** Ni el botón ni la punta borran: solo el borrador elegido en la barra. */
+    val lapizNoBorra: Boolean = false,
     val zoomFijo: Boolean = false,
     /** La hoja con que empiezan los cuadernos nuevos, o null si es la blanca. */
     val hojaNueva: Papel? = null,
@@ -22,6 +25,7 @@ data class Ajustes(
 ) {
     fun aTexto(): String = JSONObject()
         .put("boton", boton.name)
+        .put("lapizNoBorra", lapizNoBorra)
         .put("zoomFijo", zoomFijo)
         .putOpt("hojaNueva", hojaNueva?.let(Formato::papel))
         .put("favoritos", favoritos.aJson())
@@ -38,6 +42,7 @@ data class Ajustes(
             val base = Ajustes()
             return Ajustes(
                 boton = BotonLapiz.entries.find { it.name == json.optString("boton") } ?: base.boton,
+                lapizNoBorra = json.optBoolean("lapizNoBorra", base.lapizNoBorra),
                 zoomFijo = json.optBoolean("zoomFijo", base.zoomFijo),
                 hojaNueva = Formato.leerPapel(json, "hojaNueva"),
                 favoritos = AjustesFavoritos.deJson(json.optJSONObject("favoritos")),

@@ -8,8 +8,8 @@ Dos reglas por encima de todas: **nada añade trabajo mientras el lápiz se muev
 
 | Momento | Qué se hace | Dónde |
 |---|---|---|
-| Flota sobre la hoja | Al escribir, nada. Con el borrador, mover su círculo, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
-| Se apoya | Detener lo que se movía, hacer activa la hoja que hay debajo (solo cuentas), elegir pincel (ya preparado) y empezar el trazo | `alBajar` |
+| Flota sobre la hoja | Comparar unos números para saber si se sostiene el botón (`FiltroLapiz`), sin crear objetos. Con el borrador, mover su círculo, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
+| Se apoya | Detener lo que se movía, hacer activa la hoja que hay debajo (solo cuentas), elegir pincel (ya preparado), anotar el toque en un sitio ya reservado (`RegistroLapiz`) y empezar el trazo | `alBajar` |
 | Cada punto | Anotarlo en el medidor, predecir el siguiente y entregarlo a `androidx.ink`. **Nada más** | `alMover` |
 | Se levanta | Cerrar el trazo | `alLevantar`, `soltar` |
 | Pasa a la hoja | Ink entrega juntos los trazos seguidos. Se añaden, se anotan en el historial, se encarga el guardado y se redibuja la hoja una vez | `onStrokesFinished`, `Pagina.agregar` |
@@ -30,6 +30,8 @@ Las marcadas con ✔ las vigila una prueba en el PC.
 7. Lo que tarde (preparar un pincel, leer, calcular una textura) se hace antes de apoyar el lápiz y en otro hilo.
 8. Guardar, sincronizar y buscar actualizaciones, en otro hilo y con poca prioridad. `Escritura.quieta` dice si hay pausa.
 9. No se cambia de versión ninguna biblioteca del lápiz sin comparar antes y después en la tablet.
+
+**Una excepción a la regla 1:** si el lápiz dice ser la punta de borrador y no se le cree, se copia cada aviso para que la tinta lo trate como un lápiz ([por qué](borradores.md#que-el-lápiz-no-borre-sin-querer)). Con la punta normal solo se comprueba un sí o no.
 
 ## Las hojas seguidas
 

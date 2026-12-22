@@ -119,6 +119,7 @@ class Pagina : ViewModel() {
     }
 
     val medidor = MedidorLapiz()
+    val registro = RegistroLapiz()
 
     /**
      * Cambia con cada modificación. Quien la lee se redibuja con cada trazo: solo sirve para paneles que

@@ -55,7 +55,7 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
     }
 
     fun tocar(util: Util, ancla: Int) {
-        if (util == Util.BORRADOR && pagina.herramienta == Herramienta.BORRADOR) alternar(Panel.BORRADOR, ancla) else usar(util, ancla)
+        if (util == Util.BORRADOR && pagina.herramienta == Herramienta.BORRADOR) alternar(Panel.BORRADOR, ancla) else usar(util, ancla, "la barra")
     }
 
     // --- Desde la nube: solo se usa, nunca se configura ---
@@ -71,11 +71,14 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
         pagina.cerrarPanel()
     }
 
-    fun usar(util: Util, ancla: Int) {
+    fun usar(util: Util, ancla: Int, desde: String = "la nube") {
         when (util) {
             Util.COLOR -> return alternar(Panel.COLOR, ancla)
             Util.GROSOR -> return alternar(Panel.GROSOR, ancla)
-            Util.BORRADOR -> pagina.herramienta = Herramienta.BORRADOR
+            Util.BORRADOR -> {
+                pagina.herramienta = Herramienta.BORRADOR
+                pagina.registro.eligioBorrador(desde, System.nanoTime() / 1_000_000) // el mismo reloj de los toques
+            }
             Util.LAZO -> pagina.herramienta = Herramienta.LAZO
             Util.IMAGEN, Util.TEXTO -> objetos(util)
             Util.HOJA -> libreta.estrenar(pagina) { configurandoHoja = pagina.hoja?.paginaId }

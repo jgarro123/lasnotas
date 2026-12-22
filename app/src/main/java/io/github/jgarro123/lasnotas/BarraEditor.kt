@@ -219,7 +219,7 @@ fun SalirPantallaCompleta(pagina: Pagina) {
 
 /** Lo que se elige una vez y se olvida: qué hacen el lápiz y los dedos. */
 @Composable
-fun DialogoAjustes(ajustes: Ajustes, cerrar: () -> Unit, cambiar: (Ajustes) -> Unit) = AlertDialog(
+fun DialogoAjustes(ajustes: Ajustes, cerrar: () -> Unit, verToques: () -> Unit, cambiar: (Ajustes) -> Unit) = AlertDialog(
     onDismissRequest = cerrar,
     title = { Text("Lápiz y gestos") },
     text = {
@@ -227,9 +227,16 @@ fun DialogoAjustes(ajustes: Ajustes, cerrar: () -> Unit, cambiar: (Ajustes) -> U
             Grupo("Botón del lápiz")
             BotonLapiz.entries.forEach { Eleccion(it.nombre, ajustes.boton == it) { cambiar(ajustes.copy(boton = it)) } }
             Text(
-                "Funciona mientras lo mantienes pulsado. La punta de borrador siempre borra.",
+                "Púlsalo antes de tocar la hoja y mantenlo. Si se pulsa justo al tocar, se escribe.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            Grupo("Borrar sin querer")
+            Interruptor("El lápiz nunca borra solo", ajustes.lapizNoBorra) { cambiar(ajustes.copy(lapizNoBorra = it)) }
+            Text(
+                "Ni el botón ni la punta de borrador borran: solo el borrador que eliges en la barra.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(verToques) { Text("Ver los últimos toques del lápiz") }
             Grupo("Gestos")
             Interruptor("Bloquear el zoom", ajustes.zoomFijo) { cambiar(ajustes.copy(zoomFijo = it)) }
             Text(

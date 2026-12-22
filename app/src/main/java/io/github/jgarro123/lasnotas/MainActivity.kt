@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private val comodidad by lazy { getSharedPreferences("comodidad", MODE_PRIVATE) }
     private var teclado = 0
     private var ajustando by mutableStateOf(false)
+    private var viendoToques by mutableStateOf(false)
 
     @SuppressLint("RtlHardcoded") // lo que flota se coloca en píxeles desde la izquierda, en cualquier idioma
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,7 +64,8 @@ class MainActivity : ComponentActivity() {
         mando = Mando(pagina, libreta, exportacion, lienzo::ajustar)
         barra = compose(R.id.zona_barra) {
             Barra(mando)
-            if (ajustando) DialogoAjustes(pagina.ajustes, { ajustando = false }) { pagina.ajustes = it }
+            if (ajustando) DialogoAjustes(pagina.ajustes, { ajustando = false }, { viendoToques = true }) { pagina.ajustes = it }
+            if (viendoToques) DialogoToques(pagina.registro) { viendoToques = false }
             DialogoExportar(exportacion) // también para los cuadernos: esta vista siempre está activa
         }
         entregaPdf.observar()

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AjustesTest {
     @Test fun seGuardanYSeRecuperanIguales() {
-        val ajustes = Ajustes(BotonLapiz.ULTIMO_PINCEL, zoomFijo = true,
+        val ajustes = Ajustes(BotonLapiz.NADA, lapizNoBorra = true, zoomFijo = true,
             hojaNueva = Papel(TipoPapel.PUNTOS, 50f, 0x80112233.toInt(), 2f, 0xFFFFFAEE.toInt()),
             favoritos = AjustesFavoritos(visible = false, plegada = true, horizontal = true, x = 0.3f, y = 0.123f))
         assertEquals(ajustes, Ajustes.deTexto(ajustes.aTexto()))
