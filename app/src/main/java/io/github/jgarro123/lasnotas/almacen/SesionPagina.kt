@@ -33,6 +33,22 @@ class SesionPagina(
         encolar { Operacion.Quitar(copia) }
     }
 
+    /**
+     * Quita unos trazos y pone otros en una sola escritura. Los nuevos van primero: si se apaga la
+     * tableta a mitad, puede quedar algo repetido, pero nunca perdido.
+     */
+    fun cambiar(quitar: Collection<String>, convertir: () -> List<TrazoGuardado>) {
+        val ids = quitar.toList()
+        hilo.execute {
+            val listo = intentar {
+                val nuevos = convertir()
+                if (nuevos.isNotEmpty()) pendientes += Operacion.Agregar(nuevos)
+                if (ids.isNotEmpty()) pendientes += Operacion.Quitar(ids)
+            }
+            if (listo) vaciar()
+        }
+    }
+
     /** Vuelve a intentar lo que no se pudo guardar. */
     fun reintentar() = hilo.execute { vaciar() }
 

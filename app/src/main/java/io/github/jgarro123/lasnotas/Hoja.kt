@@ -12,6 +12,9 @@ interface Guardable {
     /** false en los trazos de prueba: se ven, pero no llegan al disco. */
     val seGuarda: Boolean
 
+    /** El orden con que se leyó del disco, o null si es nuevo. */
+    val ordenGuardado: Long? get() = null
+
     /** Se llama en el hilo de guardado. */
     fun aGuardado(orden: Long): TrazoGuardado
 }
@@ -44,18 +47,28 @@ class Hoja<T : Guardable>(
         guardar(historial.agregar(nuevos))
     }
 
+    /**
+     * Cambia cada trazo por los de su lista, que deben ser nuevos: con otro id. Heredan su orden, así
+     * que en el disco también quedan en su lugar.
+     */
+    fun reemplazar(cambios: Map<T, List<T>>) {
+        cambios.forEach { (viejo, nuevos) -> nuevos.forEach { ordenes[it.id] = orden(viejo) } }
+        guardar(historial.reemplazar(cambios))
+    }
+
     fun borrar(quitar: Set<T>) = guardar(historial.borrar(quitar))
     fun deshacer() = guardar(historial.deshacer())
     fun rehacer() = guardar(historial.rehacer())
     fun consolidar() = sesion.consolidar()
     fun reintentar() = sesion.reintentar()
 
+    private fun orden(trazo: T) = ordenes[trazo.id] ?: trazo.ordenGuardado ?: 0L
+
     private fun guardar(cambio: Cambio<T>?) {
         if (cambio == null) return
         val salen = cambio.salieron.filter { it.seGuarda }.map { it.id }
-        // Los leídos del disco ya conocen su orden; 0 solo es un relleno para ellos.
-        val entran = cambio.entraron.filter { it.seGuarda }.map { it to (ordenes[it.id] ?: 0L) }
-        if (salen.isNotEmpty()) sesion.quitar(salen)
-        if (entran.isNotEmpty()) sesion.agregar { entran.map { (trazo, orden) -> trazo.aGuardado(orden) } }
+        val entran = cambio.entraron.filter { it.seGuarda }.map { it to orden(it) }
+        if (salen.isEmpty() && entran.isEmpty()) return
+        sesion.cambiar(salen) { entran.map { (trazo, orden) -> trazo.aGuardado(orden) } }
     }
 }

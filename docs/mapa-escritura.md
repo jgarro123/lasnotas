@@ -1,0 +1,96 @@
+# Mapa de la experiencia de escribir
+
+Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué orden conviene hacerlas (21-12-2026). Es una propuesta: nada de lo marcado como «falta» está construido.
+
+**Esfuerzo:** pequeño (un ajuste), medio (una función completa), grande (cambia cómo se guarda o cómo funciona el lienzo).
+**Prioridad:** 1 = primero, 2 = después, 3 = más adelante, — = no lo recomiendo por ahora.
+
+## Lo que ya existe
+
+- Pluma, marcador, resaltador y línea discontinua, con color, grosor y favoritos.
+- Borrador de trazos enteros, de tamaño fijo. También se activa con el botón del lápiz o con su punta de borrador.
+- Deshacer y rehacer, ampliar y mover con dos dedos, escribir con el dedo.
+- En desarrollo aparte: pinceles propios con editor, importar PDF y exportar a PDF.
+
+## 1. Borradores
+
+| Función | Qué hace | Esfuerzo | Prioridad |
+|---|---|---|---|
+| Tamaño del borrador | Pequeño, mediano o grande; el círculo muestra lo que tocará | Pequeño | 1 |
+| **Borrador parcial** | Quita solo la parte del trazo que toca | Medio | 1 |
+| Solo resaltador | Borra lo resaltado sin tocar lo escrito | Pequeño | 1 |
+| Volver solo al pincel | Al levantar el borrador, regresa a lo que usabas | Pequeño | 1 |
+| Vaciar la página | Quita todo, y se puede deshacer | Pequeño | 1 |
+| Borrar lo encerrado | Rodea una zona y bórrala | Pequeño, después del lazo | 2 |
+| Tachar para borrar | Garabatear encima de algo lo elimina | Medio | 3 |
+
+**Cómo hacer el parcial.** Partir el trazo por sus puntos y guardar los pedazos como trazos normales. Sirve con la versión estable de `androidx.ink`, no cambia el formato y se ve igual en el PDF. La biblioteca tiene un recorte exacto (`Stroke.subtract` y `split`), pero sigue siendo experimental y solo está en las versiones alfa de la 1.1; además, obligaría a guardar geometría que otros dispositivos no entenderían. A cambio, con nuestro método el corte sale redondeado y no recto.
+
+## 2. Herramientas
+
+| Función | Qué hace | Esfuerzo | Prioridad |
+|---|---|---|---|
+| **Lazo** | Rodea algo para moverlo, copiarlo, cambiarle el tamaño o el color, o borrarlo | Grande | 1 |
+| Copiar y pegar entre páginas | Lo seleccionado se lleva a otra página o cuaderno | Medio, después del lazo | 1 |
+| **Formas rectas al sostener** | Dibuja y mantén quieto: se endereza en línea, círculo, rectángulo o triángulo | Medio | 2 |
+| Resaltador recto | El resaltador sale recto siempre que quieras | Pequeño | 2 |
+| Regla | Una regla en pantalla para apoyar el lápiz | Medio | 3 |
+| Puntero láser | Marca que se desvanece y no se guarda, para explicar algo | Medio | 3 |
+| Cinta para estudiar | Tapa una respuesta y la muestra al tocarla | Medio | 3 |
+| Cuentagotas | Toma un color de la página o de una imagen | Pequeño | 3 |
+| Convertir letra en texto | Pasa lo escrito a texto y permite buscarlo | Grande | 3 |
+| Capas | Separa dibujo y texto en niveles | Grande | — |
+
+Para reconocer escritura y formas existe ML Kit de Google: funciona sin internet, incluye español y descarga unos 20 MB por idioma. Las formas básicas se pueden calcular sin él.
+
+## 3. Añadir cosas a la página
+
+| Función | Qué hace | Esfuerzo | Prioridad |
+|---|---|---|---|
+| **Tipo de hoja** | Blanca, líneas, cuadrícula o puntos, con color y separación | Medio | 1 |
+| **Imagen o foto** | Desde la galería o la cámara; se mueve, se recorta y se escribe encima | Grande | 2 |
+| Cuadro de texto | Texto con teclado, tamaño y color | Grande | 2 |
+| Enlace | A una web, a otra página o, en el futuro, a un libro de MI lector | Medio | 3 |
+| Mis recortes | Guarda dibujos o firmas para volver a usarlos | Medio, después del lazo | 3 |
+| Notas adhesivas | Un papelito de color encima de la hoja | Medio | 3 |
+| Tabla | Casillas que se ajustan | Grande | — |
+| Audio sincronizado | Graba y vuelve a lo que escribías en ese momento | Grande | — |
+
+## 4. Gestos, lápiz y comodidad
+
+| Función | Qué hace | Esfuerzo | Prioridad |
+|---|---|---|---|
+| **Mover la hoja con un dedo** | Hoy un dedo no hace nada y hacen falta dos | Pequeño | 1 |
+| Deshacer con dos dedos | Toque con dos dedos deshace; con tres, rehace | Pequeño | 1 |
+| Botón del lápiz a tu gusto | Borrador, lazo o último pincel | Pequeño | 1 |
+| Barra compacta y movible | Menos filas y más hoja; lado izquierdo o derecho | Medio | 1 |
+| Ver dónde caerá el lápiz | Punto con el color y grosor al acercar el lápiz | Pequeño | 2 |
+| Pasar de página deslizando | Sin buscar los botones | Medio | 2 |
+| Páginas seguidas u hoja larga | Escribir sin saltar de página | Grande | 2 |
+| Bloquear el zoom | Para que la mano no lo cambie | Pequeño | 2 |
+| Pantalla completa | Oculta las barras y deja solo la hoja | Pequeño | 2 |
+| Ventana de aumento | Escribir grande en un recuadro y que salga pequeño | Grande | 3 |
+
+El «acercar el lápiz» depende de que la tablet lo informe, y cambia según el fabricante.
+
+## Tres piezas que hay que construir una sola vez
+
+1. **Reemplazar en un solo paso.** Mover, recolorear y borrar una parte significan quitar unos trazos y poner otros. El historial hoy solo agrega o borra: necesita un paso que haga las dos cosas para que «Deshacer» lo revierta de una vez.
+2. **Selección.** El lazo, su recuadro y sus controles sirven también para imágenes, textos y recortes.
+3. **Objetos en la página.** Hoy una página solo guarda trazos. Imágenes y textos necesitan un lugar propio en el formato, en Drive y en el PDF. Debe diseñarse sobre lo que deje la importación de PDF, que ya añade el fondo de página.
+
+## Orden recomendado
+
+1. **Comodidad inmediata:** mover con un dedo, deshacer con toques, tamaño del borrador, solo resaltador, volver al pincel, vaciar la página y botón del lápiz.
+2. **Corregir sin rehacer:** paso de reemplazo, borrador parcial, lazo y copiar entre páginas.
+3. **La hoja y la barra:** tipos de hoja, barra compacta, pantalla completa y pasar de página.
+4. **Añadir:** objetos en la página, imágenes y texto.
+5. **Precisión y estudio:** formas rectas, regla, láser, cinta y convertir letra en texto.
+
+Las fases 1 y 2 tocan `LienzoView.kt`, `Pagina.kt` e `Historial.kt`; las dos primeras los está cambiando la rama de importar PDF. Conviene unir esa rama antes de empezar.
+
+**Regla para todas:** ninguna puede añadir trabajo mientras el lápiz está en movimiento. Cada fase se compara con el medidor antes de darla por buena.
+
+## Fuentes
+
+[Versiones de androidx.ink](https://developer.android.com/jetpack/androidx/releases/ink) · [Geometría en Ink](https://developer.android.com/develop/ui/views/touch-and-input/stylus-input/ink-api-geometry-apis) · [Funciones avanzadas del lápiz](https://developer.android.com/develop/ui/compose/touch-input/stylus-input/advanced-stylus-features) · [ML Kit Digital Ink](https://developers.google.com/ml-kit/vision/digital-ink-recognition)

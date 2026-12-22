@@ -20,6 +20,7 @@ class HojaTest {
         private val original: TrazoGuardado? = null,
         override val seGuarda: Boolean = true,
     ) : Guardable {
+        override val ordenGuardado get() = original?.orden
         override fun aGuardado(orden: Long) = original ?: trazo(id, orden)
     }
 
@@ -76,5 +77,17 @@ class HojaTest {
         hoja.deshacer()
         assertEquals(listOf("prueba", "a"), hoja.trazos.map { it.id })
         assertEquals(listOf("a"), enDisco())
+    }
+
+    @Test fun loReemplazadoQuedaEnSuLugarTambienAlReabrir() {
+        abrir().apply { escribir("a", "b", "c"); consolidar() }
+        val hoja = abrir() // «b» viene del disco: su reemplazo debe heredar el orden guardado
+        hoja.escribir("d")
+        hoja.reemplazar(mapOf(hoja.trazos[1] to listOf(Letra("b1"), Letra("b2")), hoja.trazos[3] to listOf(Letra("D"))))
+        assertEquals(listOf("a", "b1", "b2", "c", "D"), enDisco())
+        hoja.deshacer()
+        assertEquals(listOf("a", "b", "c", "d"), enDisco())
+        hoja.rehacer()
+        assertEquals(listOf("a", "b1", "b2", "c", "D"), enDisco())
     }
 }

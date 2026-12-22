@@ -50,4 +50,33 @@ class HistorialTest {
         h.borrar(setOf("z"))
         assertFalse(h.puedeDeshacer)
     }
+
+    @Test fun reemplazarEsUnSoloPasoYRespetaElLugar() {
+        val h = con("a", "b", "c", "d")
+        val cambio = h.reemplazar(mapOf("d" to listOf("D"), "b" to listOf("b1", "b2"), "a" to emptyList()))!!
+        assertEquals(listOf("b1", "b2", "c", "D"), h.elementos)
+        assertEquals(listOf("a", "b", "d"), cambio.salieron)
+        assertEquals(listOf("b1", "b2", "D"), cambio.entraron)
+        h.deshacer()
+        assertEquals(listOf("a", "b", "c", "d"), h.elementos)
+        h.rehacer()
+        assertEquals(listOf("b1", "b2", "c", "D"), h.elementos)
+    }
+
+    @Test fun cualquierMezclaSeDeshacePasoAPaso() {
+        val azar = kotlin.random.Random(7)
+        val h = Historial(List(5) { "i$it" })
+        val estados = mutableListOf(h.elementos.toList())
+        repeat(200) { n ->
+            val elegidos = h.elementos.filter { azar.nextInt(4) == 0 }
+            val cambio = when (azar.nextInt(3)) {
+                0 -> h.agregar(List(azar.nextInt(3)) { "a$n-$it" })
+                1 -> h.borrar(elegidos.toSet())
+                else -> h.reemplazar(elegidos.associateWith { e -> List(azar.nextInt(4)) { "$e/$n-$it" } })
+            }
+            if (cambio != null) estados += h.elementos.toList()
+        }
+        for (estado in estados.dropLast(1).reversed()) { h.deshacer(); assertEquals(estado, h.elementos) }
+        for (estado in estados.drop(1)) { h.rehacer(); assertEquals(estado, h.elementos) }
+    }
 }

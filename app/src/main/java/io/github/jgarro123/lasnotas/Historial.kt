@@ -8,17 +8,13 @@ class Cambio<T>(val entraron: List<T>, val salieron: List<T>)
  * Guarda solo lo que cambió en cada paso, no una copia de la página entera.
  */
 class Historial<T>(iniciales: List<T> = emptyList()) {
-    private sealed interface Paso<T> {
-        /** Lo que entra y sale al hacer este paso. Al deshacerlo, es al revés. */
-        val cambio: Cambio<T>
-
-        class Agregar<T>(val nuevos: List<T>) : Paso<T> {
-            override val cambio get() = Cambio(nuevos, emptyList())
-        }
-        class Borrar<T>(val quitados: List<IndexedValue<T>>) : Paso<T> {
-            override val cambio get() = Cambio(emptyList(), quitados.map { it.value })
-        }
-    }
+    /** Unos elementos salen de sus posiciones y otros entran en las suyas. Agregar y borrar son casos de esto. */
+    private class Paso<T>(
+        /** Posiciones antes del paso, de menor a mayor. */
+        val quitados: List<IndexedValue<T>>,
+        /** Posiciones después del paso, de menor a mayor. */
+        val puestos: List<IndexedValue<T>>,
+    )
 
     private val actuales = iniciales.toMutableList()
     private val hechos = ArrayDeque<Paso<T>>()
@@ -30,48 +26,52 @@ class Historial<T>(iniciales: List<T> = emptyList()) {
 
     // Cada operación devuelve lo que cambió, o null si no cambió nada.
 
-    fun agregar(nuevos: List<T>): Cambio<T>? =
-        if (nuevos.isEmpty()) null else registrar(Paso.Agregar(nuevos.toList()))
+    fun agregar(nuevos: List<T>): Cambio<T>? = if (nuevos.isEmpty()) null
+    else registrar(Paso(emptyList(), nuevos.mapIndexed { i, nuevo -> IndexedValue(actuales.size + i, nuevo) }))
 
-    fun borrar(quitar: Set<T>): Cambio<T>? {
-        val quitados = actuales.withIndex().filter { it.value in quitar }
-        return if (quitados.isEmpty()) null else registrar(Paso.Borrar(quitados))
+    fun borrar(quitar: Set<T>): Cambio<T>? = reemplazar(quitar.associateWith { emptyList() })
+
+    /**
+     * Cambia cada elemento por los de su lista, en su mismo lugar y en un solo paso de deshacer. Sirve
+     * para mover, cambiar de color o partir. Una lista vacía lo borra.
+     */
+    fun reemplazar(cambios: Map<T, List<T>>): Cambio<T>? {
+        val quitados = ArrayList<IndexedValue<T>>()
+        val puestos = ArrayList<IndexedValue<T>>()
+        actuales.forEachIndexed { i, actual ->
+            val nuevos = cambios[actual] ?: return@forEachIndexed
+            nuevos.forEach { puestos += IndexedValue(i - quitados.size + puestos.size, it) }
+            quitados += IndexedValue(i, actual)
+        }
+        return if (quitados.isEmpty()) null else registrar(Paso(quitados, puestos))
     }
 
     fun deshacer(): Cambio<T>? {
         val paso = hechos.removeLastOrNull() ?: return null
-        when (paso) {
-            // Los pasos se revierten en orden inverso, así que lo agregado está al final.
-            is Paso.Agregar -> repeat(paso.nuevos.size) { actuales.removeAt(actuales.lastIndex) }
-            // De menor a mayor posición, cada elemento vuelve a su sitio exacto.
-            is Paso.Borrar -> paso.quitados.forEach { actuales.add(it.index, it.value) }
-        }
         deshechos.addLast(paso)
-        return paso.cambio.let { Cambio(it.salieron, it.entraron) }
+        return cambiar(sacar = paso.puestos, meter = paso.quitados)
     }
 
     fun rehacer(): Cambio<T>? {
         val paso = deshechos.removeLastOrNull() ?: return null
-        aplicar(paso)
         hechos.addLast(paso)
-        return paso.cambio
+        return cambiar(sacar = paso.quitados, meter = paso.puestos)
     }
 
     private fun registrar(paso: Paso<T>): Cambio<T> {
-        aplicar(paso)
         hechos.addLast(paso)
         deshechos.clear()
-        return paso.cambio
+        return cambiar(sacar = paso.quitados, meter = paso.puestos)
     }
 
-    private fun aplicar(paso: Paso<T>) {
-        when (paso) {
-            is Paso.Agregar -> actuales.addAll(paso.nuevos)
-            is Paso.Borrar -> {
-                val posiciones = paso.quitados.mapTo(HashSet()) { it.index }
-                var i = 0
-                actuales.removeAll { i++ in posiciones }
-            }
+    private fun cambiar(sacar: List<IndexedValue<T>>, meter: List<IndexedValue<T>>): Cambio<T> {
+        if (sacar.isNotEmpty()) {
+            val posiciones = sacar.mapTo(HashSet()) { it.index }
+            var i = 0
+            actuales.removeAll { i++ in posiciones }
         }
+        // De menor a mayor posición, cada elemento cae en su sitio exacto.
+        meter.forEach { actuales.add(it.index, it.value) }
+        return Cambio(meter.map { it.value }, sacar.map { it.value })
     }
 }
