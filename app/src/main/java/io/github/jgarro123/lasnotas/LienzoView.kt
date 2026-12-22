@@ -75,6 +75,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         addView(trazosTerminados)
         addView(trazoEnCurso)
         setWillNotDraw(false) // para poder dibujar el círculo del borrador
+        trazoEnCurso.textureBitmapStore = Texturas // antes de arrancar: después ya no se admite
         trazoEnCurso.addFinishedStrokesListener(this)
         trazoEnCurso.eagerInit() // el primer trazo no paga el costo de arrancar
         medirRetraso()
@@ -380,7 +381,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             }
         }
 
-        private val pintor = CanvasStrokeRenderer.create()
+        private val pintor = CanvasStrokeRenderer.create(Texturas)
         private val papel = Paint().apply { color = Color.WHITE }
         private val resaltados = ArrayList<Bloque>()
         private val escritos = ArrayList<Bloque>()
