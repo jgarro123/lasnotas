@@ -61,6 +61,12 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val mesa = object : Mesa {
         override val pagina get() = this@LienzoView.pagina
         override val dp get() = resources.displayMetrics.density / escala
+        override val visible get() = Limites(
+            (-origenX / escala).coerceAtLeast(0f),
+            (-origenY / escala).coerceAtLeast(0f),
+            ((width - origenX) / escala).coerceAtMost(ancho),
+            ((height - origenY) / escala).coerceAtMost(alto),
+        )
         override fun redibujar() = this@LienzoView.invalidate()
         override fun redibujarTrazos() = trazosTerminados.invalidate()
     }
@@ -147,6 +153,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         aVista.postTranslate(origenX, origenY)
         aVista.invert(aPagina)
         trazosTerminados.invalidate()
+        invalidate() // lo que dibuja la herramienta se mueve con la hoja
     }
 
     /** Si la página cabe, la centra; si no, impide que se aleje del borde. */

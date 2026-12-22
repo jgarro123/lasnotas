@@ -36,7 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-private val colores = listOf(
+internal val coloresPincel = listOf(
     "Azul oscuro" to 0xFF1B2440,
     "Negro" to 0xFF000000,
     "Gris" to 0xFF757575,
@@ -60,10 +60,10 @@ fun BarraPincel(estuche: Estuche, alCambiar: (Estuche) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        colores.forEach { (nombre, color) ->
+        coloresPincel.forEach { (nombre, color) ->
             Muestra(nombre, color, elegida = color == actual.color) { alCambiar(estuche.usar(actual.copy(color = color))) }
         }
-        if (colores.none { it.second == actual.color }) {
+        if (coloresPincel.none { it.second == actual.color }) {
             Muestra("Color propio", actual.color, elegida = true) { eligiendoColor = true }
         }
         TextButton({ eligiendoColor = true }) { Text("Otro color") }
@@ -98,7 +98,7 @@ fun BarraPincel(estuche: Estuche, alCambiar: (Estuche) -> Unit) {
 }
 
 @Composable
-private fun Muestra(nombre: String, color: Int, elegida: Boolean, alTocar: () -> Unit) {
+internal fun Muestra(nombre: String, color: Int, elegida: Boolean, alTocar: () -> Unit) {
     Box(
         Modifier
             .size(44.dp)
@@ -114,7 +114,7 @@ private fun Muestra(nombre: String, color: Int, elegida: Boolean, alTocar: () ->
 }
 
 @Composable
-private fun SelectorColor(inicial: Int, cerrar: () -> Unit, elegir: (Int) -> Unit) {
+internal fun SelectorColor(inicial: Int, cerrar: () -> Unit, elegir: (Int) -> Unit) {
     val partes = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(inicial, it) } }
     var tono by remember { mutableFloatStateOf(partes[0]) }
     var intensidad by remember { mutableFloatStateOf(partes[1]) }
