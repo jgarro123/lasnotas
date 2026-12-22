@@ -140,7 +140,6 @@ fun BarraObjetos(pagina: Pagina, libreta: Libreta) {
     val selector = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) libreta.insertarImagen(uri, pagina)
     }
-    var nuevoTexto by rememberSaveable { mutableStateOf(false) }
 
     key(pagina.revision) { // los objetos no son estado de Compose: se releen con cada cambio
         val elegido = pagina.elegido
@@ -157,7 +156,7 @@ fun BarraObjetos(pagina: Pagina, libreta: Libreta) {
                     libreta.aviso = "Esta tablet no tiene un selector de fotos."
                 }
             }) { Text("Añadir imagen") }
-            OutlinedButton({ nuevoTexto = true }) { Text("Añadir texto") }
+            OutlinedButton({ pagina.nuevoTexto = true }) { Text("Añadir texto") }
             if (elegido == null) {
                 if (pagina.objetos.isNotEmpty()) Text("Toca una imagen o un texto para cambiarlo.", style = MaterialTheme.typography.bodySmall)
             } else {
@@ -173,8 +172,8 @@ fun BarraObjetos(pagina: Pagina, libreta: Libreta) {
                 TextButton({ pagina.borrarObjeto(elegido) }) { Text("Borrar") }
             }
         }
-        if (nuevoTexto) {
-            DialogoTexto("", { nuevoTexto = false }) { escrito ->
+        if (pagina.nuevoTexto) {
+            DialogoTexto("", { pagina.nuevoTexto = false }) { escrito ->
                 if (escrito.isNotBlank()) pagina.ponerTexto(Texto(escrito, TAMANO_INICIAL, colores.first().second))
             }
         }

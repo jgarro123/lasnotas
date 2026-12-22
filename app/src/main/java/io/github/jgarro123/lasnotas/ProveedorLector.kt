@@ -32,6 +32,9 @@ import java.util.concurrent.locks.ReentrantLock
  * /notas/{cuadernoId}           paginaId, marca, escrita, estado
  * /paginas/{paginaId}?ancho=…   la imagen, o FileNotFoundException("ocupada")
  * ```
+ *
+ * Mientras se escribe, las consultas lanzan IllegalStateException("ocupada"): una lista vacía parecería
+ * que las notas se borraron.
  */
 class ProveedorLector : ContentProvider() {
     private val dibujando = ReentrantLock()
@@ -41,6 +44,7 @@ class ProveedorLector : ContentProvider() {
 
     override fun query(uri: Uri, columnas: Array<String>?, filtro: String?, valores: Array<String>?, orden: String?): Cursor {
         exigirMiLector()
+        if (!Escritura.quieta) throw IllegalStateException(OCUPADA)
         val partes = uri.pathSegments
         return when {
             partes == listOf("notas") -> enOrden { almacen ->
@@ -80,7 +84,7 @@ class ProveedorLector : ContentProvider() {
             throw e
         } catch (e: Exception) {
             Log.e("ProveedorLector", "No se pudo preparar la imagen", e)
-            throw FileNotFoundException("no disponible") // el único error que Android deja pasar entre apps
+            throw FileNotFoundException(if (e.message == OCUPADA) OCUPADA else "no disponible") // el único error que Android deja pasar entre apps
         } catch (e: OutOfMemoryError) {
             Log.e("ProveedorLector", "Sin memoria para la imagen", e)
             throw FileNotFoundException("no disponible")
@@ -114,7 +118,7 @@ class ProveedorLector : ContentProvider() {
             return tarea.get(ESPERA_DISCO, TimeUnit.SECONDS)
         } catch (e: TimeoutException) {
             tarea.cancel(false)
-            throw IllegalStateException("ocupada")
+            throw IllegalStateException(OCUPADA)
         } catch (e: ExecutionException) {
             Log.e("ProveedorLector", "Consulta fallida", e.cause)
             throw IllegalStateException("no disponible")
@@ -130,7 +134,7 @@ class ProveedorLector : ContentProvider() {
         if (!Escritura.quieta) throw ocupada()
     }
 
-    private fun ocupada() = FileNotFoundException("ocupada")
+    private fun ocupada() = FileNotFoundException(OCUPADA)
     private fun estado(enPapelera: Boolean) = if (enPapelera) "papelera" else "activa"
 
     override fun getType(uri: Uri): String? = if (uri.pathSegments.firstOrNull() == "paginas") "image/webp" else null
@@ -139,6 +143,7 @@ class ProveedorLector : ContentProvider() {
     override fun delete(uri: Uri, filtro: String?, args: Array<String>?): Int = throw UnsupportedOperationException()
 
     private companion object {
+        const val OCUPADA = "ocupada"
         const val ANCHO_INICIAL = 1600
         val ANCHOS = 200..2400
         const val CALIDAD = 85

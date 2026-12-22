@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -47,6 +48,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     /** El cuaderno que abrió MI lector: desde él, «atrás» vuelve al libro. */
     private var desdeLector by mutableStateOf<String?>(null)
     private var pedido: Pedido? = null
+
+    /** Cambia con cada petición: lo que se sabe del origen puede ser nuevo. */
+    var atendidas by mutableIntStateOf(0)
+        private set
     private val origenes = Origenes(app)
 
     /** Por dónde iba cada cuaderno. Si se pierde, no pasa nada. */
@@ -93,12 +98,15 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         atender()
     }
 
-    private fun atender() {
-        if (ocupada) return
+    /** Atiende lo que pidió MI lector, si ya se puede. Un texto a medio teclear se termina antes. */
+    fun atender() {
         val p = pedido ?: return
+        if (ocupada || p.pagina.tecleando) return
         pedido = null
+        pregunta = null
         val id = p.peticion.cuadernoId
         origenes.recordar(p.peticion)
+        atendidas++
         // Si ya está abierta se queda como está, en la misma página y con su «Deshacer».
         if (cuadernoAbierto(p.pagina) == id) {
             desdeLector = id
@@ -201,7 +209,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
                 vecina
             }
         } else {
-            enDisco({ it.borrarPagina(id) }) { pagina.mostrar(null) }
+            enDisco({ it.borrarPagina(id) }) { cerrar(pagina) }
         }
     }
 

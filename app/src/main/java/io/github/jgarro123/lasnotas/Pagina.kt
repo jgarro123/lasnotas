@@ -14,6 +14,7 @@ import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
+import io.github.jgarro123.lasnotas.almacen.Texto
 import java.time.Instant
 import java.util.UUID
 import kotlin.math.sin
@@ -144,6 +145,10 @@ class Pagina : ViewModel() {
     var objetoElegido by mutableStateOf<String?>(null)
     val elegido: Objeto? get() = objetoElegido?.let { id -> objetos.find { it.id == id } }
     var editandoTexto by mutableStateOf(false)
+    var nuevoTexto by mutableStateOf(false)
+
+    /** Hay un texto a medio teclear: cambiar de hoja ahora lo perdería. */
+    val tecleando get() = hoja != null && (nuevoTexto || editandoTexto && elegido?.contenido is Texto)
 
     /** Qué parte de la hoja se ve, para poner ahí lo nuevo. Lo mantiene al día el lienzo. */
     var zonaVisible: Limites? = null

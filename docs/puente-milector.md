@@ -9,7 +9,7 @@ El acuerdo completo, versión 1, está en el proyecto MI lector: `docs/nota-escr
 - `MainActivity` recibe `io.github.jgarro123.lasnotas.ABRIR_NOTA`. `PeticionNota.leer` valida todo antes de hacer nada, porque cualquier app podría enviarla.
 - `AlmacenNotas.abrirNota` abre la hoja o crea de una sola vez las carpetas que falten, el cuaderno y su página. Si ya existe no cambia su nombre ni su carpeta.
 - Pregunta antes de seguir si MI lector ya la había mostrado y aquí no está, o si algo está en la papelera. Nunca crea otra en lugar de una borrada.
-- Si la app está ocupada, la petición espera (`Libreta.pedir`). Se atiende una sola vez, aunque gire la pantalla.
+- Si la app está ocupada o hay un texto a medio teclear, la petición espera (`Libreta.pedir`). Se atiende una sola vez, aunque gire la pantalla.
 - Si se pierde la biblioteca, las hojas de MI lector vuelven a su cuaderno con el mismo id.
 
 ## Volver
@@ -22,8 +22,9 @@ La franja sobre la hoja muestra la cita y «Volver al libro». El gesto de atrá
 |---|---|
 | `/notas` | `cuadernoId`, `estado`, `marca`. En los extras: `contrato`, `instalacionId` |
 | `/notas/{cuadernoId}` | `paginaId`, `marca`, `escrita`, `estado`. Primero las activas, en orden |
-| `/paginas/{paginaId}?ancho=1600` | La imagen WebP, o `FileNotFoundException("ocupada")` si se está escribiendo |
+| `/paginas/{paginaId}?ancho=1600` | La imagen WebP, o `FileNotFoundException("ocupada")` |
 
+- Mientras se escribe, o si el disco tarda, todo responde «ocupada» y hay que reintentar. En las dos primeras llega como `IllegalStateException("ocupada")`.
 - `estado` es `activa` o `papelera`. Que algo no aparezca no significa que se borró.
 - En cada consulta se comprueban el paquete y el certificado de quien llama. Solo ve los cuadernos `milector-…`.
 - La `marca` sale del archivo de la página, su tipo de hoja y la forma de dibujar. **Si cambia cómo se dibuja, hay que subir `DIBUJO` en `EscaparateLector.kt`**, o MI lector seguirá con las imágenes viejas.
