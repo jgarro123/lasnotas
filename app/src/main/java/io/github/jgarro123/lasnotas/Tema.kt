@@ -12,8 +12,8 @@ val ESMERALDA = Color(0xFF048464)
 /** Solo para lo que viene de MI lector. */
 val VINO = Color(0xFF4C042C)
 
-/** Lo que se ve alrededor de la hoja. */
-fun colorMesa(oscuro: Boolean) = if (oscuro) 0xFF0C544C.toInt() else 0xFFE4E4E4.toInt()
+/** Lo que se ve alrededor de la hoja: un gris neutro, que no compite con lo escrito. */
+fun colorMesa(oscuro: Boolean) = if (oscuro) 0xFF222222.toInt() else 0xFFECECEC.toInt()
 
 private val claros = Color.White.let { fondo ->
     lightColorScheme(
@@ -45,6 +45,6 @@ private val oscuros = Color(0xFF141414).let { fondo ->
     )
 }
 
-/** Los colores de la hoja y sus barras. Los cuadernos siguen con los de siempre. */
+/** Los colores de toda la app: blanco y negro. El color lo ponen las carpetas y la tinta. */
 @Composable
-fun TemaHoja(contenido: @Composable () -> Unit) = MaterialTheme(if (isSystemInDarkTheme()) oscuros else claros, content = contenido)
+fun TemaNotas(contenido: @Composable () -> Unit) = MaterialTheme(if (isSystemInDarkTheme()) oscuros else claros, content = contenido)

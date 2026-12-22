@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -133,18 +132,10 @@ class ImportacionPdf(private val contexto: Context) {
 
 /** El botón, con el selector de archivos de Android: no hace falta permiso de almacenamiento. */
 @Composable
-fun BotonImportarPdf(libreta: Libreta, pagina: Pagina) {
+fun importadorPdf(libreta: Libreta, pagina: Pagina): () -> Unit {
     val selector = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) libreta.importarPdf(uri, pagina)
     }
-    OutlinedButton({
-        try {
-            selector.launch(arrayOf("application/pdf"))
-        } catch (_: android.content.ActivityNotFoundException) {
-            libreta.aviso = "Esta tablet no tiene un selector de archivos."
-        }
-    }) { Text("Importar PDF") }
-
     libreta.importacion.paso?.let { paso ->
         AlertDialog(
             onDismissRequest = {}, // solo se cancela a propósito
@@ -157,5 +148,12 @@ fun BotonImportarPdf(libreta: Libreta, pagina: Pagina) {
             },
             confirmButton = { TextButton(libreta.importacion::cancelar) { Text("Cancelar") } },
         )
+    }
+    return {
+        try {
+            selector.launch(arrayOf("application/pdf"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            libreta.aviso = "Esta tablet no tiene un selector de archivos."
+        }
     }
 }

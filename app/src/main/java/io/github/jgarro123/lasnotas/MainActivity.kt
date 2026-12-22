@@ -13,10 +13,6 @@ import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -65,19 +61,17 @@ class MainActivity : ComponentActivity() {
         lienzo.irAPagina = { paso -> vecina(paso)?.let { libreta.irA(it, pagina) } }
         mando = Mando(pagina, libreta, exportacion, lienzo::ajustar)
         barra = compose(R.id.zona_barra) {
-            TemaHoja {
-                Barra(mando)
-                if (ajustando) DialogoAjustes(pagina.ajustes, { ajustando = false }) { pagina.ajustes = it }
-            }
+            Barra(mando)
+            if (ajustando) DialogoAjustes(pagina.ajustes, { ajustando = false }) { pagina.ajustes = it }
             DialogoExportar(exportacion) // también para los cuadernos: esta vista siempre está activa
         }
         entregaPdf.observar()
-        val medidor = compose { TemaHoja { if (mando.verMedidor) PanelMedidor(pagina) } }
-        val salir = compose { TemaHoja { SalirPantallaCompleta(pagina) } }
-        avisos = compose(R.id.zona_avisos) { TemaHoja { AvisosHoja(mando) } }
-        nube = VistaFavoritos(this, pagina, lienzo, listOf(avisos, salir), compose(R.id.zona_nube) { TemaHoja { Nube(mando) } })
-        opciones = VistaOpciones(this, lienzo, compose(R.id.zona_opciones) { TemaHoja { Opciones(mando) } })
-        panel = VistaPanel(this, pagina, lienzo, nube, compose(R.id.zona_panel) { TemaHoja { PanelBarra(mando) { ajustando = true } } })
+        val medidor = compose { if (mando.verMedidor) PanelMedidor(pagina) }
+        val salir = compose { SalirPantallaCompleta(pagina) }
+        avisos = compose(R.id.zona_avisos) { AvisosHoja(mando) }
+        nube = VistaFavoritos(this, pagina, lienzo, listOf(avisos, salir), compose(R.id.zona_nube) { Nube(mando) })
+        opciones = VistaOpciones(this, lienzo, compose(R.id.zona_opciones) { Opciones(mando) })
+        panel = VistaPanel(this, pagina, lienzo, nube, compose(R.id.zona_panel) { PanelBarra(mando) { ajustando = true } })
 
         // Al escribir, el panel se esconde sin recomponer nada; se cierra de verdad al levantar el lápiz.
         lienzo.alTocar = {
@@ -233,7 +227,7 @@ class MainActivity : ComponentActivity() {
         id = clave
         setContent {
             CompositionLocalProvider(LocalPaletas provides pagina.paletas) {
-                MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = contenido)
+                TemaNotas(contenido)
             }
         }
     }

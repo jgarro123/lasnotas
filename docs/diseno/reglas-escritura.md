@@ -32,12 +32,20 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 
 ## Colores y medidas
 
-`Tema.kt` tiene todos los de las barras: blanco o casi negro, y esmeralda `#048464` solo para lo elegido. El vino `#4C042C` es solo para MI lector. Los cuadernos siguen con sus colores de siempre.
+`Tema.kt` tiene todos los de las barras: blanco o casi negro, y esmeralda `#048464` solo para lo elegido. El vino `#4C042C` es solo para MI lector. Alrededor de la hoja va un gris neutro (`#222222` en oscuro, `#ECECEC` en claro): Juan rechazó el verde.
 
 - Botones de 48 dp. La raya esmeralda marca lo elegido, y el pincel además asoma 6 dp más: nunca depende solo del color.
 - Paneles con esquinas de 22 dp y seis colores por fila.
 - Iconos propios de línea fina en `Iconos.kt`, sobre una cuadrícula de 24.
 - Todo botón tiene nombre para el lector de pantalla.
+
+## Inicio y carpetas
+
+- Las carpetas son las protagonistas: grandes y con dibujo (`Obras.kt`). Los cuadernos van después, más pequeños.
+- El fondo es blanco o negro. El color lo ponen los dibujos: esmeralda, verde profundo y gris; el vino, solo en lo de MI lector.
+- El dibujo lo asigna la app por orden de creación. No cambia al renombrar, mover o borrar carpetas.
+- Dentro de una carpeta no hay franja de color: su dibujo en un recuadro, su nombre y los cuadernos con la imagen de su primera página.
+- Esas imágenes (`Portadas.kt`) se hacen de una en una, con prioridad baja, y se guardan en la caché. Al abrir una hoja se abandona la que esté a medias: nada trabaja mientras se escribe.
 
 ## Los pinceles
 
