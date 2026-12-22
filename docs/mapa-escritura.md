@@ -135,7 +135,7 @@ Conviene empezar por ver la página vecina sin poder escribir en ella, y medir.
 
 Las fases 1 y 2 tocan `LienzoView.kt`, `Pagina.kt` e `Historial.kt`; las dos primeras los está cambiando la rama de importar PDF. Conviene unir esa rama antes de empezar.
 
-**Regla para todas:** ninguna puede añadir trabajo mientras el lápiz está en movimiento. Cada fase se compara con el medidor antes de darla por buena.
+**Regla para todas:** ninguna puede añadir trabajo mientras el lápiz está en movimiento. Cada fase se compara con el medidor antes de darla por buena. Cómo, y qué revisar en cada rama: [rendimiento.md](rendimiento.md).
 
 ## Fuentes
 

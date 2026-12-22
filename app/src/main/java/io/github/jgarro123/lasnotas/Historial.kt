@@ -21,6 +21,10 @@ class Historial<T>(iniciales: List<T> = emptyList()) {
     private val deshechos = ArrayDeque<Paso<T>>()
 
     val elementos: List<T> get() = actuales
+
+    /** Cuántas veces la lista cambió de otra forma que creciendo por el final. */
+    var reordenes = 0
+        private set
     val puedeDeshacer get() = hechos.isNotEmpty()
     val puedeRehacer get() = deshechos.isNotEmpty()
 
@@ -65,6 +69,7 @@ class Historial<T>(iniciales: List<T> = emptyList()) {
     }
 
     private fun cambiar(sacar: List<IndexedValue<T>>, meter: List<IndexedValue<T>>): Cambio<T> {
+        if (sacar.isNotEmpty() || meter.isNotEmpty() && meter.first().index < actuales.size) reordenes++
         if (sacar.isNotEmpty()) {
             val posiciones = sacar.mapTo(HashSet()) { it.index }
             var i = 0

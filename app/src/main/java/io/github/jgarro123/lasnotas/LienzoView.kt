@@ -135,16 +135,22 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     /**
-     * androidx.ink estima cuándo llega cada punto a la pantalla, pero marca esa API como interna.
-     * Se usa solo para el medidor: si desaparece en otra versión, el lienzo sigue funcionando.
+     * androidx.ink anota cuándo entrega a la pantalla el dibujo de cada punto, pero marca esa API como interna.
+     * Se usa solo para el medidor: si desaparece en otra versión, el lienzo sigue funcionando. Falta lo que
+     * tarda después la pantalla: ink tiene un campo para eso (estimatedPixelPresentationTime), pero la 1.0.0
+     * nunca lo rellena.
      */
     @SuppressLint("RestrictedApi")
     @OptIn(ExperimentalLatencyDataApi::class)
     private fun medirRetraso() {
         trazoEnCurso.setLatencyDataCallback { dato ->
-            val visible = dato.estimatedPixelPresentationTime
-            if (dato.strokeAction == LatencyData.StrokeAction.ADD && dato.isOsDetectsEventSet && visible != Long.MIN_VALUE) {
-                pagina.medidor.retraso((visible - dato.osDetectsEvent) / 1_000_000f)
+            val dibujo = dato.canvasFrontBufferStrokesRenderHelperData
+            if (dato.isOsDetectsEventSet && dibujo.isFinishesDrawCallsSet) {
+                val ms = (dibujo.finishesDrawCalls - dato.osDetectsEvent) / 1_000_000f
+                when (dato.strokeAction) {
+                    LatencyData.StrokeAction.START -> pagina.medidor.arranque(ms)
+                    LatencyData.StrokeAction.ADD -> pagina.medidor.retraso(ms)
+                }
             }
         }
     }
@@ -448,11 +454,12 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     private fun soltar() {
+        val habiaUtensilio = enUso != null
         puntero = NINGUNO
         trazo = null
         enUso = null
         if (porAclarar) aclararLuego(ESPERA_LAPIZ)
-        invalidate()
+        if (habiaUtensilio) invalidate() // deja de verse; con el lápiz no hay nada que quitar
     }
 
     fun pausar() = cancelar(null)
@@ -465,6 +472,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** El trazo pasa de una capa a la otra en el mismo fotograma, así no parpadea. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
+        val desde = System.nanoTime()
         strokes.entries.groupBy({ origenes.remove(it.key) }, { it.value }).forEach { (origen, tintas) ->
             val hoja = if (origen == null) pagina.hoja else origen.hoja
             val nuevos = tintas.map { Trazo(it, origen?.pincel ?: pincel) }
@@ -472,6 +480,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             pagina.enderezar(nuevos, hoja, mesa.dp)
         }
         trazoEnCurso.removeFinishedStrokes(strokes.keys)
+        pagina.medidor.cierre((System.nanoTime() - desde) / 1_000_000f)
     }
 
     private fun tiempoMs(evento: MotionEvent) =
@@ -623,8 +632,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     /**
-     * Dibuja los trazos terminados en bloques ya grabados. Al escribir solo se vuelve a grabar el
-     * último bloque, y al ampliar ninguno: por eso una página llena cuesta casi lo mismo que una vacía.
+     * Dibuja los trazos terminados en bloques ya grabados. Al escribir solo se mira lo nuevo ([Reparto]) y se
+     * vuelve a grabar el último bloque; al ampliar, ninguno. La tarjeta gráfica sí los dibuja todos cada vez
+     * que esta capa se repinta: por eso nada debe repintarla mientras se escribe.
      */
     private inner class CapaTerminada(context: Context) : View(context) {
         private inner class Bloque(val trazos: List<Trazo>) {
@@ -645,6 +655,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         private val papelHoja = PapelLienzo()
         private val resaltados = ArrayList<Bloque>()
         private val escritos = ArrayList<Bloque>()
+        private val reparto = Reparto<Trazo>(TRAZOS_POR_BLOQUE) { it.pincel.tipo == TipoPincel.RESALTADOR }
         private val grabadaEn = Matrix()
         private val ajuste = Matrix()
 
@@ -671,16 +682,16 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
             if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)
             // El resaltador va debajo de lo escrito, para que no destiña la tinta.
-            val (debajo, encima) = pagina.trazos.partition { it.pincel.tipo == TipoPincel.RESALTADOR }
-            dibujarBloques(canvas, resaltados, debajo)
-            dibujarBloques(canvas, escritos, encima)
+            reparto.actualizar(pagina.trazos, pagina.hoja?.reordenes ?: 0)
+            dibujarBloques(canvas, resaltados, reparto.debajo)
+            dibujarBloques(canvas, escritos, reparto.encima)
         }
 
-        private fun dibujarBloques(canvas: Canvas, bloques: MutableList<Bloque>, trazos: List<Trazo>) {
+        private fun dibujarBloques(canvas: Canvas, bloques: MutableList<Bloque>, repartidos: List<List<Trazo>>) {
             // Se agrupa antes de ocultar lo que tiene una herramienta: así solo cambia el bloque afectado.
             val ocultos = utensilioVisible?.ocultos.orEmpty()
             val sustitutos = utensilioVisible?.sustitutos.orEmpty()
-            val grupos = trazos.chunked(TRAZOS_POR_BLOQUE) { grupo ->
+            val grupos = if (ocultos.isEmpty() && sustitutos.isEmpty()) repartidos else repartidos.map { grupo ->
                 if (sustitutos.isEmpty()) grupo.filter { it !in ocultos }
                 else grupo.flatMap { sustitutos[it] ?: if (it in ocultos) emptyList() else listOf(it) }
             }

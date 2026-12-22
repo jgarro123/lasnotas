@@ -51,7 +51,12 @@ fun Nube(mando: Mando) {
     val estuche = pagina.estuche
     // El pincel se prepara al elegirlo, fuera del hilo de la interfaz: el primer trazo no espera. Va aquí
     // porque esto sigue activo con la nube oculta y en pantalla completa.
-    LaunchedEffect(estuche.actual.tipo, estuche.actual.rasgos) { withContext(Dispatchers.Default) { estuche.actual.aBrush() } }
+    LaunchedEffect(estuche.actual.tipo, estuche.actual.rasgos) {
+        withContext(Dispatchers.Default) {
+            estuche.actual.aBrush()
+            estuche.actual.colorVisible // el del cursor: con grano hay que calcularlo una vez
+        }
+    }
 
     val ajustes = pagina.ajustes.favoritos
     if (pagina.hoja == null || !ajustes.visible || estuche.favoritos.isEmpty()) return

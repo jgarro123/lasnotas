@@ -106,7 +106,9 @@ private const val TAMANO_INICIAL = 28f
 /** El diálogo para escribir un texto y el aviso de que se está copiando una imagen. */
 @Composable
 fun DialogosObjetos(pagina: Pagina, libreta: Libreta) {
-    key(pagina.revision) { // los objetos no son estado de Compose: se releen con cada cambio
+    // Los objetos no son estado de Compose: se releen con cada cambio, pero solo con un texto abierto. Al
+    // escribir a mano esto no se entera de nada.
+    if (pagina.nuevoTexto || pagina.editandoTexto) key(pagina.revision) {
         val elegido = pagina.elegido
         val texto = elegido?.contenido as? Texto
         if (pagina.nuevoTexto) {

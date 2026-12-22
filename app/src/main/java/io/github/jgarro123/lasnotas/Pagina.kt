@@ -62,7 +62,10 @@ class Pagina : ViewModel() {
         private set
     val medidor = MedidorLapiz()
 
-    /** Cambia con cada modificación, para que la interfaz se entere. */
+    /**
+     * Cambia con cada modificación. Quien la lee se redibuja con cada trazo: solo sirve para paneles que
+     * no están a la vista mientras se escribe, nunca para la barra.
+     */
     var revision by mutableIntStateOf(0)
         private set
     private var elegida by mutableStateOf(Herramienta.LAPIZ)
@@ -135,8 +138,17 @@ class Pagina : ViewModel() {
     }
 
     val trazos: List<Trazo> get() = hoja?.trazos.orEmpty()
-    val puedeDeshacer get() = hoja?.puedeDeshacer == true
-    val puedeRehacer get() = hoja?.puedeRehacer == true
+
+    // Son estado: los botones solo se redibujan cuando cambian, no con cada trazo.
+    var puedeDeshacer by mutableStateOf(false)
+        private set
+    var puedeRehacer by mutableStateOf(false)
+        private set
+
+    private fun revisarHistorial() {
+        puedeDeshacer = hoja?.puedeDeshacer == true
+        puedeRehacer = hoja?.puedeRehacer == true
+    }
 
     /** El lienzo se suscribe aquí para redibujarse. */
     var alCambiar: (() -> Unit)? = null
@@ -155,6 +167,7 @@ class Pagina : ViewModel() {
         hoja?.consolidar() // por si se escribió algo mientras se abría la otra
         hoja = nueva
         abierto = null
+        revisarHistorial()
         revision++
         alCambiarHerramienta?.invoke()
         alCambiarHoja?.invoke()
@@ -202,6 +215,7 @@ class Pagina : ViewModel() {
         seleccion.terminar()
         en?.accion()
         seleccion.revisar()
+        revisarHistorial()
         revision++
         alCambiar?.invoke()
     }
