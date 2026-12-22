@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La única carpeta que se puede compartir. Las notas no están aquí. -->
+<paths>
+    <cache-path name="pdf" path="exportar/" />
+</paths>
