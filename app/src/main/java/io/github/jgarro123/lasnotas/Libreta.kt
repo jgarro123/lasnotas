@@ -32,6 +32,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Donde se ven las hojas del cuaderno abierto. Lo pone [abrir]. */
+    @Volatile
     private var abierta: Pagina? = null
     private var carga: CargaHojas? = null
     var aviso by mutableStateOf<String?>(null)
@@ -46,9 +47,14 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     val importacion = ImportacionPdf(app)
 
     /** No ocupa la libreta: se puede escribir mientras tanto. */
-    val paquete = ImportacionNotas(app) {
-        recibir(it)
-        abierta?.alLevantar(::rehacerTira)
+    val paquete = ImportacionNotas.de(app)
+    private val casaPaquete = object : ImportacionNotas.Casa {
+        override fun recibir(biblioteca: Biblioteca) {
+            this@Libreta.recibir(biblioteca)
+            abierta?.alLevantar(::rehacerTira)
+        }
+
+        override fun abierto() = abierta?.let(::cuadernoAbierto)
     }
     val insercion = InsercionImagen(app)
     val eleccion = EleccionImagen(app)
@@ -79,6 +85,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     private val vistas = app.getSharedPreferences("vistas", Context.MODE_PRIVATE)
 
     init {
+        paquete.casa = casaPaquete
         abrirBiblioteca()
     }
 
@@ -254,6 +261,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        if (paquete.casa === casaPaquete) paquete.casa = null // la pantalla nueva puede haberse enganchado ya
         eleccionPdf?.pdf?.close()
         super.onCleared()
     }

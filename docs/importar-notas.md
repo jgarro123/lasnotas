@@ -16,9 +16,12 @@
 | El paquete trae una versión más nueva de una hoja que aquí no se tocó | Se cambia. La anterior queda en `importadas/anteriores/` |
 | Esa hoja se cambió aquí, aunque solo sea su papel o su lugar | No se toca, y se dice |
 | El cuaderno, o su carpeta, está en la papelera | No vuelve, y se dice |
-| Una hoja, una imagen o un PDF está dañado | Ese cuaderno no entra; los demás sí |
+| Una hoja, una imagen o un PDF está dañado, o es demasiado grande para la tablet | Ese cuaderno no entra; los demás sí |
+| Trae una hoja más nueva de un cuaderno que está abierto | No se cambia mientras se mira, y se dice |
 
-Mientras se escribe, espera (`Escritura.quieta`), y trabaja en un hilo propio de prioridad mínima. La pantalla no se apaga con el inicio a la vista. No hay servicio en segundo plano: si Android cierra la app, se sigue después.
+Solo hay una importación a la vez en toda la app, aunque Android cierre la pantalla y la vuelva a crear: la nueva se engancha a la que está en marcha.
+
+Mientras se escribe, espera (`Escritura.quieta`) antes de cada archivo y de cada guardado, y trabaja en un hilo propio de prioridad mínima. La pantalla no se apaga con el inicio a la vista. No hay servicio en segundo plano: si Android cierra la app, se sigue después.
 
 ## El paquete
 
@@ -53,7 +56,7 @@ Las hojas esperan en `importacion/`, no con las demás: tras un corte, no parece
 
 Si se corta entre 2 y 3, al abrir se quitan las hojas anotadas que la biblioteca no menciona. Siguen en el paquete. Una prueba copia el disco después de cada paso, abre esa copia y repite la importación.
 
-Cada hoja se abre con `Formato.leerPagina` antes de aceptarla, y sus trazos se cuentan. Cada original se comprueba con su huella.
+Cada hoja se abre con `Formato.leerPagina` antes de aceptarla, y sus trazos se cuentan. Si aquí ya está igual, byte a byte, no se abre otra vez: por eso seguir o repetir tarda poco. Cada original se comprueba con su huella.
 
 ## La copia automática de Android
 
@@ -69,7 +72,7 @@ Admite 25 MB en total, y pasarse deja sin copia también las notas propias. Por 
 
 ## Drive
 
-Un paquete puede pasar de un giga. Lo importado **no se sube hasta tocar «Subir los importados»** en Drive, que dice cuánto ocupa. Mientras tanto, para Drive esos cuadernos no existen: tampoco los menciona la biblioteca que se sube. En cuanto se cambia algo en uno, ese cuaderno se copia entero.
+Un paquete puede pasar de un giga. Lo importado **no se sube hasta tocar «Subir los importados»** en Drive, que dice cuánto ocupa. Mientras tanto, para Drive esos cuadernos no existen: tampoco los menciona la biblioteca que se sube. En cuanto se cambia algo en uno, o se le añade una hoja, ese cuaderno se copia entero.
 
 ## Lo que queda por resolver
 
@@ -82,5 +85,6 @@ Un paquete puede pasar de un giga. Lo importado **no se sube hasta tocar «Subir
 - [ ] Escribir en otro cuaderno mientras importa: sin tirones.
 - [ ] «Dejarlo por ahora» y «Seguir». Cerrar la app a mitad y «Seguir».
 - [ ] Importarlo dos veces. Cambiar algo en una nota importada e importar otra vez.
+- [ ] En el registro (`adb logcat -s Paquete`), cuánto tarda cada tanda.
 - [ ] Con el paquete completo: cuánto tarda, abrir el inicio y guardar una hoja con la biblioteca grande.
 - [ ] Una hoja de más de 8.000 trazos: cuánto tarda en abrir y si el lápiz sigue igual.

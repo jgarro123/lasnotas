@@ -1,5 +1,6 @@
 package io.github.jgarro123.lasnotas
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -43,8 +44,21 @@ import io.github.jgarro123.lasnotas.almacen.ResumenPaquete
 /**
  * Importa un paquete de cuadernos en un hilo propio, sin ocupar la libreta: mientras tanto se puede escribir. Con
  * el lápiz en marcha, espera. Se recuerda qué archivo era hasta terminar, para seguir otro día.
+ *
+ * Una sola para toda la app: Android puede cerrar la pantalla y volver a crearla con el hilo aún en marcha, y dos a la
+ * vez se borrarían lo que cada una tiene preparado. La pantalla nueva se engancha a la que hay con [casa].
  */
-class ImportacionNotas(private val contexto: Context, private val alGuardar: (Biblioteca) -> Unit) {
+class ImportacionNotas private constructor(private val contexto: Context) {
+    /** La pantalla que está viendo los cuadernos. */
+    interface Casa {
+        fun recibir(biblioteca: Biblioteca)
+
+        /** Se llama desde el hilo que importa. */
+        fun abierto(): String?
+    }
+
+    @Volatile
+    var casa: Casa? = null
     class Marcha(val texto: String, val parte: Float?)
 
     /** Null si no hay ninguna en marcha. */
@@ -154,13 +168,22 @@ class ImportacionNotas(private val contexto: Context, private val alGuardar: (Bi
             principal.post { if (marcha != null) marcha = Marcha(texto, if (total > 0) bytes.toFloat() / total else null) }
         }
 
-        override fun alGuardar(biblioteca: Biblioteca) {
-            principal.post { this@ImportacionNotas.alGuardar(biblioteca) }
+        override fun alGuardar(biblioteca: Biblioteca, milisegundos: Long) {
+            Log.i("Paquete", "Tanda guardada en $milisegundos ms; ${biblioteca.paginas.size} hojas en total")
+            principal.post { casa?.recibir(biblioteca) }
         }
+
+        override fun enUso(cuadernoId: String) = casa?.abierto() == cuadernoId
     }
 
-    private companion object {
-        const val ARCHIVO = "archivo"
+    companion object {
+        private const val ARCHIVO = "archivo"
+
+        @SuppressLint("StaticFieldLeak") // guarda el contexto de la app, que dura lo mismo que ella
+        private var unica: ImportacionNotas? = null
+
+        @Synchronized
+        fun de(contexto: Context) = unica ?: ImportacionNotas(contexto.applicationContext).also { unica = it }
     }
 }
 

@@ -40,7 +40,7 @@ class Paquete private constructor(
                 throw PaqueteRechazado("No se pudo leer el archivo. Si está en la nube, descárgalo primero a la tablet.", e)
             }
             if (entrada?.name != INDICE) throw PaqueteRechazado("Ese archivo no es un paquete de Las notas.")
-            val datos = zip.leerTodo(MAXIMO_INDICE)
+            val datos = zip.leerTodo(MAXIMO_INDICE) ?: throw PaqueteRechazado("La lista del paquete es demasiado grande.")
             try {
                 val json = JSONObject(String(datos))
                 if (json.getString("tipo") != "paquete") throw PaqueteRechazado("Ese archivo no es un paquete de Las notas.")
@@ -86,14 +86,14 @@ class Paquete private constructor(
     }
 }
 
-/** El resto de lo que se está leyendo. Un tamaño disparatado no debe llenar la memoria. */
-internal fun InputStream.leerTodo(maximo: Int): ByteArray {
+/** El resto de lo que se está leyendo. Null si pasa de [maximo]: no debe llenar la memoria. */
+internal fun InputStream.leerTodo(maximo: Int): ByteArray? {
     val salida = java.io.ByteArrayOutputStream()
     val bloque = ByteArray(BLOQUE)
     while (true) {
         val n = read(bloque)
         if (n < 0) return salida.toByteArray()
-        if (salida.size() + n > maximo) throw IOException("Un archivo del paquete es demasiado grande.")
+        if (salida.size() + n > maximo) return null
         salida.write(bloque, 0, n)
     }
 }

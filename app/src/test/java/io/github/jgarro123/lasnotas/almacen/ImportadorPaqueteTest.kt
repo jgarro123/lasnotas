@@ -187,7 +187,7 @@ class ImportadorPaqueteTest {
         var guardados = 0
         val r = importar(paquete(*muchos), object : AvancePaquete {
             override fun cancelar() = guardados > 0
-            override fun alGuardar(biblioteca: Biblioteca) { guardados++ }
+            override fun alGuardar(biblioteca: Biblioteca, milisegundos: Long) { guardados++ }
         })
         assertEquals("Lo dejaste a medias.", r.interrumpido)
         assertEquals(20, r.completos)
@@ -330,7 +330,7 @@ class ImportadorPaqueteTest {
 
     @Test
     fun `una hoja que no cabria en la memoria no entra`() {
-        val enorme = ByteArrayOutputStream().also { s -> java.util.zip.GZIPOutputStream(s).use { g -> repeat(130) { g.write(ByteArray(1 shl 20)) } } }.toByteArray()
+        val enorme = ByteArrayOutputStream().also { s -> java.util.zip.GZIPOutputStream(s).use { g -> repeat(50) { g.write(ByteArray(1 shl 20)) } } }.toByteArray()
         val r = importar(paquete(a, b) { it["paginas/a1.json.gz"] = enorme })
         assertEquals(1, r.completos)
         assertTrue("Nota a" in r.fallidos.single())
@@ -503,5 +503,82 @@ class ImportadorPaqueteTest {
         almacen.moverPagina("a1", almacen.crearCuaderno("Mío").id)
         assertTrue(File(raiz, "paginas/a1.json.gz").exists())
         assertEquals(listOf("x", "y"), almacenDePrueba(raiz).leerTrazos("a1").map { it.id })
+    }
+
+    @Test
+    fun `un archivo que no cabe no para a los demas ni atasca el siguiente intento`() {
+        val grande = Nota("g", listOf(Hoja("g1", listOf("q"), foto = foto("enorme"))))
+        val datos = paquete(a, grande, b) { m -> m.keys.filter { "imagenes" in it && nombreDe(foto()) !in it }.forEach { m[it] = ByteArray((MAXIMO_IMAGEN + 1).toInt()) } }
+        repeat(2) {
+            val r = importar(datos)
+            assertNull(r.interrumpido)
+            assertEquals(2, r.completos)
+            assertTrue(r.fallidos.single(), "Nota g: uno de sus archivos es demasiado grande" in r.fallidos.single())
+        }
+    }
+
+    @Test
+    fun `si falta memoria al guardar una tanda se deshace, y no se atasca`() {
+        importar(paquete(a))
+        val antes = almacen.biblioteca
+        var pasos = 0
+        almacen.alDarPaso = { if (++pasos == 5) throw OutOfMemoryError() } // con las hojas ya puestas y la biblioteca sin guardar
+        val completo = paquete(Nota("a", listOf(Hoja("a1", listOf("otro"), version = 9), Hoja("a2"))), b)
+        assertThrows(OutOfMemoryError::class.java) { importar(completo) }
+        assertEquals(antes, almacen.biblioteca)
+        assertEquals(listOf("a1.json.gz"), hojas(raiz))
+        assertEquals(listOf("x", "y"), ids("a1"))
+        assertEquals(emptyList<String>(), almacenDePrueba(raiz).avisos)
+        assertTrue(importar(completo).completo)
+    }
+
+    @Test
+    fun `se espera al lapiz antes de guardar cada tanda`() {
+        val muchos = (1..45).map { Nota("n$it", listOf(Hoja("p$it", listOf("t$it")))) }.toTypedArray()
+        val orden = ArrayList<String>()
+        importar(paquete(*muchos), object : AvancePaquete {
+            override fun cancelar() = false.also { orden += "espera" }
+            override fun alGuardar(biblioteca: Biblioteca, milisegundos: Long) { orden += "guarda" }
+        })
+        val guardados = orden.indices.filter { orden[it] == "guarda" }
+        assertEquals("tres tandas y las carpetas", 4, guardados.size)
+        for (i in guardados.take(2)) assertEquals("espera", orden[i - 1])
+        assertEquals("una por archivo, otra por tanda y la del final", 45 + 2 + 1, orden.count { it == "espera" })
+    }
+
+    @Test
+    fun `al repetir no se vuelve a abrir lo que ya esta`() {
+        val basura = paquete(a) { it["paginas/a1.json.gz"] = "basura".toByteArray() }
+        importar(paquete(a))
+        // Si aquí hay los mismos bytes, no se miran por dentro: ni siquiera se nota que no son una hoja.
+        File(raiz, "importadas/a1.json.gz").writeText("basura")
+        assertEquals(emptyList<String>(), importar(basura).fallidos)
+    }
+
+    @Test
+    fun `anadir una hoja a un cuaderno importado cuenta como cambiarlo`() {
+        importar(paquete(a, b))
+        fun intactos() = almacen.biblioteca.intactos(setOf("importado-a", "importado-b"))
+        assertEquals(setOf("importado-a", "importado-b"), intactos())
+        almacen.crearPagina("importado-a")
+        assertEquals(setOf("importado-b"), intactos())
+        almacen.prepararPdf(pdf(VERTICAL, HORIZONTAL).inputStream()).use { almacen.insertarPdf(it, "importado-b", "b1", listOf(1)) }
+        assertEquals(emptySet<String>(), intactos())
+    }
+
+    @Test
+    fun `las hojas de un cuaderno abierto no se cambian por otras`() {
+        importar(paquete(a, b))
+        val nuevo = paquete(Nota("a", listOf(Hoja("a1", listOf("otro"), version = 9), Hoja("a2"))), Nota("b", listOf(Hoja("b1", listOf("w"), version = 9))))
+        var abierto = "importado-a"
+        val mirando = object : AvancePaquete { override fun enUso(cuadernoId: String) = cuadernoId == abierto }
+        val r = importar(nuevo, mirando)
+        assertEquals(listOf("x", "y"), ids("a1"))
+        assertEquals(listOf("w"), ids("b1"))
+        assertTrue(r.avisos.single(), "Nota a: estaba abierto" in r.avisos.single())
+        assertEquals(emptyList<String>(), r.editados)
+        abierto = ""
+        importar(nuevo, mirando)
+        assertEquals(listOf("otro"), ids("a1"))
     }
 }

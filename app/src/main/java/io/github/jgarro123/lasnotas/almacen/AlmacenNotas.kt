@@ -193,7 +193,7 @@ class AlmacenNotas(
     private fun crear(id: String, cuadernoId: String, posicion: Int, papel: Papel?): PaginaGuardada {
         exigirCuaderno(cuadernoId)
         val nueva = PaginaGuardada(id, cuadernoId, orden = 0, creadoEn = ahora(), papel = papel?.let { excepcion(it, cuadernoId) })
-        guardar(biblioteca.copy(paginas = biblioteca.paginas + colocar(nueva, posicion)))
+        guardar(biblioteca.copy(cuadernos = conHojasPropias(cuadernoId), paginas = biblioteca.paginas + colocar(nueva, posicion)))
         return biblioteca.paginas.getValue(nueva.id)
     }
 
@@ -336,8 +336,14 @@ class AlmacenNotas(
         val i = biblioteca.paginasDe(cuadernoId).indexOfFirst { it.id == tras }
         val posicion = if (i < 0) Int.MAX_VALUE else if (estaVacia(tras)) i else i + 1
         val nuevas = paginasDe(copia, cuales, medidas, cuadernoId, ahora())
-        guardarConPdf(copia, biblioteca.copy(paginas = biblioteca.paginas + colocar(nuevas, posicion)))
+        guardarConPdf(copia, biblioteca.copy(cuadernos = conHojasPropias(cuadernoId), paginas = biblioteca.paginas + colocar(nuevas, posicion)))
         return nuevas.first().id
+    }
+
+    /** Una hoja nueva también nace con la versión 1. En un cuaderno importado, el cambio se anota en él: ya no está intacto. */
+    private fun conHojasPropias(cuadernoId: String): Map<String, Cuaderno> {
+        val cuaderno = biblioteca.cuadernos.getValue(cuadernoId)
+        return if (cuadernoId.startsWith(IMPORTADO) && cuaderno.version <= 1) biblioteca.cuadernos + (cuadernoId to tocar(cuaderno).copy(version = 2)) else biblioteca.cuadernos
     }
 
     /** Si no se puede leer, no lo está: ante la duda se trata como escrita. */
@@ -626,7 +632,7 @@ class AlmacenNotas(
                         fichas[p.id] = p
                         if (p.versionContenido > 0) poner += p.id
                     }
-                    como == ComoEsta.RENOVAR || como == ComoEsta.REPONER -> {
+                    como == ComoEsta.RENOVAR && !tanda.enUso(p.cuadernoId) || como == ComoEsta.REPONER -> {
                         poner += p.id
                         // Si aquí se cambió su lugar o su papel, eso se queda.
                         fichas[p.id] = if (sinCambios(actual, p)) p else actual.copy(
@@ -649,7 +655,9 @@ class AlmacenNotas(
         val destinos = poner.associateWith { id -> archivoPropio(id).takeIf { it.exists() } ?: archivoImportada(id) }
         val anteriores = destinos.mapValues { (_, archivo) -> archivo.takeIf { it.exists() }?.readBytes() }
         for ((id, datos) in anteriores) if (datos != null) escribirAtomico(File(carpetaImportadas, "anteriores/$id-${huella(datos).take(12)}$PAGINA"), datos)
-        escribirAtomico(tandaEnCurso, poner.joinToString("\n").toByteArray())
+        // Si una anterior no se pudo ni deshacer, sus hojas siguen anotadas: al abrir la app se quitan las que sobren.
+        val anotadas = if (tandaEnCurso.exists()) tandaEnCurso.readLines() else emptyList()
+        escribirAtomico(tandaEnCurso, (anotadas + poner).distinct().joinToString("\n").toByteArray())
         alDarPaso()
         val estrenados = ArrayList<Pair<Documentos, String>>()
         try {
@@ -671,7 +679,7 @@ class AlmacenNotas(
                     paginas = b.paginas + fichas,
                 ),
             )
-        } catch (e: Exception) {
+        } catch (e: Throwable) { // también si falta memoria: a medias, esas hojas parecerían perdidas
             for ((id, datos) in anteriores) destinos.getValue(id).let { if (datos != null) escribirAtomico(it, datos) else it.delete() }
             estrenados.forEach { (sitio, id) -> sitio.deshacer(id) }
             tandaEnCurso.delete()
