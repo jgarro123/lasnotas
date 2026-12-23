@@ -40,6 +40,9 @@ fun Pagina.cambiarFavoritos(cambio: AjustesFavoritos.() -> AjustesFavoritos) {
 /** Lo que mide la nube a lo estrecho. */
 private val GRUESO = 54.dp
 
+/** El número del grosor: solo en el pincel elegido o, si es true, en todos los de la nube. */
+private const val MEDIDA_EN_TODOS = false
+
 /**
  * La nube: lo que el usuario marcó con la estrella, a un toque, flotando sobre la hoja. Aquí no se configura
  * nada. El asa va siempre primero: [VistaFavoritos] cuenta con eso para arrastrarla. Solo se recompone al
@@ -57,12 +60,17 @@ fun Nube(mando: Mando) {
 
     val ajustes = pagina.ajustes.favoritos
     if (pagina.hoja == null || !ajustes.visible || estuche.favoritos.isEmpty()) return
+    val escribe = pagina.herramienta == Herramienta.LAPIZ
+    val medidaActual = medidaDe(estuche.actual.grosor)
     val giro = if (ajustes.horizontal) 0f else if (ajustes.x < 0.5f) 90f else -90f
 
     @Composable
     fun asa() {
         val alTocar = { pagina.cambiarFavoritos { copy(plegada = !plegada) } }
-        if (ajustes.plegada) BotonInstrumento(estuche.actual.tipo, estuche.actual.color, "Desplegar mi nube", null, giro, GRUESO) { alTocar() }
+        if (ajustes.plegada) BotonInstrumento(
+            estuche.actual.tipo, estuche.actual.color, "Desplegar mi nube. ${estuche.actual.tipo.nombre}, grosor $medidaActual", null, giro, GRUESO,
+            medida = medidaActual,
+        ) { alTocar() }
         else Box(
             Modifier.size(BOTON).clickable(role = Role.Button, onClick = alTocar)
                 .semantics { contentDescription = "Plegar mi nube. Arrastra para moverla" },
@@ -70,6 +78,8 @@ fun Nube(mando: Mando) {
         ) {
             val largo = if (ajustes.horizontal) Modifier.size(4.dp, 22.dp) else Modifier.size(22.dp, 4.dp)
             Box(largo.background(MaterialTheme.colorScheme.outline, CircleShape))
+            // Se escribe con uno que no está en la nube, por ejemplo tras cambiarle el grosor a un favorito.
+            if (escribe && !estuche.actualEsFavorito) Medida(medidaActual, estuche.actual.color, Modifier.align(Alignment.BottomCenter))
         }
     }
 
@@ -77,9 +87,15 @@ fun Nube(mando: Mando) {
     fun lista() = estuche.favoritos.forEach { favorito ->
         val nombre = estuche.nombreDe(favorito)
         when (favorito) {
-            is AjustePincel -> BotonInstrumento(
-                favorito.tipo, favorito.color, nombre, pagina.herramienta == Herramienta.LAPIZ && favorito == estuche.actual, giro, GRUESO,
-            ) { mando.usar(favorito) }
+            is AjustePincel -> {
+                val elegido = escribe && favorito == estuche.actual
+                val medida = medidaDe(favorito.grosor)
+                // Uno propio se llama como quiso el usuario, sin su grosor.
+                val completo = if (nombre.endsWith(medida)) nombre else "$nombre, grosor $medida"
+                BotonInstrumento(
+                    favorito.tipo, favorito.color, completo, elegido, giro, GRUESO, medida = medida.takeIf { elegido || MEDIDA_EN_TODOS },
+                ) { mando.usar(favorito) }
+            }
             is Tinta -> Muestra(nombre, favorito.color, elegida = false) { mando.usar(favorito) }
             is Util -> BotonUtil(mando, favorito, giro, GRUESO) { mando.usar(favorito, it) }
         }

@@ -172,7 +172,7 @@ private fun BotonRueda(alTocar: () -> Unit) = Box(
 @Composable
 private fun Grosor(pagina: Pagina) {
     val actual = pagina.estuche.actual
-    val lectura = "%.1f".format(actual.grosor)
+    val lectura = medidaDe(actual.grosor)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Slider(
             actual.grosor, { pagina.estuche = pagina.estuche.retocar(grosor = it) },

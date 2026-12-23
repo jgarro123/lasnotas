@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -54,11 +56,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -82,8 +86,8 @@ private fun Boton(
     estado: String?,
     alterna: Boolean,
     medida: DpSize,
-    /** Dónde va la raya que lo señala: del lado contrario a la hoja. */
-    raya: Alignment,
+    /** El aro que señala lo elegido. No hace falta donde ya se nota de otra forma. */
+    aro: Boolean,
     alTocar: (Int) -> Unit,
     contenido: @Composable BoxScope.() -> Unit,
 ) = Rotulo(nombre) {
@@ -104,11 +108,9 @@ private fun Boton(
         },
         contentAlignment = Alignment.Center,
     ) {
+        // Sin color, para que no parezca una tinta. Es el mismo del color elegido en la paleta.
+        if (aro && elegido == true) Box(Modifier.size(38.dp).border(2.dp, LocalContentColor.current, CircleShape))
         contenido()
-        if (elegido == true) {
-            val acostada = raya == Alignment.BottomCenter
-            Box(Modifier.align(raya).size(if (acostada) DpSize(26.dp, 3.dp) else DpSize(3.dp, 26.dp)).background(ESMERALDA, CircleShape))
-        }
     }
 }
 
@@ -119,14 +121,15 @@ fun BotonIcono(
     activo: Boolean = true,
     tinta: Color = Color.Unspecified,
     alTocar: (Int) -> Unit,
-) = Boton(nombre, activo, null, null, false, DpSize(BOTON, BOTON), Alignment.BottomCenter, alTocar) {
+) = Boton(nombre, activo, null, null, false, DpSize(BOTON, BOTON), aro = false, alTocar) {
     val color = tinta.takeOrElse { LocalContentColor.current }
     Icon(icono, null, tint = if (activo) color else color.copy(alpha = 0.38f))
 }
 
 /**
- * Un pincel con su color o, sin [tipo], el borrador. Asoma la punta y, elegido, sale un poco más. [giro]: 0 de
+ * Un pincel con su color o, sin [tipo], el borrador. Asoma la punta y, elegido, sale bastante más. [giro]: 0 de
  * pie, 90 con la punta a la derecha y -90 a la izquierda. [grueso]: lo que mide la barra que lo contiene.
+ * [medida]: el número que lleva abajo, si lleva.
  */
 @Composable
 fun BotonInstrumento(
@@ -137,17 +140,36 @@ fun BotonInstrumento(
     giro: Float = 0f,
     grueso: Dp = BOTON,
     estado: String? = null,
+    medida: String? = null,
     alTocar: (Int) -> Unit,
 ) {
-    val raya = if (giro == 0f) Alignment.BottomCenter else if (giro > 0) Alignment.CenterStart else Alignment.CenterEnd
-    val medida = if (giro == 0f) DpSize(BOTON, grueso) else DpSize(grueso, BOTON)
-    Boton(nombre, true, elegido, estado, false, medida, raya, alTocar) {
+    val espacio = if (giro == 0f) DpSize(BOTON, grueso) else DpSize(grueso, BOTON)
+    Boton(nombre, true, elegido, estado, false, espacio, aro = false, alTocar) {
         // Cuánto baja su centro respecto al del botón para que la punta quede a esa distancia del borde.
-        val baja = (if (elegido == true) 4.dp else 10.dp) + MEDIDA_INSTRUMENTO.height / 2 - grueso / 2
+        val baja = (if (elegido == true) 2.dp else 10.dp) + MEDIDA_INSTRUMENTO.height / 2 - grueso / 2
         val sitio = if (giro == 0f) Modifier.offset(y = baja) else Modifier.offset(x = if (giro > 0) -baja else baja)
         Instrumento(tipo, color, sitio.rotate(giro).requiredSize(MEDIDA_INSTRUMENTO))
+        if (medida != null) Medida(medida, color, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+/**
+ * Un grosor en pequeño, sobre el [color] de su tinta, que con la nube acostada queda debajo. En blanco o en
+ * negro, lo que se lea mejor. No crece con la letra de Android, porque la nube tampoco: el lector de pantalla
+ * ya lo dice.
+ */
+@Composable
+internal fun Medida(texto: String, color: Int, modifier: Modifier = Modifier) {
+    val tinta = opaco(color)
+    val letra = if (contraste(tinta, 0xFFFFFFFF.toInt()) >= 4.5f) Color.White else Color.Black
+    val tamano = with(LocalDensity.current) { 10.dp.toSp() }
+    Box(modifier.height(13.dp).background(Color(tinta), CircleShape).padding(horizontal = 4.dp), Alignment.Center) {
+        Text(texto, color = letra, fontSize = tamano, lineHeight = tamano, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/** Como en el panel de grosor. */
+internal fun medidaDe(grosor: Float) = "%.1f".format(grosor)
 
 /** El icono de cada herramienta. Null si se dibuja de otra forma: ver [CaraUtil]. */
 private val Util.icono: ImageVector?
@@ -185,15 +207,14 @@ fun CaraUtil(util: Util, color: Int) = when (util) {
 fun BotonUtil(mando: Mando, util: Util, giro: Float = 0f, grueso: Dp = BOTON, estado: String? = null, alTocar: (Int) -> Unit) {
     val elegido = mando.estado(util)
     val color = mando.pagina.estuche.actual.color
-    if (util == Util.BORRADOR) return BotonInstrumento(null, 0, util.nombre, elegido, giro, grueso, estado, alTocar)
-    val raya = if (giro == 0f) Alignment.BottomCenter else if (giro > 0) Alignment.CenterStart else Alignment.CenterEnd
+    if (util == Util.BORRADOR) return BotonInstrumento(null, 0, util.nombre, elegido, giro, grueso, estado, alTocar = alTocar)
     val nombre = when (util) {
         Util.COLOR -> "Color: ${nombreDeColor(color)}"
-        Util.GROSOR -> "Grosor: %.1f".format(mando.pagina.estuche.actual.grosor)
+        Util.GROSOR -> "Grosor: ${medidaDe(mando.pagina.estuche.actual.grosor)}"
         else -> util.nombre
     }
     val medida = if (giro == 0f) DpSize(BOTON, grueso) else DpSize(grueso, BOTON)
-    Boton(nombre, true, elegido, estado, util == Util.ZOOM || util == Util.DEDO, medida, raya, alTocar) { CaraUtil(util, color) }
+    Boton(nombre, true, elegido, estado, util == Util.ZOOM || util == Util.DEDO, medida, aro = true, alTocar) { CaraUtil(util, color) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
