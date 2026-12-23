@@ -233,11 +233,23 @@ class NotaEnlazadaTest {
     }
 
     @Test fun `un cuaderno que acaba en un PDF propone la ultima hoja que no lo es`() {
-        val blanca = enlazar()
-        almacen.prepararPdf(pdf(VERTICAL, VERTICAL).inputStream()).use { almacen.insertarPdf(it, general, blanca, listOf(0, 1)) }
+        val escrita = enlazar()
+        almacen.anotar(escrita, agregar(trazo("a")))
+        ponerPdfTras(escrita)
         assertTrue(almacen.biblioteca.paginasDe(general).last().fondo != null)
-        assertEquals(blanca, enlazar())
+        assertEquals(escrita, enlazar())
     }
+
+    @Test fun `un PDF puesto en una hoja vacia la deja al final, y ahi va el enlace`() {
+        val vacia = enlazar()
+        ponerPdfTras(vacia)
+        assertEquals(listOf(true, true, false), almacen.biblioteca.paginasDe(general).map { it.fondo != null })
+        assertEquals(vacia, almacen.biblioteca.paginasDe(general).last().id)
+        assertEquals(vacia, enlazar())
+    }
+
+    private fun ponerPdfTras(hoja: String) =
+        almacen.prepararPdf(pdf(VERTICAL, VERTICAL).inputStream()).use { almacen.insertarPdf(it, general, hoja, listOf(0, 1)) }
 
     @Test fun `un enlace borrado se puede volver a pedir`() {
         val pagina = enlazar()

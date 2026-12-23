@@ -437,21 +437,22 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     private val pinturaSenal by lazy {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = COLOR_SENAL
-        }
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     }
 
+    /** Una línea vino con un borde claro: se ve en una hoja blanca y en una negra, sin parecer tinta de un color elegido. */
     private fun dibujarSenal(canvas: Canvas, senal: Pagina.Senal) {
         if (senal.paginaId != pagina.hoja?.paginaId) return
         val dp = mesa.dp
         val aire = 5 * dp
         val l = senal.donde
-        pinturaSenal.strokeWidth = 3 * dp
         canvas.save()
         canvas.concat(aVista)
-        canvas.drawRoundRect(l.izquierda - aire, l.arriba - aire, l.derecha + aire, l.abajo + aire, 12 * dp, 12 * dp, pinturaSenal)
+        for ((grosor, tono) in listOf(6f to Enlace.FONDO, 2.5f to Enlace.TINTA)) {
+            pinturaSenal.strokeWidth = grosor * dp
+            pinturaSenal.color = tono
+            canvas.drawRoundRect(l.izquierda - aire, l.arriba - aire, l.derecha + aire, l.abajo + aire, 12 * dp, 12 * dp, pinturaSenal)
+        }
         canvas.restore()
     }
 
@@ -1082,9 +1083,6 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
         /** Lo que hay que esperar después del lápiz para que un toque lleve al libro. */
         const val CALMA_ENLACE = 1000L
-
-        /** El esmeralda de lo elegido: ver `Tema.kt`. */
-        const val COLOR_SENAL = 0xFF048464.toInt()
     }
 }
 

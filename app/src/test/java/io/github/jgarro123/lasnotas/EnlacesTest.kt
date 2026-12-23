@@ -153,6 +153,13 @@ class EnlacesTest {
         assertEquals(44f, (nuevo.contenido as Enlace).tamano, 0.05f)
     }
 
+    /** La señal lleva los dos colores de la etiqueta: uno se distingue en una hoja blanca y el otro en una negra. */
+    @Test fun laSenalSeDistingueEnCualquierHoja() {
+        for (hoja in listOf(0xFFFFFFFF.toInt(), 0xFFFFFAEE.toInt(), 0xFF808080.toInt(), 0xFF202020.toInt(), 0xFF000000.toInt())) {
+            assertTrue("%08X".format(hoja), maxOf(contraste(Enlace.TINTA, hoja), contraste(Enlace.FONDO, hoja)) >= 3f)
+        }
+    }
+
     @Test fun seRecuerdaConQueEnlaceSeAbrioAunqueSeCierreLaApp() {
         fun pedida(vararg extra: Pair<String, String>) = PeticionNota.leer(1, false, (mapOf(
             "tipo" to "general", "cuadernoId" to "milector-general-libro-1", "libroId" to "libro-1", "libro" to "El Quijote", "nombre" to "Notas",
