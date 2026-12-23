@@ -72,6 +72,16 @@ class ReglasLapizTest {
         assertFalse(Regex("invalidate\\(|redibujar").containsMatchIn(funcion("LienzoView.kt", "onHoverEvent")))
     }
 
+    /**
+     * Qué bloques se ven lo decide Android con la caja de cada uno. Si lo decidiera la app al dibujar, al arrastrar o
+     * ampliar podría ir por detrás y faltaría tinta: todos se entregan siempre.
+     */
+    @Test fun todosLosBloquesSeEntreganAlDibujar() {
+        val capa = codigo("CapaHoja.kt")
+        assertTrue("for (bloque in bloques) canvas.drawRenderNode(bloque.nodo)" in capa)
+        assertTrue("clipToBounds = caja != null" in capa)
+    }
+
     /** Cambiar de hoja al apoyar el lápiz no lee el disco, no redibuja y no avisa a la interfaz hasta levantarlo. */
     @Test fun apoyarElLapizEnOtraHojaNoCuestaNada() {
         for (nombre in listOf("apoyarEn", "cambiarActiva")) {

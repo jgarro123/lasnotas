@@ -15,7 +15,7 @@ Dos reglas por encima de todas: **nada añade trabajo mientras el lápiz se muev
 | Pasa a la hoja | Ink entrega juntos los trazos seguidos. Se añaden, se anotan en el historial, se encarga el guardado y se redibuja la hoja una vez | `onStrokesFinished`, `Pagina.agregar` |
 | Se guarda | En otro hilo, con la prioridad mínima | `SesionPagina` |
 
-La tinta reciente la dibuja ink por una vía directa a la pantalla, sin esperar al resto de la app. Pero la prepara el mismo hilo de Android que dibuja todo lo demás: **si algo hace redibujar la hoja o la barra, la tinta puede esperar su turno**. Esto es conocimiento general de Android, no una medida nuestra. Redibujar la hoja cuesta más cuanto más llena está, porque la tarjeta gráfica repite todos sus trazos.
+La tinta reciente la dibuja ink por una vía directa a la pantalla, sin esperar al resto de la app. Pero la prepara el mismo hilo de Android que dibuja todo lo demás: **si algo hace redibujar la hoja o la barra, la tinta puede esperar su turno**. Esto es conocimiento general de Android, no una medida nuestra. Redibujar la hoja cuesta más cuanto más llena está, porque la tarjeta gráfica repite todos los trazos que se ven.
 
 ## Reglas
 
@@ -44,13 +44,22 @@ Las hojas van una debajo de otra (`Tira`), y cada una tiene su capa (`CapaHoja`)
 
 **Sin medir en la tablet.** Hay que comparar con la 0.11.0: retraso con dos hojas llenas a la vista, primer trazo al pasar de una a otra y memoria en un PDF largo. Al bajar deprisa hacia una hoja muy llena puede haber un tirón la primera vez que aparece.
 
+### Las hojas muy llenas
+
+- **Lo que queda fuera de la pantalla se salta por bloques** de 100 trazos: cada uno lleva su caja (`cajaDe`), y Android descarta el que no la tiene a la vista. La app los entrega siempre todos, así que no puede faltar tinta por ir atrasada al arrastrar o ampliar. Si de un trazo no se sabe dónde acaba, su bloque se dibuja siempre.
+- La caja también recorta: tiene que caber el trazo entero, con 32 píxeles de holgura. Lo comprueba `RepartoTest`.
+- **Con la hoja entera a la vista no se gana nada.** La primera vez que aparece, además, hay que grabar todos sus bloques.
+- **Las páginas de un cuaderno** se reparten una vez por cada biblioteca, en el hilo del disco (`Biblioteca.preparada`).
+
+**Sin medir en la tablet:** en una hoja de 8.655 trazos, retraso, «Al apoyar» y arrastre, acercada y entera; cuánto tarda en aparecer; y un guardado con 5.500 páginas (en el PC, 63 ms).
+
 ### Las hojas ampliadas
 
 `Colocacion` dice dónde cae cada hoja. Cuenta desde el 0,0 del **original**, no desde el borde de la hoja: si se confunden, el trazo cae desplazado (`ColocacionTest`).
 
 - **El PDF no gasta más:** su imagen cubre solo el original. Entre todas las hojas cargadas, 24 millones de píxeles (96 MB).
 - **Las guías se graban una vez** si son muchas (`PapelLienzo`), y Android descarta las bandas que no se ven.
-- **Tope de 6.000.000 de unidades cuadradas por hoja**, unas 4,2 hojas A4: los trazos que quedan fuera de la pantalla también se dibujan.
+- **Tope de 6.000.000 de unidades cuadradas por hoja**, unas 4,2 hojas A4: vista entera, se dibuja todo lo que tenga.
 - **El tope lateral es el mismo en todo el cuaderno:** si dependiera de la hoja que se ve, al bajar saltaría de lado.
 - **En la mesa no empieza un trazo.** Es una comparación al apoyar; por punto no se mira nada.
 

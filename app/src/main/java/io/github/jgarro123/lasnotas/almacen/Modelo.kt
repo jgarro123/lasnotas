@@ -135,8 +135,19 @@ data class Biblioteca(
     fun cuadernosEn(carpetaId: String?) = cuadernos.values
         .filter { it.carpetaId == carpetaId && it.borradoEn == null }.sortedBy { it.nombre.lowercase() }
 
-    fun paginasDe(cuadernoId: String) = paginas.values
-        .filter { it.cuadernoId == cuadernoId && it.borradoEn == null }.sortedWith(compareBy({ it.orden }, { it.id }))
+    /**
+     * Las de cada cuaderno, en orden. Como nada cambia aquí dentro, se reparten una sola vez: con miles de páginas,
+     * recorrerlas en cada consulta se notaría al pasar de una hoja a otra.
+     */
+    private val porCuaderno by lazy {
+        paginas.values.filter { it.borradoEn == null }.groupBy { it.cuadernoId }
+            .mapValues { (_, suyas) -> suyas.sortedWith(compareBy({ it.orden }, { it.id })) }
+    }
+
+    fun paginasDe(cuadernoId: String): List<PaginaGuardada> = porCuaderno[cuadernoId].orEmpty()
+
+    /** Hace ya ese reparto, en el hilo que la crea: así la interfaz no lo paga nunca. */
+    internal fun preparada() = also { porCuaderno }
 
     /** Sin los de [cuadernos] que siguen tal como llegaron. Al cambiar algo en uno, su ficha o la de su hoja sube de versión. */
     fun sinIntactos(cuadernos: Set<String>): Biblioteca {
