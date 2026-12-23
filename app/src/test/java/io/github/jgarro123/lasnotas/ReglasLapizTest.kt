@@ -140,6 +140,18 @@ class ReglasLapizTest {
         assertTrue("if (!frenaba) elegirEn(x, y)" in codigo("LienzoView.kt"))
     }
 
+    /** Un punto sobre una «i» no puede sacar de la hoja: los enlaces solo los sigue un dedo, y no justo después del lápiz. */
+    @Test fun elLapizNuncaSigueUnEnlace() {
+        val lienzo = codigo("LienzoView.kt")
+        assertEquals(1, Regex("alSeguirEnlace\\(").findAll(lienzo).count())
+        assertTrue("if (!gestos.lapizCerca(SystemClock.uptimeMillis(), CALMA_ENLACE)) alSeguirEnlace(enlace)" in funcion("LienzoView.kt", "elegirEn"))
+        // Solo se llega ahí desde los gestos, que no ven al lápiz.
+        assertEquals(2, Regex("(?<!fun )elegirEn\\(").findAll(lienzo).count())
+        assertFalse("seguirEnlace" in codigo("Objetos.kt"))
+        assertFalse("Runnable" in funcion("LienzoView.kt", "alBajar"))
+        assertTrue("if (!tomaObjeto) return esperarSostenido()" in funcion("LienzoView.kt", "alBajar"))
+    }
+
     /** Las cuentas del medidor no se hacen mientras se escribe. */
     @Test fun elPanelDelMedidorEsperaALaPausa() {
         val panel = funcion("Interfaz.kt", "PanelMedidor")

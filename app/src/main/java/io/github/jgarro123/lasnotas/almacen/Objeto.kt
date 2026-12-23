@@ -92,6 +92,7 @@ class Objeto(val json: String) {
         contenido = when (datos.optString("tipo")) {
             IMAGEN -> datos.optString("imagen").takeIf(Imagen::esNombre)?.let { Imagen(it, recorte) }
             TEXTO -> leerTexto(datos)
+            ENLACE -> leerEnlace(datos)
             else -> null
         }
         val entero = leerMarco(datos)
@@ -125,6 +126,7 @@ class Objeto(val json: String) {
     private companion object {
         const val IMAGEN = "imagen"
         const val TEXTO = "texto"
+        const val ENLACE = "enlace"
         const val GRADOS = (180 / Math.PI).toFloat()
 
         fun JSONObject.escribir(orden: Long, marco: Recuadro?, contenido: Contenido?): JSONObject {
@@ -143,6 +145,8 @@ class Objeto(val json: String) {
                 }
                 is Texto -> put("tipo", TEXTO).put("texto", contenido.texto).put("tamano", centesimas(contenido.tamano))
                     .put("color", Formato.color(contenido.color))
+                is Enlace -> put("tipo", ENLACE).put("enlaceId", contenido.enlaceId).put("libroId", contenido.libroId)
+                    .put("texto", contenido.texto).put("tamano", centesimas(contenido.tamano))
                 null -> Unit
             }
             return this
@@ -171,6 +175,9 @@ class Objeto(val json: String) {
             val tamano = j.optDouble("tamano").toFloat().takeIf { it.isFinite() } ?: return null
             return Texto(texto, tamano.coerceIn(Texto.TAMANOS), Formato.leerColor(j) ?: 0xFF000000.toInt())
         }
+
+        fun leerEnlace(j: JSONObject): Enlace? =
+            Enlace.de(j.optString("enlaceId"), j.optString("libroId"), j.optString("texto"), j.optDouble("tamano", Enlace.TAMANO.toDouble()).toFloat())
 
         fun millonesimas(v: Float) = (v * 1_000_000.0).roundToInt() / 1_000_000.0
 

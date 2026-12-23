@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.PointerIcon
@@ -25,6 +26,7 @@ import androidx.ink.authoring.latency.LatencyData
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
+import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Lado
 import kotlin.math.abs
 
@@ -141,6 +143,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
      * herramientas: al escribir no se llama nunca.
      */
     var alMoverMarco: (RectF?) -> Unit = {}
+
+    /** Se tocó con el dedo un enlace al libro. El lápiz nunca los sigue: escribe encima. */
+    var alSeguirEnlace: (Enlace) -> Unit = {}
     private val esquinas = FloatArray(8)
     private val mesaColor = colorMesa(
         resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
@@ -203,6 +208,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         pagina.alActivar = ::cambiarActiva
         pagina.alCambiarTira = ::revisarCapas
         pagina.alAmpliar = ::mostrarLado
+        pagina.alSenalar = ::mostrarSenal
         sitio.poner(pagina.tira, pagina.hoja?.paginaId)
         if (width > 0) {
             actualizarMatrices()
@@ -217,8 +223,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         pagina.alActivar = null
         pagina.alCambiarTira = null
         pagina.alAmpliar = null
+        pagina.alSenalar = null
         pagina.levantado()
         detener()
+        removeCallbacks(sostener)
+        removeCallbacks(apagarSenal)
         removeCallbacks(nitidez)
         capas.forEach { it.vaciar() }
         deseadas = emptyList()
@@ -229,7 +238,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w == 0 || h == 0) return
-        if (w != oldw) return encuadrar()
+        if (w != oldw) {
+            encuadrar()
+            return mostrarSenal() // la petición pudo llegar antes de saber cuánto mide la pantalla
+        }
         // Si solo cambia el alto (por ejemplo, aparece un aviso arriba), se conserva la ampliación.
         actualizarMatrices()
         alQuedarQuieto()
@@ -402,6 +414,47 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         alQuedarQuieto(soloSeMovio = true)
     }
 
+    // --- Señalar algo ---
+
+    private val apagarSenal = Runnable {
+        pagina.alLevantar {
+            pagina.apagarSenal()
+            invalidate()
+        }
+    }
+
+    /** Lleva la hoja hasta lo señalado. Con el lápiz apoyado no se mueve nada. */
+    private fun mostrarSenal() {
+        val senal = pagina.senal ?: return
+        if (puntero != NINGUNO || width == 0 || sitio.indice < 0 || senal.paginaId != pagina.hoja?.paginaId) return
+        detener()
+        sitio.acercar(senal.donde.arriba)
+        recienEncuadrada = false
+        actualizarMatrices()
+        alQuedarQuieto()
+        removeCallbacks(apagarSenal)
+        postDelayed(apagarSenal, DURA_SENAL)
+    }
+
+    private val pinturaSenal by lazy {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = COLOR_SENAL
+        }
+    }
+
+    private fun dibujarSenal(canvas: Canvas, senal: Pagina.Senal) {
+        if (senal.paginaId != pagina.hoja?.paginaId) return
+        val dp = mesa.dp
+        val aire = 5 * dp
+        val l = senal.donde
+        pinturaSenal.strokeWidth = 3 * dp
+        canvas.save()
+        canvas.concat(aVista)
+        canvas.drawRoundRect(l.izquierda - aire, l.arriba - aire, l.derecha + aire, l.abajo + aire, 12 * dp, 12 * dp, pinturaSenal)
+        canvas.restore()
+    }
+
     /** Las barras tapan otra parte del lienzo. Nunca mueve la hoja mientras se escribe. */
     fun margenes(arriba: Int, abajo: Int) {
         if (arriba.toFloat() == sitio.margenArriba && abajo.toFloat() == sitio.margenAbajo) return
@@ -494,7 +547,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         } else if (!escribeElDedo(evento, i)) {
             frenaba = deslizaba
             tomaObjeto = !deslizaba && agarraElDedo(evento, i) // frenar la hoja no es tocar lo elegido
-            if (!tomaObjeto) return
+            if (!tomaObjeto) return esperarSostenido()
         }
         val senal = if (esLapiz) senalDe(evento, i) else Senal.NADA
         creida = filtro.creer(senal, evento.eventTime)
@@ -642,12 +695,29 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         return false
     }
 
-    /** Elige la imagen o el texto que haya ahí, en cualquier hoja a la vista, o suelta lo elegido. Solo al levantar un dedo. */
-    private fun elegirEn(x: Float, y: Float) {
+    private val sostener = Runnable { gestos.sostener(SystemClock.uptimeMillis()) }
+
+    /** Solo con un dedo que no escribe: el lápiz no pone en marcha ningún reloj. */
+    private fun esperarSostenido() {
+        removeCallbacks(sostener)
+        postDelayed(sostener, Gestos.SOSTENER)
+    }
+
+    /**
+     * Elige la imagen, el texto o el enlace que haya ahí, en cualquier hoja a la vista, o suelta lo elegido. Un toque
+     * breve en un enlace no lo elige: lo sigue, salvo que el lápiz acabe de escribir, porque pudo ser la mano. Solo con un dedo.
+     */
+    private fun elegirEn(x: Float, y: Float, sostenido: Boolean = false) {
         if (pagina.tecleando) return
         val (i, punto) = sitio.hojaEn(x, y) ?: return soltarElegido()
         val hoja = pagina.cargadas[sitio.tira.hojas[i].id]
         val tocado = hoja?.objetos?.en(punto.x, punto.y, densidad / sitio.escalaDe(i)) ?: return soltarElegido()
+        val enlace = tocado.contenido as? Enlace
+        if (enlace != null && !sostenido) {
+            soltarElegido()
+            if (!gestos.lapizCerca(SystemClock.uptimeMillis(), CALMA_ENLACE)) alSeguirEnlace(enlace)
+            return
+        }
         if (hoja !== pagina.hoja) pagina.activar(hoja)
         pagina.seleccion.quitar()
         pagina.objetoElegido = tocado.id
@@ -828,6 +898,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     override fun onDrawForeground(canvas: Canvas) {
         super.onDrawForeground(canvas)
+        pagina.senal?.let { dibujarSenal(canvas, it) }
         val utensilio = utensilioVisible ?: return
         canvas.save()
         canvas.concat(aVista)
@@ -967,6 +1038,12 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             if (!frenaba) elegirEn(x, y)
         }
 
+        override fun sostenido(x: Float, y: Float) {
+            if (frenaba) return
+            elegirEn(x, y, sostenido = true)
+            if (pagina.objetoElegido != null) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+
         override fun toque(dedos: Int) {
             if (dedos == 2 && pagina.puedeDeshacer) pagina.deshacer()
             if (dedos == 3 && pagina.puedeRehacer) pagina.rehacer()
@@ -1001,6 +1078,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         // Milisegundos antes de volver a dibujar nítido: tras un gesto, y tras usar el lápiz.
         const val ESPERA_QUIETA = 80L
         const val ESPERA_LAPIZ = 600L
+        const val DURA_SENAL = 2500L
+
+        /** Lo que hay que esperar después del lápiz para que un toque lleve al libro. */
+        const val CALMA_ENLACE = 1000L
+
+        /** El esmeralda de lo elegido: ver `Tema.kt`. */
+        const val COLOR_SENAL = 0xFF048464.toInt()
     }
 }
 

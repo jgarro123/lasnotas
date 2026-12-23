@@ -21,6 +21,9 @@ interface RespuestaGestos {
 
     /** Un toque breve y quieto con un solo dedo. No llega si el dedo escribe. */
     fun toqueDeUno(x: Float, y: Float) {}
+
+    /** Un dedo quieto sigue apoyado. Tampoco llega si el dedo escribe. */
+    fun sostenido(x: Float, y: Float) {}
 }
 
 /**
@@ -62,7 +65,7 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
     private var vistoLapiz = Long.MIN_VALUE / 2
 
     /** El lápiz escribe, o acaba de estar encima: lo que toque ahora la pantalla es la mano. */
-    fun lapizCerca(t: Long) = t - vistoLapiz < CALMA_LAPIZ
+    fun lapizCerca(t: Long, calma: Long = CALMA_LAPIZ) = t - vistoLapiz < calma
 
     /** El lápiz toca la pantalla o se acerca a ella: le gana a los dedos. */
     fun lapiz(t: Long) {
@@ -122,6 +125,13 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         tomarReferencia() // desde aquí: sin el salto de lo recorrido mientras se decidía
         respuesta.empezar()
         return true
+    }
+
+    /** Llamar cuando pase [SOSTENER] desde que se apoyó un dedo. No hace nada si se movió, se levantó o llegó el lápiz. */
+    fun sostener(t: Long) {
+        if (!puedeSerToque || fase != Fase.ESPERA || !unDedoMueve || dedos.size != 1 || t - primerToque < SOSTENER) return
+        puedeSerToque = false
+        respuesta.sostenido(dedos[0].x, dedos[0].y)
     }
 
     /** [cancelado]: Android decidió que ese contacto era la palma. */
@@ -190,6 +200,7 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         const val ENTRE_DEDOS = 150L
         const val DURA_TOQUE = 300L
         const val CALMA_LAPIZ = 400L
+        const val SOSTENER = 450L
         const val RECIENTE = 300L
         const val VENTANA_VELOCIDAD = 100L
         const val MINIMO_VELOCIDAD = 15L

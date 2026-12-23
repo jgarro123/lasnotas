@@ -28,8 +28,9 @@ import java.util.concurrent.locks.ReentrantLock
  * se comprueba quién llama en cada consulta y en cada imagen. No permite cambiar nada.
  *
  * ```
- * /notas                        cuadernoId, estado, marca        extras: contrato, instalacionId
+ * /notas                        cuadernoId, estado, marca        extras: contrato, instalacionId, funciones
  * /notas/{cuadernoId}           paginaId, marca, escrita, estado
+ * /notas/{cuadernoId}/enlaces   enlaceId, paginaId, izquierda, arriba, ancho, alto, estado
  * /paginas/{paginaId}?ancho=…   la imagen, o FileNotFoundException("ocupada")
  * ```
  *
@@ -53,6 +54,7 @@ class ProveedorLector : ContentProvider() {
                     extras = Bundle().apply {
                         putInt("contrato", CONTRATO)
                         putString("instalacionId", almacen.dispositivoId)
+                        putString("funciones", FUNCIONES)
                     }
                 }
             }
@@ -60,6 +62,13 @@ class ProveedorLector : ContentProvider() {
                 MatrixCursor(arrayOf("paginaId", "marca", "escrita", "estado")).apply {
                     EscaparateLector(almacen).hojas(partes[1]).forEach {
                         addRow(arrayOf<Any>(it.paginaId, it.marca, if (it.escrita) 1 else 0, estado(it.enPapelera)))
+                    }
+                }
+            }
+            partes.size == 3 && partes[0] == "notas" && partes[2] == "enlaces" -> enOrden { almacen ->
+                MatrixCursor(arrayOf("enlaceId", "paginaId", "izquierda", "arriba", "ancho", "alto", "estado")).apply {
+                    EscaparateLector(almacen).enlaces(partes[1]).forEach {
+                        addRow(arrayOf<Any>(it.enlaceId, it.paginaId, it.izquierda, it.arriba, it.ancho, it.alto, estado(it.enPapelera)))
                     }
                 }
             }
@@ -144,6 +153,9 @@ class ProveedorLector : ContentProvider() {
 
     private companion object {
         const val OCUPADA = "ocupada"
+
+        /** Lo añadido sin cambiar de contrato, separado por comas. */
+        const val FUNCIONES = "enlaces"
         const val ANCHO_INICIAL = 1600
         val ANCHOS = 200..2400
         const val CALIDAD = 85

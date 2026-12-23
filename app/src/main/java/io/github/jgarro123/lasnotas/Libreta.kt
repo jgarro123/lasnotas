@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
+import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.MAXIMO_PAGINAS
 import io.github.jgarro123.lasnotas.almacen.Lado
 import io.github.jgarro123.lasnotas.almacen.NotaPedida
@@ -21,6 +22,7 @@ import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.SinContenido
+import io.github.jgarro123.lasnotas.almacen.abrirConEnlace
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -73,7 +75,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     // --- Notas de MI lector ---
 
-    enum class Motivo { DESAPARECIDA, EN_PAPELERA, CARPETA_EN_PAPELERA }
+    enum class Motivo { DESAPARECIDA, EN_PAPELERA, CARPETA_EN_PAPELERA, HOJA_EN_PAPELERA }
     class Pregunta(val peticion: PeticionNota, val motivo: Motivo, internal val pagina: Pagina, internal val crear: Boolean)
     private class Pedido(val peticion: PeticionNota, val pagina: Pagina, val crear: Boolean = false, val restaurar: Boolean = false)
 
@@ -148,24 +150,69 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         pedido = null
         pregunta = null
         val id = p.peticion.cuadernoId
+        val enlace = p.peticion.enlace
         origenes.recordar(p.peticion)
         atendidas++
         // Si ya está abierta se queda como está, en la misma página y con su «Deshacer».
-        if (cuadernoAbierto(p.pagina) == id) {
+        if (cuadernoAbierto(p.pagina) == id && enlace == null) {
             desdeLector = id
             return
         }
         dejar(p.pagina) {
-            enDisco({ it.abrirNota(p.peticion, p.crear, p.restaurar) }) { resultado ->
+            enDisco({ it.abrirConEnlace(p.peticion, p.crear, p.restaurar) }) { resultado ->
                 when (resultado) {
                     is NotaPedida.Lista -> {
                         desdeLector = id
-                        abrir(p.pagina) { dondeSeDejo(it.biblioteca, id) ?: resultado.paginaId }
+                        if (enlace == null) abrir(p.pagina) { dondeSeDejo(it.biblioteca, id) ?: resultado.paginaId }
+                        else llevarAlEnlace(p, resultado.paginaId, enlace)
                     }
                     is NotaPedida.EnPapelera ->
                         pregunta = Pregunta(p.peticion, if (resultado.nueva) Motivo.CARPETA_EN_PAPELERA else Motivo.EN_PAPELERA, p.pagina, p.crear)
+                    NotaPedida.HojaEnPapelera -> pregunta = Pregunta(p.peticion, Motivo.HOJA_EN_PAPELERA, p.pagina, p.crear)
                     NotaPedida.Desaparecida -> pregunta = Pregunta(p.peticion, Motivo.DESAPARECIDA, p.pagina, p.crear)
                 }
+            }
+        }
+    }
+
+    /** Abre la hoja del enlace o donde convendría ponerlo. Si el cuaderno ya estaba abierto, conserva sus hojas y su «Deshacer». */
+    private fun llevarAlEnlace(p: Pedido, paginaId: String, enlace: Enlace) {
+        val pagina = p.pagina
+        val cuadernoId = p.peticion.cuadernoId
+        fun terminar() {
+            if (!pagina.atenderEnlace(enlace)) aviso = "No se encontró sitio para el enlace. El cuaderno está abierto: vuelve a pedirlo desde el libro."
+        }
+        if (cuadernoAbierto(pagina) != cuadernoId) return abrir(pagina, ::terminar) { paginaId }
+        // Mientras se guardaba se pudo volver a escribir: nada se mueve hasta levantar el lápiz.
+        pagina.alLevantar {
+            val cargada = pagina.cargadas[paginaId]
+            if (cuadernoAbierto(pagina) != cuadernoId) return@alLevantar
+            if (cargada != null) {
+                if (cargada !== pagina.hoja) pagina.saltar(cargada)
+                terminar()
+            } else if (ocupada) {
+                pedido = pedido ?: p // empezó otra cosa mientras se escribía: la petición no se pierde
+            } else {
+                enDisco({ leerHoja(it, paginaId) }) { (hoja, _) ->
+                    pagina.alLevantar {
+                        if (cuadernoAbierto(pagina) == cuadernoId && pagina.tira.indiceDe(paginaId) >= 0) {
+                            pagina.llegar(hoja)
+                            terminar()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Guarda y va al pasaje de ese enlace. La hoja se queda abierta: al volver, todo sigue donde estaba. */
+    fun seguirEnlace(enlace: Enlace, pagina: Pagina) {
+        val id = cuadernoAbierto(pagina) ?: return
+        dejar(pagina) {
+            Escritura.terminar() // MI lector va a pedir la imagen enseguida
+            val cuaderno = cuadernoDelEnlace(id, origenDe(id).libroId, enlace)
+            if (!abrirEnMiLector(getApplication(), cuaderno, Origen(enlace.libroId, null), enlace.enlaceId)) {
+                aviso = "No se pudo abrir MI lector. Comprueba que esté instalado y actualizado."
             }
         }
     }
@@ -361,7 +408,8 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         if (pedido != null) principal.post(::atender)
     }
 
-    private fun abrir(pagina: Pagina, elegir: (AlmacenNotas) -> String) = enDisco({ almacen ->
+    /** [luego]: con la hoja ya a la vista. */
+    private fun abrir(pagina: Pagina, luego: () -> Unit = {}, elegir: (AlmacenNotas) -> String) = enDisco({ almacen ->
         val id = elegir(almacen)
         leerHoja(almacen, id)
     }) { (hoja, sinDibujar) ->
@@ -376,6 +424,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val estreno = hojaDeEstreno(biblioteca, cuadernoId)
         pagina.mostrar(hoja, tiraDe(biblioteca, cuadernoId, estreno), estreno)
         if (sinDibujar > 0) avisarSinDibujar(hoja.paginaId, sinDibujar)
+        luego()
     }
 
     private val avisadas = HashSet<String>()

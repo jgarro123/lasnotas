@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
             if (opciones.tocando) opciones.tocando = false
         }
         lienzo.alMoverMarco = opciones::seguir
+        lienzo.alSeguirEnlace = { libreta.seguirEnlace(it, pagina) }
 
         // Vistas de Android, no Compose: así el lápiz llega al lienzo sin intermediarios.
         zona = FrameLayout(this).apply {

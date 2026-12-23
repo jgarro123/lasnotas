@@ -239,6 +239,7 @@ class Pagina : ViewModel() {
         sinLeer.clear()
         sinContenido.clear()
         activa = nueva
+        senal = null
         this.estreno = estreno
         this.tira = tira ?: nueva?.let(Tira::de) ?: Tira("", emptyList())
         cargadas = listOfNotNull(nueva, estreno).associateBy { it.paginaId }
@@ -347,6 +348,24 @@ class Pagina : ViewModel() {
 
     /** Qué parte de la hoja se ve, para poner ahí lo nuevo. Lo mantiene al día el lienzo. */
     var zonaVisible: Limites? = null
+
+    /** Algo que hay que encontrar de un vistazo, y en qué hoja. Se apaga solo. */
+    class Senal(val paginaId: String, val donde: Limites)
+
+    var senal: Senal? = null
+        private set
+
+    /** El lienzo se suscribe aquí para llevar la hoja hasta la [senal]. */
+    var alSenalar: (() -> Unit)? = null
+
+    fun senalar(donde: Limites) {
+        senal = Senal(hoja?.paginaId ?: return, donde)
+        alSenalar?.invoke()
+    }
+
+    fun apagarSenal() {
+        senal = null
+    }
 
     fun agregarObjeto(nuevo: Objeto) = cambiar { agregarObjeto(nuevo) }
     fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) = cambiar { cambiarObjeto(viejo, nuevo) }

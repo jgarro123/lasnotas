@@ -82,7 +82,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 
 **Estado:** el tipo de hoja, las imágenes desde la galería y los cuadros de texto están construidos y falta probarlos en la tablet. Faltan la cámara y el recorte de fotos.
 
-**Enlaces y recortes.** No están construidos, pero ya tienen sitio: un enlace sería otro tipo de objeto de la página, y un recorte, un grupo de trazos y objetos guardado aparte. Para ambos hace falta que el lazo seleccione también objetos. El formato está en [almacenamiento-y-drive.md](almacenamiento-y-drive.md#lo-que-puede-venir).
+**Enlaces y recortes.** Los enlaces a un pasaje de MI lector ya son un objeto de la página ([cómo](puente-milector.md#enlaces-al-libro)); hacia una web u otra página, no. Los recortes no están construidos: uno sería un grupo de trazos y objetos guardado aparte. Para ambos hace falta que el lazo seleccione también objetos. El formato está en [almacenamiento-y-drive.md](almacenamiento-y-drive.md#lo-que-puede-venir).
 
 ## 4. Gestos, lápiz y comodidad
 

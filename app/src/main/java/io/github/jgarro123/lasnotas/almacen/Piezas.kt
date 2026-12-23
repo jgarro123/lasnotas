@@ -2,7 +2,6 @@ package io.github.jgarro123.lasnotas.almacen
 
 
 import io.github.jgarro123.lasnotas.Recuadro
-import io.github.jgarro123.lasnotas.Transformacion
 
 /**
  * Lo que va debajo de la tinta, descrito con lo mínimo que entiende cualquier formato de dibujo. El
@@ -30,6 +29,9 @@ sealed interface Pieza {
  */
 fun interface Letras {
     fun de(texto: Texto, ancho: Float): List<FloatArray>
+
+    /** El comienzo de [texto] que cabe en esos [renglones], con «…» si falta algo. Sin saber medir, entero. */
+    fun cortar(texto: Texto, ancho: Float, renglones: Int): Texto = texto
 }
 
 /** Una barra por renglón: dice dónde hay texto cuando no se puede dibujar. */
@@ -60,21 +62,11 @@ fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Piez
     }
     for (objeto in pagina.objetos.sortedBy { it.orden }) {
         val marco = objeto.marco ?: continue
-        add(
-            when (val contenido = objeto.contenido) {
-                is Imagen -> Pieza.Foto(contenido, marco)
-                is Texto -> {
-                    val aSuSitio = Transformacion(Recuadro.entre(0f, 0f, marco.ancho, marco.alto), marco)
-                    Pieza.Formas(contenido.color, letras.de(contenido, marco.ancho).map { forma ->
-                        FloatArray(forma.size) { i ->
-                            val x = forma[i - i % 2]
-                            val y = forma[i - i % 2 + 1]
-                            if (i % 2 == 0) aSuSitio.x(x, y) else aSuSitio.y(x, y)
-                        }
-                    })
-                }
-                null -> hueco(marco)
-            },
-        )
+        when (val contenido = objeto.contenido) {
+            is Imagen -> add(Pieza.Foto(contenido, marco))
+            is Texto -> add(Pieza.Formas(contenido.color, letras.de(contenido, marco.ancho).enSuSitio(marco)))
+            is Enlace -> addAll(piezasDe(contenido, marco, letras))
+            null -> add(hueco(marco))
+        }
     }
 }

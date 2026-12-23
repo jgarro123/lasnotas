@@ -34,6 +34,16 @@ class ColocacionTest {
         assertTrue("$texto: $esperado y $real", abs(esperado.first - real.first) < 0.05 && abs(esperado.second - real.second) < 0.05)
     }
 
+    @Test fun acercarDejaEsaAlturaALaVistaConSitioDebajo() {
+        val s = en("ampliada")
+        s.mover(0f, 0f, 0f, 0f, 3f)
+        s.acercar(-300f) // en lo ampliado por arriba
+        assertEquals(40f + 2360 * 0.3f, s.origenY - 300f * s.escala, 0.5f)
+        val primera = en("normal")
+        primera.acercar(0f) // más arriba no hay hoja
+        assertEquals(40f, primera.origenY, 0.5f)
+    }
+
     @Test fun elTrazoCaeDondeSeApoyaEnCualquierHoja() {
         val puntos = listOf(0f to 0f, 250f to 300f, -200f to 400f, -480f to -700f, 1400f to 90f, 60f to 1900f)
         for (inicial in hojas.indices) for (aumento in listOf(0.4f, 1f, 3.7f, 8f)) for (destino in hojas.indices) {

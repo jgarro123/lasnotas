@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Texto
 
 /** Lo que se puede hacer con lo elegido en la hoja. [VistaOpciones] lo pone a su lado. */
@@ -78,6 +79,8 @@ private fun OpcionesObjetos(mando: Mando) {
     }
     val texto = elegido.contenido as? Texto
     Pildora {
+        // También para quien escribe con el dedo: así, tocar la etiqueta no la sigue.
+        (elegido.contenido as? Enlace)?.let { enlace -> TextButton({ mando.libreta.seguirEnlace(enlace, pagina) }) { Text("Ir al libro") } }
         if (texto != null) {
             BotonIcono(Iconos.Editar, "Editar el texto") { pagina.editandoTexto = true }
             BotonIcono(Iconos.Menos, "Letra menor") { pagina.cambiarTexto(elegido, texto.conTamano(1 / 1.15f)) }

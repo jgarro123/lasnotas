@@ -86,11 +86,12 @@ class Origenes(contexto: Context) {
     }
 }
 
-/** Lleva a MI lector al sitio del libro de esta nota. False si no está instalado o no sabe hacerlo. */
-fun abrirEnMiLector(contexto: Context, cuadernoId: String, origen: Origen): Boolean {
+/** Lleva a MI lector al sitio del libro de esta nota o, con [enlaceId], al de ese enlace. False si no está instalado o no sabe hacerlo. */
+fun abrirEnMiLector(contexto: Context, cuadernoId: String, origen: Origen, enlaceId: String? = null): Boolean {
     val intent = Intent(VER).setPackage(MI_LECTOR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         .putExtra("contrato", CONTRATO).putExtra("cuadernoId", cuadernoId)
     origen.libroId?.let { intent.putExtra("libroId", it) }
+    enlaceId?.let { intent.putExtra("enlaceId", it) }
     return try {
         contexto.startActivity(intent)
         true
@@ -135,6 +136,11 @@ fun PreguntaLector(pregunta: Libreta.Pregunta, libreta: Libreta) {
         Libreta.Motivo.EN_PAPELERA -> Triple(
             "Esta nota está en la papelera",
             "«${pregunta.peticion.nombre}» se puede restaurar tal como estaba. Si se borró su carpeta, vuelve también lo demás que tenía.",
+            "Restaurar y abrir",
+        )
+        Libreta.Motivo.HOJA_EN_PAPELERA -> Triple(
+            "Esa parte está en la papelera",
+            "La hoja con el enlace a este pasaje se borró. Se puede restaurar tal como estaba, en su mismo sitio del cuaderno.",
             "Restaurar y abrir",
         )
         Libreta.Motivo.CARPETA_EN_PAPELERA -> Triple(

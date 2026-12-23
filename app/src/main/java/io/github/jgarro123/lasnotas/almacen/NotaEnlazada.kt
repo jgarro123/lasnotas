@@ -39,6 +39,8 @@ class PeticionNota private constructor(
     val cita: String?,
     /** Dónde leer la portada del libro. Solo la dirección exacta del acuerdo; con otra, la nota se abre sin ella. */
     val portada: String?,
+    /** El pasaje que debe quedar enlazado en el cuaderno. Null: solo abrirlo. */
+    val enlace: Enlace?,
 ) {
     /** Dónde va si es nueva, de dentro hacia fuera: id y nombre. Se crean solo las que falten. */
     internal val carpetas: List<Pair<String, String>>
@@ -74,7 +76,12 @@ class PeticionNota private constructor(
             val nombre = limpio("nombre").orEmpty()
             exigir(libro.length in 1..MAXIMO_NOMBRE && nombre.length in 1..MAXIMO_NOMBRE)
             val portada = texto("portada")?.takeIf { it == PORTADAS + libroId }
-            return PeticionNota(tipo!!, cuaderno, libroId, yaVista, libro, nombre, limpio("cita")?.take(MAXIMO_CITA), portada)
+            // Van juntos, y solo en un cuaderno que reúne varios pasajes.
+            val (enlaceId, enlaceTexto) = texto("enlaceId") to limpio("enlaceTexto")
+            val conEnlace = enlaceId != null || texto("enlaceTexto") != null
+            val enlace = if (conEnlace) Enlace.de(enlaceId.orEmpty(), libroId, enlaceTexto.orEmpty()) else null
+            exigir(!conEnlace || enlace != null && tipo != TipoNota.PASAJE)
+            return PeticionNota(tipo!!, cuaderno, libroId, yaVista, libro, nombre, limpio("cita")?.take(MAXIMO_CITA), portada, enlace)
                 .also { p -> exigir(p.carpetas.all { ID.matches(it.first) }) }
         }
     }
@@ -89,4 +96,7 @@ sealed interface NotaPedida {
 
     /** Está en la papelera o, si es [nueva], lo está la carpeta donde iría. */
     class EnPapelera(val nueva: Boolean) : NotaPedida
+
+    /** El cuaderno está, pero la hoja con el enlace pedido se mandó a la papelera. */
+    data object HojaEnPapelera : NotaPedida
 }

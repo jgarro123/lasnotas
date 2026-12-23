@@ -412,7 +412,7 @@ El contenido debe leerse con `AlmacenNotas.leerPagina`, que da el tipo de hoja v
 
 Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo no pierde nada. El número solo sube si una versión anterior mostraría algo engañoso:
 
-- **Enlace:** un objeto `"tipo": "enlace"` con `destino`: una web, `lasnotas:pagina/{id}` o el `ancla` de [§7](#7-puerta-abierta-al-lector-epub).
+- **Otros enlaces.** Ya existe `"tipo": "enlace"` hacia un pasaje de MI lector ([puente-milector.md](puente-milector.md#enlaces-al-libro)). Uno a una web o a otra página llevaría `destino` en vez de `enlaceId` y `libroId`; hoy se conservaría como desconocido.
 - **Mis recortes:** un archivo aparte con trazos y objetos en este mismo formato. Usar uno los copia con otro `id`.
 
 ## Fuentes

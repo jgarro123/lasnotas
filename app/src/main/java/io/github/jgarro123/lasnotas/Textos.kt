@@ -42,8 +42,28 @@ fun Recuadro.conAlto(nuevo: Float): Recuadro {
     return copy(centroX = centroX - baja * sin(giro), centroY = centroY + baja * cos(giro), alto = nuevo)
 }
 
+private val cortados = LruCache<Triple<Texto, Float, Int>, Texto>(100)
+
 /** La forma de las letras que muestra el lienzo. Los emojis son imágenes, no formas, y no salen. */
 object LetrasAndroid : Letras {
+    override fun cortar(texto: Texto, ancho: Float, renglones: Int): Texto = synchronized(cortados) {
+        val clave = Triple(texto, ancho, renglones)
+        cortados.get(clave) ?: cortado(texto, ancho, renglones).also { cortados.put(clave, it) }
+    }
+
+    private fun cortado(texto: Texto, ancho: Float, renglones: Int): Texto {
+        val entero = maquetar(texto, ancho)
+        if (entero.lineCount <= renglones) return texto
+        var fin = entero.getLineEnd(renglones - 1)
+        while (fin > 1) {
+            if (texto.texto[fin - 1].isHighSurrogate()) fin-- // no se parte un emoji
+            val intento = texto.copy(texto = texto.texto.take(fin).trimEnd() + "…")
+            if (crearMaqueta(intento, ancho).lineCount <= renglones) return intento
+            fin--
+        }
+        return texto.copy(texto = "…")
+    }
+
     override fun de(texto: Texto, ancho: Float): List<FloatArray> {
         val maqueta = maquetar(texto, ancho)
         val camino = Path()

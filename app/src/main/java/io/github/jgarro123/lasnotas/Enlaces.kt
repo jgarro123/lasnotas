@@ -1,0 +1,82 @@
+package io.github.jgarro123.lasnotas
+
+import io.github.jgarro123.lasnotas.almacen.Enlace
+import io.github.jgarro123.lasnotas.almacen.Etiqueta
+import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.enOrdenDeLectura
+import io.github.jgarro123.lasnotas.almacen.esEnlazado
+import java.time.Instant
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.min
+
+/*
+ * Los enlaces a MI lector en la hoja abierta: dónde se ponen, cómo se señalan y adónde llevan. Lo que se guarda y se
+ * dibuja está en almacen/Enlace.kt.
+ */
+
+/** Del borde del original a la etiqueta. */
+private const val MARGEN = 70f
+private const val ANCHO_MAXIMO = 620f
+
+/** Entre lo último escrito y la etiqueta. */
+private const val AIRE = 50f
+
+/** Lo que debe quedar libre debajo para escribir con comodidad: unos 5 cm en un A4. */
+private const val PARA_ESCRIBIR = 260f
+
+/**
+ * A qué altura va una etiqueta de ese [alto]: debajo de todo lo [ocupado]. Null si después no quedaría sitio cómodo
+ * para escribir.
+ */
+internal fun alturaParaEnlace(zona: Limites, ocupado: Limites?, alto: Float): Float? {
+    val arriba = max(zona.arriba + MARGEN, if (ocupado == null) zona.arriba else ocupado.abajo + AIRE)
+    return arriba.takeIf { it + alto + PARA_ESCRIBIR <= zona.abajo }
+}
+
+/** Ancho y alto de la etiqueta, sin pasar de [maximo] a lo ancho. */
+fun medirEnlace(enlace: Enlace, maximo: Float): Pair<Float, Float> {
+    val s = enlace.tamano
+    val paraTexto = (maximo - Etiqueta.SOBRA * s).coerceAtLeast(s)
+    val texto = LetrasAndroid.cortar(enlace.letra, paraTexto, Enlace.RENGLONES)
+    val ancho = anchoNatural(texto, paraTexto)
+    return ancho + Etiqueta.SOBRA * s to maquetar(texto, ancho).height + 2 * Etiqueta.ARRIBA * s
+}
+
+private fun Hoja<Trazo>.enlace(id: String) = objetos.enOrdenDeLectura().find { (it.contenido as? Enlace)?.enlaceId == id }
+
+/** Dónde iría [enlace] en esta hoja, o null si no cabe o es de un PDF. */
+private fun Hoja<Trazo>.marcoPara(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, Float>): Recuadro? {
+    if (fondo != null) return null
+    val (largo, alto) = medir(enlace, min(ANCHO_MAXIMO, ancho - 2 * MARGEN))
+    val arriba = alturaParaEnlace(zona, ocupado(), alto) ?: return null
+    return Recuadro.entre(MARGEN, arriba, MARGEN + largo, arriba + alto)
+}
+
+/**
+ * Lleva al enlace que pide MI lector y lo señala. Si no está en ninguna hoja cargada lo pone en la activa o, si ahí
+ * no queda sitio, en la hoja en blanco del final. Deja el lápiz listo. Falso si no se pudo poner.
+ */
+fun Pagina.atenderEnlace(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, Float> = ::medirEnlace): Boolean {
+    val activa = hoja ?: return false
+    objetoElegido = null
+    val hojas = listOf(activa) + cargadas.values.filter { it !== activa }.sortedBy { tira.indiceDe(it.paginaId) }
+    val conEnlace = hojas.find { it.enlace(enlace.enlaceId) != null }
+    val destino = conEnlace ?: hojas.find { it === activa && it.marcoPara(enlace, medir) != null } ?: estreno ?: return false
+    if (conEnlace == null) {
+        val marco = destino.marcoPara(enlace, medir) ?: return false
+        if (destino !== activa) saltar(destino)
+        agregarObjeto(Objeto(UUID.randomUUID().toString(), Instant.now().toString(), marco, enlace))
+    } else if (destino !== activa) {
+        saltar(destino)
+    }
+    herramienta = Herramienta.LAPIZ
+    destino.enlace(enlace.enlaceId)?.marco?.let { senalar(it.limites()) }
+    return true
+}
+
+/** El cuaderno que se le dice a MI lector: el abierto, si es de ese libro; si no, el general del libro. */
+internal fun cuadernoDelEnlace(abierto: String, libroDelAbierto: String?, enlace: Enlace): String {
+    val general = "milector-general-${enlace.libroId}"
+    return if (esEnlazado(abierto) && (abierto == general || libroDelAbierto == enlace.libroId)) abierto else general
+}

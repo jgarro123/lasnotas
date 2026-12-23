@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import io.github.jgarro123.lasnotas.almacen.Contenido
+import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.ImagenRecibida
 import io.github.jgarro123.lasnotas.almacen.Objeto
@@ -145,6 +146,12 @@ internal fun arrastrado(objeto: Objeto, control: Control, desdeX: Float, desdeY:
     var marco = antes.arrastrado(control, desdeX, desdeY, x, y, MINIMO)
     // El centro no sale de la hoja: siempre queda algo a la vista para volver a cogerlo.
     if (control == Control.DENTRO) marco = hoja.zona.retener(marco)
+    val enlace = objeto.contenido as? Enlace
+    if (enlace != null && control in Control.ESQUINAS) {
+        // La letra crece con la etiqueta: los renglones no cambian.
+        val tamano = enlace.tamano * marco.ancho / antes.ancho
+        return if (tamano in Texto.TAMANOS) objeto.con(marco, enlace.copy(tamano = tamano)) else objeto
+    }
     val texto = objeto.contenido as? Texto
     if (texto == null || control == Control.DENTRO || control == Control.GIRO) return objeto.con(marco)
     if (control in Control.LADOS) return objeto.con(marco.conAlto(maquetar(texto, marco.ancho).height.toFloat()))

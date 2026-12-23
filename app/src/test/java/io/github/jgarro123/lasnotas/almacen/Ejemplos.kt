@@ -35,6 +35,8 @@ fun imagen(id: String, foto: ByteArray = foto(), orden: Long = 0) =
     Objeto(id, FECHA, Recuadro(500f, 700f, 400f, 300f), Imagen(nombreDe(foto)), orden)
 fun texto(id: String, texto: String = "Hola", orden: Long = 0) =
     Objeto(id, FECHA, Recuadro(300f, 100f, 200f, 40f), Texto(texto, 28f, 0xFF1B2440.toInt()), orden)
+fun enlace(id: String, enlaceId: String, y: Float = 200f, orden: Long = 0) =
+    Objeto(id, FECHA, Recuadro(500f, y, 400f, 40f), Enlace(enlaceId, "libro-1", "adarga antigua"), orden)
 fun poner(vararg objetos: Objeto) = listOf(Operacion.Poner(objetos.toList()))
 
 /** Un «PDF» de prueba: dice cuánto mide cada página. */

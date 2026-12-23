@@ -109,6 +109,12 @@ class Colocacion {
      */
     val cabeALoAncho get() = indice >= 0 && izquierdaDe(indice) >= -1f && derechaDe(indice) <= ancho + 1f
 
+    /** Esa altura de la hoja activa, a tres décimos de lo que se ve: arriba queda contexto y debajo, sitio para escribir. */
+    fun acercar(y: Float) {
+        origenY = margenArriba + (alto - margenArriba) * 0.3f - y * escala
+        limitar()
+    }
+
     /** Deja a la vista lo que se acaba de añadir en ese lado, alejando solo si hace falta y se permite. */
     fun mostrar(lado: Lado, conservarAumento: Boolean) {
         if (!conservarAumento && aumento > aumentoCompleta) mover(0f, margenArriba, 0f, margenArriba, aumentoCompleta / aumento)

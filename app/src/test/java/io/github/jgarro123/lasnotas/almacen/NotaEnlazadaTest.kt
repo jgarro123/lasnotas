@@ -26,8 +26,10 @@ private fun peticion(
     cita: String? = null,
     contrato: Int = 1,
     portada: String? = null,
+    enlaceId: String? = null,
+    enlaceTexto: String? = null,
 ): PeticionNota {
-    val datos = mapOf("tipo" to tipo, "cuadernoId" to cuaderno, "libroId" to libroId, "libro" to libro, "nombre" to nombre, "cita" to cita, "portada" to portada)
+    val datos = mapOf("tipo" to tipo, "cuadernoId" to cuaderno, "libroId" to libroId, "libro" to libro, "nombre" to nombre, "cita" to cita, "portada" to portada, "enlaceId" to enlaceId, "enlaceTexto" to enlaceTexto)
     return PeticionNota.leer(contrato, yaVista, datos::get)
 }
 
@@ -69,6 +71,20 @@ class PeticionNotaTest {
                 "file:///data/$LIBRO", "https://ejemplo.com/$LIBRO", (base + LIBRO).uppercase(),
             )
         ) assertNull(ajena, peticion(portada = ajena).portada) // y la nota se abre igual
+    }
+
+    @Test fun `el enlace es opcional, va completo y solo en cuadernos que reunen pasajes`() {
+        val general = "milector-general-$LIBRO"
+        assertNull(peticion("general", general).enlace)
+        assertEquals(Enlace("nota-1", LIBRO, "Uno dos"), peticion("general", general, enlaceId = "nota-1", enlaceTexto = " Uno\n dos ").enlace)
+        assertEquals("nota-1", peticion("capitulo", CAPITULO, enlaceId = "nota-1", enlaceTexto = "x").enlace!!.enlaceId)
+        assertEquals(300, peticion("general", general, enlaceId = "n", enlaceTexto = "x".repeat(900)).enlace!!.texto.length)
+        rechaza { peticion("general", general, enlaceId = "nota-1") }
+        rechaza { peticion("general", general, enlaceTexto = "Uno") }
+        rechaza { peticion("general", general, enlaceId = "nota-1", enlaceTexto = " \n ") }
+        rechaza { peticion("general", general, enlaceId = "../x", enlaceTexto = "Uno") }
+        rechaza { peticion("general", general, enlaceId = "a".repeat(101), enlaceTexto = "Uno") }
+        rechaza { peticion(enlaceId = "nota-1", enlaceTexto = "Uno") } // un pasaje ya es su propio sitio
     }
 
     @Test fun `solo la carpeta de un libro tiene portada`() {
@@ -165,6 +181,106 @@ class NotaEnlazadaTest {
         assertEquals(listOf("a"), almacen.leerTrazos(pagina).map { it.id })
         assertFalse(esEnlazado(almacen.biblioteca.paginas.getValue(suelta).cuadernoId))
         assertEquals(2, almacen.avisos.size)
+    }
+
+    // --- Enlaces al libro ---
+
+    private val general = "milector-general-$LIBRO"
+    private fun conEnlace(id: String = "nota-1", yaVista: Boolean = false) =
+        peticion("general", general, yaVista = yaVista, enlaceId = id, enlaceTexto = "adarga antigua")
+    private fun enlazar(p: PeticionNota = conEnlace(), restaurar: Boolean = false) =
+        (almacen.abrirConEnlace(p, restaurar = restaurar) as NotaPedida.Lista).paginaId
+    private fun puestos() = escaparate.enlaces(general).map { it.enlaceId to it.paginaId }
+
+    @Test fun `sin enlace se abre igual que antes`() {
+        val p = peticion("general", general)
+        val pagina = enlazar(p)
+        almacen.crearPagina(general)
+        assertEquals(lista(p), enlazar(p))
+        assertFalse(pagina == enlazar(p)) // por la última, como siempre
+        assertEquals(NotaPedida.Desaparecida, almacen.abrirConEnlace(peticion(yaVista = true)))
+    }
+
+    @Test fun `repetir la peticion encuentra el enlace y no crea nada`() {
+        val pagina = enlazar()
+        almacen.anotar(pagina, poner(enlace("o", "nota-1")))
+        almacen.crearPagina(general)
+        val antes = almacen.biblioteca.paginas.keys
+        repeat(3) { assertEquals(pagina, enlazar()) }
+        assertEquals(antes, almacen.biblioteca.paginas.keys)
+        assertEquals(listOf("nota-1" to pagina), puestos())
+        assertFalse(pagina == enlazar(conEnlace("nota-2"))) // otro va en la última hoja
+    }
+
+    @Test fun `un corte en cualquier paso no pierde ni duplica`() {
+        val momentos = ArrayList<File>()
+        fun retratar() { momentos += File(temporal.root, "momento${momentos.size}").also { raiz.copyRecursively(it) } }
+        almacen.alDarPaso = { retratar() }
+        val pagina = enlazar()
+        retratar() // el cuaderno ya está; el enlace, todavía no
+        almacen.anotar(pagina, poner(enlace("o", "nota-1")))
+        almacen.consolidar(pagina)
+        retratar()
+        assertTrue(momentos.size > 3)
+        momentos.forEachIndexed { i, momento ->
+            val otra = almacenDePrueba(momento, prefijo = "tras$i")
+            val donde = (otra.abrirConEnlace(conEnlace(yaVista = true)) as NotaPedida.Lista).paginaId
+            assertEquals(pagina, donde)
+            if (otra.enlacesDe(general).isEmpty()) otra.anotar(donde, poner(enlace("o2", "nota-1")))
+            assertEquals("$i", 1, otra.enlacesDe(general).size)
+            assertEquals("$i", 1, otra.biblioteca.paginas.size)
+        }
+    }
+
+    @Test fun `un cuaderno que acaba en un PDF propone la ultima hoja que no lo es`() {
+        val blanca = enlazar()
+        almacen.prepararPdf(pdf(VERTICAL, VERTICAL).inputStream()).use { almacen.insertarPdf(it, general, blanca, listOf(0, 1)) }
+        assertTrue(almacen.biblioteca.paginasDe(general).last().fondo != null)
+        assertEquals(blanca, enlazar())
+    }
+
+    @Test fun `un enlace borrado se puede volver a pedir`() {
+        val pagina = enlazar()
+        almacen.anotar(pagina, poner(enlace("o", "nota-1")))
+        almacen.anotar(pagina, quitar("o"))
+        assertEquals(emptyList<Any>(), puestos())
+        assertEquals(pagina, enlazar())
+    }
+
+    @Test fun `si su hoja o su cuaderno estan en la papelera pregunta y no crea otro`() {
+        val pagina = enlazar()
+        almacen.anotar(pagina, poner(enlace("o", "nota-1")))
+        val otra = almacen.crearPagina(general).id
+        almacen.borrarPagina(pagina)
+        assertEquals(NotaPedida.HojaEnPapelera, almacen.abrirConEnlace(conEnlace(yaVista = true)))
+        assertTrue(escaparate.enlaces(general).single().enPapelera)
+        assertEquals(pagina, enlazar(restaurar = true))
+        assertFalse(escaparate.enlaces(general).single().enPapelera)
+        almacen.borrarCuaderno(general)
+        assertTrue(almacen.abrirConEnlace(conEnlace(yaVista = true)) is NotaPedida.EnPapelera)
+        assertEquals(pagina, enlazar(restaurar = true))
+        assertEquals(setOf(pagina, otra), almacen.biblioteca.paginas.keys)
+    }
+
+    @Test fun `con copias vale la primera en orden de lectura`() {
+        val una = enlazar()
+        val dos = almacen.crearPagina(general).id
+        almacen.anotar(dos, poner(enlace("c", "nota-1")))
+        assertEquals(dos, enlazar())
+        almacen.anotar(una, poner(enlace("b", "nota-1", y = 900f), enlace("a", "nota-2", y = 300f)))
+        assertEquals(una, enlazar())
+        assertEquals(listOf("nota-2" to una, "nota-1" to una, "nota-1" to dos), puestos())
+    }
+
+    @Test fun `las medidas son fracciones de la hoja con lo ampliado`() {
+        val pagina = enlazar()
+        almacen.anotar(pagina, poner(enlace("o", "nota-1", y = 707f))) // 400 x 40 con el centro en (500, 707)
+        fun medidas() = escaparate.enlaces(general).single().let { listOf(it.izquierda, it.arriba, it.ancho, it.alto) }
+        fun cerca(vararg esperadas: Double) = medidas().zip(esperadas.toList()).forEach { (a, b) -> assertEquals(b, a.toDouble(), 0.0001) }
+        cerca(0.3, 687 / 1414.0, 0.4, 40 / 1414.0)
+        almacen.cambiarMargenes(mapOf(pagina to Margen(izquierda = 1000f)))
+        cerca(0.65, 687 / 1414.0, 0.2, 40 / 1414.0)
+        assertTrue(escaparate.enlaces("id-1").isEmpty()) // fuera de sus cuadernos no se ve nada
     }
 
     // --- Lo que puede ver MI lector ---

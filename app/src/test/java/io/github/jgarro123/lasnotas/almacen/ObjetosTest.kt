@@ -179,6 +179,46 @@ class ObjetosTest {
         assertEquals(setOf(gato), almacen.imagenesEnUso())
     }
 
+    // --- Enlaces al libro ---
+
+    @Test
+    fun `un enlace sobrevive al guardado y uno invalido se conserva sin seguirse`() {
+        val leido = Formato.leerPagina(Formato.pagina(ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(enlace("o", "nota-1"))))).objetos.single()
+        assertEquals(Enlace("nota-1", "libro-1", "adarga antigua"), leido.contenido)
+        for ((clave, malo) in listOf("enlaceId" to "../x", "enlaceId" to "", "libroId" to "Con espacios", "texto" to " ")) {
+            val raro = Objeto(JSONObject(leido.json).put(clave, malo).toString())
+            assertNull("$clave=$malo", raro.contenido)
+            assertEquals(malo, JSONObject(raro.con(orden = 9).json).getString(clave))
+        }
+    }
+
+    @Test
+    fun `una version que no conoce los enlaces los mueve sin perder nada`() {
+        // Para ella es un tipo desconocido, como este.
+        val ajeno = Objeto(JSONObject(enlace("o", "nota-1").json).put("tipo", "enlace-del-futuro").toString())
+        assertNull(ajeno.contenido)
+        val movido = ajeno.con(marco = ajeno.marco!!.copy(centroX = 7f))
+        val devuelto = Objeto(JSONObject(movido.json).put("tipo", "enlace").toString())
+        assertEquals(Enlace("nota-1", "libro-1", "adarga antigua"), devuelto.contenido)
+        assertEquals(7f, devuelto.marco!!.centroX)
+    }
+
+    @Test
+    fun `la etiqueta se dibuja con formas, dentro de su marco y siguiendo su giro`() {
+        for (giro in listOf(0f, (PI / 2).toFloat())) {
+            val puesto = enlace("o", "nota-1").let { it.con(it.marco!!.copy(giro = giro)) }
+            val pagina = ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(puesto))
+            val formas = piezasDe(pagina).map { it as Pieza.Formas }
+            assertEquals(listOf(Enlace.FONDO, Enlace.TINTA), formas.map { it.color })
+            assertEquals(3, formas[1].contornos.size) // las dos partes de la flecha y un renglón
+            val l = puesto.marco!!.limites()
+            for (forma in formas.flatMap { it.contornos }) for (i in forma.indices step 2) {
+                assertTrue(forma[i] in l.izquierda - 0.1f..l.derecha + 0.1f && forma[i + 1] in l.arriba - 0.1f..l.abajo + 0.1f)
+            }
+            assertEquals(2, Regex("<path").findAll(dibujarSvg(pagina, ContornoSimple)).count())
+        }
+    }
+
     // --- Diario ---
 
     @Test

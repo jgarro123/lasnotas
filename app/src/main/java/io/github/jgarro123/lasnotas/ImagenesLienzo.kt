@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
@@ -11,6 +12,8 @@ import android.os.Looper
 import android.os.Process
 import android.util.Log
 import io.github.jgarro123.lasnotas.almacen.COLOR_HUECO
+import io.github.jgarro123.lasnotas.almacen.Enlace
+import io.github.jgarro123.lasnotas.almacen.Etiqueta
 import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.ImagenRechazada
 import io.github.jgarro123.lasnotas.almacen.LectorImagen
@@ -196,6 +199,17 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         textSize = 24f
         textAlign = Paint.Align.CENTER
     }
+    private val fondoEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Enlace.FONDO }
+    private val tintaEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Enlace.TINTA }
+    private val flecha by lazy {
+        Path().apply {
+            for (forma in Etiqueta.FORMA_FLECHA) {
+                moveTo(forma[0], forma[1])
+                for (i in 2 until forma.size step 2) lineTo(forma[i], forma[i + 1])
+                close()
+            }
+        }
+    }
     private val zona = RectF()
     private val parte = Rect()
 
@@ -310,12 +324,14 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         lienzo.rotate((marco.giro * 180 / PI).toFloat())
         zona.set(-marco.ancho / 2, -marco.alto / 2, marco.ancho / 2, marco.alto / 2)
         val texto = objeto.contenido as? Texto
+        val enlace = objeto.contenido as? Enlace
         val cargada = cargadas[objeto.imagen]
         when {
             texto != null -> {
                 lienzo.translate(zona.left, zona.top)
                 maquetar(texto, marco.ancho).draw(lienzo)
             }
+            enlace != null -> dibujar(lienzo, enlace)
             cargada?.mapa != null -> lienzo.drawBitmap(cargada.mapa, (objeto.contenido as? Imagen)?.recorte?.let { parteDe(it, cargada.mapa) }, zona, suave)
             else -> {
                 lienzo.drawRect(zona, relleno)
@@ -326,6 +342,21 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
             }
         }
         lienzo.restore()
+    }
+
+    /** Igual que en las copias: ver `piezasDe`. [zona] ya es la de la etiqueta. */
+    private fun dibujar(lienzo: Canvas, enlace: Enlace) {
+        val s = enlace.tamano
+        lienzo.drawRoundRect(zona, Etiqueta.ESQUINA * s, Etiqueta.ESQUINA * s, fondoEnlace)
+        lienzo.translate(zona.left, zona.top + Etiqueta.ARRIBA * s)
+        lienzo.save()
+        lienzo.translate(Etiqueta.LADO * s, 0.25f * s)
+        lienzo.scale(Etiqueta.FLECHA * s, Etiqueta.FLECHA * s)
+        lienzo.drawPath(flecha, tintaEnlace)
+        lienzo.restore()
+        lienzo.translate(Etiqueta.TEXTO * s, 0f)
+        val ancho = (zona.width() - Etiqueta.SOBRA * s).coerceAtLeast(1f)
+        maquetar(LetrasAndroid.cortar(enlace.letra, ancho, Enlace.RENGLONES), ancho).draw(lienzo)
     }
 
     private companion object {

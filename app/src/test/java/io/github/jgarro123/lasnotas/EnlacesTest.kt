@@ -1,0 +1,156 @@
+package io.github.jgarro123.lasnotas
+
+import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
+import io.github.jgarro123.lasnotas.almacen.Enlace
+import io.github.jgarro123.lasnotas.almacen.FECHA
+import io.github.jgarro123.lasnotas.almacen.Margen
+import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.SesionPagina
+import io.github.jgarro123.lasnotas.almacen.Texto
+import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
+import io.github.jgarro123.lasnotas.almacen.enlacesDe
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Poner y encontrar enlaces en las hojas abiertas, con el guardado de verdad. */
+class EnlacesTest {
+    @get:Rule val carpeta = TemporaryFolder()
+    private lateinit var almacen: AlmacenNotas
+    private lateinit var cuaderno: String
+    private lateinit var pagina: Pagina
+    private val nota = Enlace("nota-1", "libro-1", "adarga antigua")
+
+    @Before fun abrir() {
+        almacen = almacenDePrueba(carpeta.root)
+        cuaderno = almacen.crearCuaderno("Quijote").id
+        pagina = Pagina()
+    }
+
+    private fun hoja(objetos: List<Objeto> = emptyList(), margen: Margen = Margen.NADA, fondo: FondoHoja? = null): Hoja<Trazo> {
+        val id = almacen.crearPagina(cuaderno).id
+        return Hoja(id, emptyList(), SesionPagina(almacen, id, Runnable::run), 0, fondo = fondo, objetosIniciales = objetos, margen = margen)
+    }
+
+    /** Como la de la libreta: no existe en el disco hasta que se pone algo. */
+    private fun estreno() = Hoja<Trazo>("estreno", emptyList(), SesionPagina(almacen, "estreno", Runnable::run) { almacen.estrenarPagina("estreno", cuaderno, Papel.BLANCA) }, 0)
+
+    private fun mostrar(vararg hojas: Hoja<Trazo>) {
+        val nueva = estreno()
+        val tira = Tira(cuaderno, (hojas.toList() + nueva).map { FichaTira(it.paginaId, it.ancho, it.alto, margen = it.margen) })
+        pagina.mostrar(hojas.last(), tira, nueva)
+        hojas.forEach(pagina::cargar)
+    }
+
+    private fun pedir(enlace: Enlace = nota) = pagina.atenderEnlace(enlace) { _, _ -> 400f to 40f }
+    private fun marco() = pagina.objetos.single { it.contenido is Enlace }.marco!!
+    private fun texto(y: Float) = Objeto("t", FECHA, Recuadro(500f, y, 200f, 40f), Texto("Hola", 28f, 0xFF000000.toInt()))
+
+    @Test fun vaDebajoDeLoUltimoEscritoSoloSiQuedaSitioComodo() {
+        val hoja = Limites(0f, 0f, 1000f, 1414f)
+        assertEquals(70f, alturaParaEnlace(hoja, null, 40f))
+        assertEquals(550f, alturaParaEnlace(hoja, Limites(100f, 100f, 900f, 500f), 40f))
+        assertNotNull(alturaParaEnlace(hoja, Limites(0f, 0f, 10f, 1064f), 40f))
+        assertNull(alturaParaEnlace(hoja, Limites(0f, 0f, 10f, 1065f), 40f))
+        assertNull(alturaParaEnlace(hoja, Limites(0f, 0f, 10f, 1500f), 40f)) // se salió por abajo
+        assertEquals(1464f, alturaParaEnlace(Limites(-500f, 0f, 1000f, 2828f), Limites(0f, 0f, 10f, 1414f), 40f))
+        assertEquals(-637f, alturaParaEnlace(Limites(0f, -707f, 1000f, 1414f), null, 40f))
+    }
+
+    @Test fun seGuardaSeSenalaYDejaElLapizListo() {
+        mostrar(hoja(listOf(texto(300f))))
+        pagina.herramienta = Herramienta.LAZO
+        assertTrue(pedir())
+        assertEquals(Recuadro.entre(70f, 370f, 470f, 410f), marco())
+        assertEquals(Herramienta.LAPIZ, pagina.herramienta)
+        assertNull(pagina.objetoElegido)
+        assertEquals(marco().limites(), pagina.senal!!.donde)
+        assertEquals(listOf("nota-1"), almacen.enlacesDe(cuaderno).map { it.enlaceId })
+        pagina.deshacer()
+        assertEquals(emptyList<Any>(), almacen.enlacesDe(cuaderno))
+        assertEquals(listOf("t"), pagina.objetos.map { it.id })
+        assertTrue(pedir()) // borrado aquí, se puede volver a pedir
+        assertEquals(1, almacen.enlacesDe(cuaderno).size)
+    }
+
+    @Test fun repetirLaPeticionLoSenalaSinTocarNada() {
+        mostrar(hoja())
+        pedir()
+        val cambios = pagina.hoja!!.cambios
+        val donde = marco()
+        pagina.apagarSenal()
+        assertTrue(pedir(nota.copy(texto = "otra cita")))
+        assertEquals(cambios, pagina.hoja!!.cambios)
+        assertEquals(donde, marco())
+        assertEquals("adarga antigua", (pagina.objetos.single().contenido as Enlace).texto)
+        assertEquals(donde.limites(), pagina.senal!!.donde)
+    }
+
+    @Test fun dosSeguidosNoSeTapan() {
+        mostrar(hoja())
+        pedir()
+        pedir(nota.copy(enlaceId = "nota-2"))
+        val (uno, dos) = pagina.objetos.map { it.marco!!.limites() }
+        assertTrue(dos.arriba >= uno.abajo + 50f)
+    }
+
+    @Test fun conLaHojaLlenaVaALaDelFinalQueEntoncesSeCrea() {
+        mostrar(hoja(listOf(texto(1300f))))
+        val llena = pagina.hoja
+        assertEquals(1, almacen.biblioteca.paginas.size)
+        assertTrue(pedir())
+        assertEquals("estreno", pagina.hoja!!.paginaId)
+        assertEquals(70f, marco().limites().arriba, 0.02f)
+        assertEquals(listOf("estreno"), almacen.enlacesDe(cuaderno).map { it.paginaId })
+        assertFalse(llena!!.objetos.any { it.contenido is Enlace })
+    }
+
+    @Test fun nuncaSePoneSobreUnPdf() {
+        mostrar(hoja(fondo = FondoHoja(null, 0)))
+        assertTrue(pedir())
+        assertEquals("estreno", pagina.hoja!!.paginaId)
+    }
+
+    @Test fun enUnaHojaAmpliadaPorLaIzquierdaVaDentroDelOriginalYDebajoDeTodo() {
+        mostrar(hoja(listOf(texto(800f).let { it.con(it.marco!!.copy(centroX = -300f)) }), Margen(izquierda = 500f)))
+        assertTrue(pedir())
+        assertEquals(70f, marco().limites().izquierda, 0.02f)
+        assertEquals(870f, marco().limites().arriba, 0.02f)
+    }
+
+    @Test fun siEstaEnOtraHojaCargadaVaAElla() {
+        val primera = hoja(listOf(Objeto("e", FECHA, Recuadro(300f, 900f, 400f, 40f), nota)))
+        mostrar(primera, hoja())
+        assertTrue(pedir())
+        assertEquals(primera.paginaId, pagina.hoja!!.paginaId)
+        assertEquals(0, primera.cambios)
+        assertEquals(primera.paginaId, pagina.senal!!.paginaId)
+    }
+
+    @Test fun alAgrandarloCreceLaLetraSinDeformarlo() {
+        mostrar(hoja())
+        pedir()
+        val antes = pagina.objetos.single()
+        val l = antes.marco!!.limites()
+        val nuevo = arrastrado(antes, Control.ABAJO_DERECHA, l.derecha, l.abajo, l.derecha + 400f, l.abajo + 40f, pagina.hoja!!)
+        assertEquals(800f, nuevo.marco!!.ancho, 0.1f)
+        assertEquals(10f, nuevo.marco!!.ancho / nuevo.marco!!.alto, 0.01f)
+        assertEquals(44f, (nuevo.contenido as Enlace).tamano, 0.05f)
+    }
+
+    @Test fun aMiLectorSeLeDiceUnCuadernoDeEseLibro() {
+        val capitulo = "milector-capitulo-${"cd".repeat(32)}"
+        assertEquals(capitulo, cuadernoDelEnlace(capitulo, "libro-1", nota))
+        assertEquals("milector-general-libro-1", cuadernoDelEnlace(capitulo, "otro-libro", nota))
+        assertEquals("milector-general-libro-1", cuadernoDelEnlace(capitulo, null, nota))
+        assertEquals("milector-general-libro-1", cuadernoDelEnlace("id-1", null, nota)) // se copió a un cuaderno propio
+        assertEquals("milector-general-libro-1", cuadernoDelEnlace("milector-general-libro-1", null, nota))
+    }
+}

@@ -23,6 +23,24 @@ La petición puede traer `portada`, y con ella se ilustra la carpeta `milector-l
 - Está en `noBackupFilesDir/portadas-lector`: Android no la borra al limpiar la caché, y no va en las notas, ni en Drive, ni en las copias de Android. Tras cambiar de tableta vuelve con la siguiente petición de cada libro.
 - Con una hoja abierta no se lee ni se dibuja ninguna. Solo puede coincidir con la hoja la copia de la que acaba de llegar, una vez y con prioridad baja.
 
+## Enlaces al libro
+
+Un cuaderno del libro o de un capítulo reúne notas de muchos pasajes. Cada una puede llevar una etiqueta con la cita, «↗ adarga antigua», que vuelve a ese pasaje. El acuerdo está en `docs/cuadernos-enlazados.md` de MI lector, §5. El `contrato` sigue en 1.
+
+**Pedirlo.** `ABRIR_NOTA` admite `enlaceId` y `enlaceTexto`: van juntos, y solo con `general` o `capitulo`. Si no, se rechaza la petición.
+
+- Si el enlace ya está en el cuaderno, se abre su hoja y se señala un momento. No cambia nada, tampoco su texto.
+- Si no está, se pone debajo de lo último escrito, en la última hoja que no sea de un PDF, con unos 5 cm libres debajo. Si no caben, va en la hoja en blanco del final. Se decide con la hoja ya abierta y el lápiz levantado: nunca tapa nada.
+- Queda el lápiz elegido y la hoja colocada en ese sitio. «Deshacer» lo quita.
+- Si se borró aquí, pedirlo otra vez lo crea de nuevo. Si su hoja está en la papelera, se pregunta si restaurarla.
+- **No es una sola escritura:** el cuaderno está en la biblioteca y el enlace, en su hoja. Si se corta entre medias queda el cuaderno sin el enlace, y la siguiente petición lo pone. Nunca se duplica.
+
+**Tocarlo.** Un toque quieto con el dedo guarda y lanza `VER_NOTA` con `enlaceId`; la hoja se queda abierta. Con el dedo sostenido se elige, para moverlo, agrandarlo o borrarlo. **El lápiz siempre escribe encima**, y en el segundo siguiente a usarlo ningún toque sale de la hoja: pudo ser la mano. Con «Escribir con el dedo», se elige con el botón Imagen y se toca «Ir al libro».
+
+**Guardarlo.** Es un objeto más de la página: `"tipo": "enlace"`, con `enlaceId`, `libroId`, `texto` y `tamano`. Lleva su `libroId` para seguir sirviendo en un cuaderno que no sea de MI lector; entonces se envía como cuaderno el general de ese libro. Una versión anterior lo conserva sin entenderlo y dibuja un recuadro en su lugar.
+
+**Dibujarlo.** `Enlace.kt` da la etiqueta como formas al PDF, al SVG, a las portadas y a la imagen de MI lector; `ImagenesLienzo` la dibuja igual en la pantalla. La flecha es un dibujo, no una letra. La cita se corta a dos renglones.
+
 ## Volver
 
 La franja sobre la hoja muestra la cita y «Volver al libro». El gesto de atrás hace lo mismo si la hoja se abrió desde MI lector. Antes de salir se guarda y, si falla, se pregunta.
@@ -31,11 +49,12 @@ La franja sobre la hoja muestra la cita y «Volver al libro». El gesto de atrá
 
 | Consulta a `io.github.jgarro123.lasnotas.milector` | Columnas |
 |---|---|
-| `/notas` | `cuadernoId`, `estado`, `marca`. En los extras: `contrato`, `instalacionId` |
+| `/notas` | `cuadernoId`, `estado`, `marca`. En los extras: `contrato`, `instalacionId` y `funciones`, con lo añadido después (`enlaces`) |
 | `/notas/{cuadernoId}` | `paginaId`, `marca`, `escrita`, `estado`. Primero las activas, en orden |
+| `/notas/{cuadernoId}/enlaces` | `enlaceId`, `paginaId`, `izquierda`, `arriba`, `ancho`, `alto`, `estado`. Las medidas, de 0 a 1 sobre la imagen completa, con lo ampliado. Primero las hojas activas, en orden de lectura; con copias de un enlace vale la primera |
 | `/paginas/{paginaId}?ancho=1600` | La imagen WebP, o `FileNotFoundException("ocupada")` |
 
-- Mientras se escribe, o si el disco tarda, todo responde «ocupada» y hay que reintentar. En las dos primeras llega como `IllegalStateException("ocupada")`.
+- Mientras se escribe, o si el disco tarda, todo responde «ocupada» y hay que reintentar. En las consultas llega como `IllegalStateException("ocupada")`.
 - `estado` es `activa` o `papelera`. Que algo no aparezca no significa que se borró.
 - En cada consulta se comprueban el paquete y el certificado de quien llama. Solo ve los cuadernos `milector-…`.
 - La `marca` sale del archivo de la página, su tipo de hoja y la forma de dibujar. **Si cambia cómo se dibuja, hay que subir `DIBUJO` en `EscaparateLector.kt`**, o MI lector seguirá con las imágenes viejas.
@@ -54,3 +73,9 @@ En la tableta, en modo avión:
 5. Pedirla con Las notas cerrada y con otra hoja abierta.
 6. Abrir una nota de un libro con portada y volver a los cuadernos: su carpeta la muestra. Repetir con una carpeta que ya existía, renombrada y movida.
 7. Abrir una nota de un libro sin portada: su carpeta conserva el dibujo.
+8. Pedir el cuaderno del libro desde un subrayado: aparece la etiqueta con sitio debajo y se escribe sin elegir nada. Pedirlo otra vez: se señala la misma.
+9. Tocar la etiqueta con el dedo: va al pasaje. Al volver, la hoja sigue donde estaba.
+10. Escribir encima de la etiqueta, poner puntos sobre ella y apoyar la mano: nunca sale de la hoja.
+11. Sostener el dedo sobre ella, soltar y arrastrarla. Borrarla y deshacer.
+12. Una cita larga: dos renglones y «…», igual en la hoja, en el PDF y en MI lector.
+13. Pedir un enlace con Las notas cerrada, con otro cuaderno abierto y con la tableta en horizontal.

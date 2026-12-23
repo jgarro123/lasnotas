@@ -1,0 +1,152 @@
+package io.github.jgarro123.lasnotas.almacen
+
+import io.github.jgarro123.lasnotas.Recuadro
+import io.github.jgarro123.lasnotas.Transformacion
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Una etiqueta con una cita que lleva a su pasaje en MI lector (docs/puente-milector.md). [enlaceId] es el de la
+ * entrada en el cuaderno del libro. Guarda su [libroId] para seguir sirviendo si acaba en otro cuaderno.
+ */
+data class Enlace(val enlaceId: String, val libroId: String, val texto: String, val tamano: Float = TAMANO) : Contenido {
+    /** La cita como texto. Al dibujarla se corta a [RENGLONES]. */
+    val letra get() = Texto(texto, tamano, TINTA)
+
+    companion object {
+        const val TAMANO = 22f
+        const val RENGLONES = 2
+        const val MAXIMO_TEXTO = 300
+
+        /** Vino sobre un vino muy claro: se lee en cualquier hoja, y encima se puede escribir con tinta oscura. */
+        const val TINTA = 0xFF4C042C.toInt()
+        const val FONDO = 0xFFF5E6EC.toInt()
+
+        private val ID = Regex("[a-z0-9-]{1,100}")
+
+        /** Null si algo no cumple el acuerdo: los ids vuelven a otra app. */
+        fun de(enlaceId: String, libroId: String, texto: String, tamano: Float = TAMANO): Enlace? {
+            if (!ID.matches(enlaceId) || !ID.matches(libroId) || texto.isBlank() || !tamano.isFinite()) return null
+            return Enlace(enlaceId, libroId, texto.take(MAXIMO_TEXTO), tamano.coerceIn(Texto.TAMANOS))
+        }
+    }
+}
+
+/** Las medidas de la etiqueta, en alturas de letra. */
+object Etiqueta {
+    /** Aire a los lados, y arriba y abajo. */
+    const val LADO = 0.5f
+    const val ARRIBA = 0.3f
+    const val FLECHA = 0.7f
+
+    /** Donde empieza el texto, después de la flecha. */
+    const val TEXTO = LADO + FLECHA + 0.35f
+
+    /** Lo que no es texto a lo ancho. */
+    const val SOBRA = TEXTO + LADO
+    const val ESQUINA = 0.5f
+
+    /** «↗» en un cuadro de 1 x 1. Se dibuja: muchas letras no la tienen, y como emoji no saldría en las copias. */
+    val FORMA_FLECHA = listOf(
+        floatArrayOf(0.25f, 0f, 1f, 0f, 1f, 0.75f, 0.84f, 0.75f, 0.84f, 0.16f, 0.25f, 0.16f),
+        floatArrayOf(0f, 0.89f, 0.84f, 0.05f, 0.95f, 0.16f, 0.11f, 1f),
+    )
+}
+
+/** La etiqueta como formas: el fondo y, encima, la flecha y las letras. */
+internal fun piezasDe(enlace: Enlace, marco: Recuadro, letras: Letras): List<Pieza> {
+    val s = enlace.tamano
+    val anchoTexto = (marco.ancho - Etiqueta.SOBRA * s).coerceAtLeast(1f)
+    val texto = letras.cortar(enlace.letra, anchoTexto, Enlace.RENGLONES)
+    fun FloatArray.puesta(x: Float, y: Float, escala: Float = 1f) = FloatArray(size) { i -> this[i] * escala + if (i % 2 == 0) x else y }
+    val flecha = Etiqueta.FORMA_FLECHA.map { it.puesta(Etiqueta.LADO * s, Etiqueta.ARRIBA * s + 0.25f * s, Etiqueta.FLECHA * s) }
+    val renglones = letras.de(texto, anchoTexto).map { it.puesta(Etiqueta.TEXTO * s, Etiqueta.ARRIBA * s) }
+    return listOf(
+        Pieza.Formas(Enlace.FONDO, listOf(cuadroRedondo(marco.ancho, marco.alto, Etiqueta.ESQUINA * s)).enSuSitio(marco)),
+        Pieza.Formas(Enlace.TINTA, (flecha + renglones).enSuSitio(marco)),
+    )
+}
+
+/** De las medidas del propio cuadro, desde su esquina, a la página. */
+internal fun List<FloatArray>.enSuSitio(marco: Recuadro): List<FloatArray> {
+    val aSuSitio = Transformacion(Recuadro.entre(0f, 0f, marco.ancho, marco.alto), marco)
+    return map { forma ->
+        FloatArray(forma.size) { i ->
+            val x = forma[i - i % 2]
+            val y = forma[i - i % 2 + 1]
+            if (i % 2 == 0) aSuSitio.x(x, y) else aSuSitio.y(x, y)
+        }
+    }
+}
+
+private fun cuadroRedondo(ancho: Float, alto: Float, esquina: Float): FloatArray {
+    val r = min(esquina, min(ancho, alto) / 2)
+    val centros = listOf(ancho - r to r, ancho - r to alto - r, r to alto - r, r to r) // desde arriba a la derecha
+    return centros.flatMapIndexed { cuarto, (x, y) ->
+        (0..PASOS).flatMap { paso ->
+            val angulo = (cuarto - 1 + paso.toDouble() / PASOS) * PI / 2
+            listOf(x + r * cos(angulo).toFloat(), y + r * sin(angulo).toFloat())
+        }
+    }.toFloatArray()
+}
+
+private const val PASOS = 6
+
+/** Un enlace puesto en una hoja. Las medidas son fracciones de la imagen completa de esa hoja. */
+class EnlacePuesto(
+    val enlaceId: String,
+    val paginaId: String,
+    val enPapelera: Boolean,
+    val izquierda: Float,
+    val arriba: Float,
+    val ancho: Float,
+    val alto: Float,
+)
+
+/** De arriba abajo y, a la misma altura, de izquierda a derecha. */
+internal fun List<Objeto>.enOrdenDeLectura() =
+    filter { it.marco != null }.sortedWith(compareBy({ it.marco!!.limites().arriba }, { it.marco!!.limites().izquierda }))
+
+/**
+ * Los enlaces de un cuaderno: primero los de las hojas activas, en orden de lectura, y después los de la papelera. Si
+ * hay copias de uno, vale el primero. Una hoja que no se puede leer no oculta las demás.
+ */
+fun AlmacenNotas.enlacesDe(cuadernoId: String): List<EnlacePuesto> {
+    // Con el diario ya en su archivo, la ficha dice si hay objetos: solo se abren esas hojas.
+    biblioteca.paginas.values.filter { it.cuadernoId == cuadernoId }.forEach { runCatching { consolidar(it.id) } }
+    val borradas = biblioteca.paginas.values.filter { it.cuadernoId == cuadernoId && it.borradoEn != null }.sortedBy { it.orden }
+    return (biblioteca.paginasDe(cuadernoId) + borradas).filter { it.objetos > 0 }.flatMap { ficha ->
+        val hoja = runCatching { leerPagina(ficha.id) }.getOrNull() ?: return@flatMap emptyList()
+        val zona = hoja.zona
+        hoja.objetos.enOrdenDeLectura().mapNotNull { objeto ->
+            val enlace = objeto.contenido as? Enlace ?: return@mapNotNull null
+            val l = objeto.marco!!.limites()
+            fun x(v: Float) = ((v - zona.izquierda) / zona.ancho).coerceIn(0f, 1f)
+            fun y(v: Float) = ((v - zona.arriba) / zona.alto).coerceIn(0f, 1f)
+            EnlacePuesto(
+                enlace.enlaceId, ficha.id, ficha.borradoEn != null,
+                x(l.izquierda), y(l.arriba), x(l.derecha) - x(l.izquierda), y(l.abajo) - y(l.arriba),
+            )
+        }
+    }
+}
+
+/**
+ * Como [AlmacenNotas.abrirNota] y, si la petición trae un enlace, dice en qué hoja está o en cuál convendría ponerlo.
+ * No lo pone: eso lo hace la hoja abierta, que sabe dónde hay sitio y permite deshacerlo. Si se corta entre medias
+ * queda el cuaderno sin el enlace, y al repetir la petición se sigue desde ahí.
+ */
+fun AlmacenNotas.abrirConEnlace(p: PeticionNota, crear: Boolean = false, restaurar: Boolean = false): NotaPedida {
+    val abierta = abrirNota(p, crear, restaurar)
+    val enlace = p.enlace
+    if (abierta !is NotaPedida.Lista || enlace == null) return abierta
+    val puesto = enlacesDe(p.cuadernoId).find { it.enlaceId == enlace.enlaceId }
+    if (puesto != null) {
+        if (puesto.enPapelera && !restaurar) return NotaPedida.HojaEnPapelera
+        if (puesto.enPapelera) restaurarPagina(puesto.paginaId)
+        return NotaPedida.Lista(puesto.paginaId)
+    }
+    return NotaPedida.Lista(biblioteca.paginasDe(p.cuadernoId).lastOrNull { it.fondo == null }?.id ?: abierta.paginaId)
+}
