@@ -193,8 +193,8 @@ fun selectorDeNotas(libreta: Libreta): () -> Unit {
     val selector = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) libreta.paquete.empezar(uri) }
     return {
         try {
-            // Cada app de archivos llama a un ZIP de una forma. Si no es un paquete, se dice al abrirlo.
-            selector.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+            // Sin filtro: hay tabletas que no dicen que un ZIP lo es, y saldría apagado. Si no es un paquete, se avisa al abrirlo.
+            selector.launch(arrayOf("*/*"))
         } catch (_: android.content.ActivityNotFoundException) {
             libreta.aviso = "Esta tablet no tiene un selector de archivos."
         }
