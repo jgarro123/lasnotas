@@ -18,6 +18,9 @@ interface RespuestaGestos {
 
     /** Un toque breve con dos o tres dedos a la vez. */
     fun toque(dedos: Int)
+
+    /** Un toque breve y quieto con un solo dedo. No llega si el dedo escribe. */
+    fun toqueDeUno(x: Float, y: Float) {}
 }
 
 /**
@@ -133,7 +136,10 @@ class Gestos(private val dp: Float, private val respuesta: RespuestaGestos) {
         }
         when (fase) {
             Fase.ESPERA -> {
-                if (puedeSerToque && t - primerToque <= DURA_TOQUE && masDedos in 2..3) respuesta.toque(masDedos)
+                if (puedeSerToque && t - primerToque <= DURA_TOQUE) {
+                    if (masDedos in 2..3) respuesta.toque(masDedos)
+                    if (masDedos == 1 && unDedoMueve) respuesta.toqueDeUno(dedo.x, dedo.y)
+                }
                 respuesta.soltar(0f, 0f)
             }
             Fase.MUEVE -> {

@@ -17,8 +17,8 @@ sealed interface Pieza {
     /** Círculos rellenos del mismo radio, como x, y… */
     class Puntos(val color: Int, val radio: Float, val centros: FloatArray) : Pieza
 
-    /** El original [archivo], ocupando todo el [marco] aunque se deforme. El giro va en radianes. */
-    class Foto(val archivo: String, val marco: Recuadro) : Pieza
+    /** El original de [imagen], solo la parte que deja su recorte, ocupando todo el [marco] aunque se deforme. El giro va en radianes. */
+    class Foto(val imagen: Imagen, val marco: Recuadro) : Pieza
 
     /** Polígonos rellenos: las letras de un texto, ya en su sitio. Regla de relleno «distinto de cero». */
     class Formas(val color: Int, val contornos: List<FloatArray>) : Pieza
@@ -62,7 +62,7 @@ fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Piez
         val marco = objeto.marco ?: continue
         add(
             when (val contenido = objeto.contenido) {
-                is Imagen -> Pieza.Foto(contenido.archivo, marco)
+                is Imagen -> Pieza.Foto(contenido, marco)
                 is Texto -> {
                     val aSuSitio = Transformacion(Recuadro.entre(0f, 0f, marco.ancho, marco.alto), marco)
                     Pieza.Formas(contenido.color, letras.de(contenido, marco.ancho).map { forma ->

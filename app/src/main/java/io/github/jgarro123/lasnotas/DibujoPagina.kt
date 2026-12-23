@@ -88,9 +88,9 @@ private fun Canvas.dibujar(pieza: Pieza, almacen: AlmacenNotas, escala: Float) {
         is Pieza.Formas -> rellenar(pieza.contornos, pieza.color)
         is Pieza.Foto -> {
             val m = pieza.marco
-            val foto = almacen.imagen(pieza.archivo)?.let {
+            val foto = almacen.imagen(pieza.imagen.archivo)?.let {
                 try {
-                    leerImagen(it, (max(m.ancho, m.alto) * escala).roundToInt().coerceIn(1, 4096), paraPantalla = false)
+                    leerImagen(it, (max(m.ancho, m.alto) * escala).roundToInt().coerceIn(1, 4096), paraPantalla = false, recorte = pieza.imagen.recorte)
                 } catch (e: IOException) {
                     Log.w("DibujoPagina", "No se pudo leer una imagen", e)
                     null

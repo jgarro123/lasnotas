@@ -18,7 +18,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     private val pagina get() = mesa.pagina
 
     /** Un arrastre en marcha: siempre se calcula desde el principio, para no acumular errores. */
-    private class Arrastre(val objeto: Objeto, val control: Control, val x: Float, val y: Float, val yaEstabaElegido: Boolean)
+    private class Arrastre(val objeto: Objeto, val control: Control, var x: Float, var y: Float, val yaEstabaElegido: Boolean)
 
     private var arrastre: Arrastre? = null
 
@@ -27,13 +27,15 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     override val cambiados get() = provisional?.let { mapOf(it.id to it) }.orEmpty()
     override val marco get() = if (arrastre != null) null else pagina.elegido?.marco
 
-    private val linea = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = AZUL
+    private val linea by lazy {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = AZUL
+        }
     }
-    private val relleno = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val relleno by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE } }
 
-    private fun controlEn(elegido: Objeto?, x: Float, y: Float) = elegido?.marco?.let {
+    private fun controlEn(elegido: Objeto?, x: Float, y: Float) = elegido?.takeIf { !it.bloqueado }?.marco?.let {
         it.controlEn(x, y, ALCANCE * mesa.dp, SEPARACION * mesa.dp, ladoGiro(it), controles(elegido))
     }
 
@@ -46,17 +48,21 @@ class Objetos(private val mesa: Mesa) : Utensilio {
             arrastre = Arrastre(elegido, control, x, y, yaEstabaElegido = true)
             return
         }
-        // El de más arriba. Uno diminuto también se puede tocar.
-        val tocado = pagina.objetos.sortedByDescending { it.orden }.find { it.marco?.holgado(0f, ALCANCE * mesa.dp)?.contiene(x, y) == true }
+        val tocado = pagina.objetos.en(x, y, mesa.dp)
         pagina.objetoElegido = tocado?.id
-        if (tocado != null) arrastre = Arrastre(tocado, Control.DENTRO, x, y, yaEstabaElegido = false)
+        if (tocado != null && !tocado.bloqueado) arrastre = Arrastre(tocado, Control.DENTRO, x, y, yaEstabaElegido = false)
         mesa.redibujar()
     }
 
     override fun mover(x: Float, y: Float) {
         val a = arrastre ?: return
         // Un toque nunca es del todo quieto: hasta aquí todavía no se quiere mover nada.
-        if (provisional == null && hypot(x - a.x, y - a.y) < 4 * mesa.dp) return
+        if (provisional == null) {
+            if (hypot(x - a.x, y - a.y) < (if (mesa.tocaUnDedo) Gestos.MARGEN else 4f) * mesa.dp) return
+            // Se cuenta desde aquí: sin el salto de lo recorrido mientras se decidía.
+            a.x = x
+            a.y = y
+        }
         provisional = arrastrado(a.objeto, a.control, a.x, a.y, x, y, pagina.hoja ?: return)
         mesa.redibujarTrazos()
         mesa.redibujar()
@@ -98,6 +104,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         linea.strokeWidth = 1.5f * dp
         val e = marco.esquinas()
         for (i in e.indices) canvas.drawLine(e[i].x, e[i].y, e[(i + 1) % 4].x, e[(i + 1) % 4].y, linea)
+        if (objeto.bloqueado) return
         val lado = ladoGiro(marco)
         val desde = marco.posicion(lado)
         val giro = marco.posicion(Control.GIRO, SEPARACION * dp, lado)
@@ -119,10 +126,16 @@ class Objetos(private val mesa: Mesa) : Utensilio {
 
     private companion object {
         const val AZUL = 0xFF1E66D0.toInt()
-        const val ALCANCE = 24f
         const val SEPARACION = 36f
     }
 }
+
+/** Lo que alcanza un toque, en dp. */
+private const val ALCANCE = 24f
+
+/** El de más arriba que hay en ese punto. Uno diminuto también se puede tocar. */
+internal fun List<Objeto>.en(x: Float, y: Float, dp: Float): Objeto? =
+    filter { it.marco?.holgado(0f, ALCANCE * dp)?.contiene(x, y) == true }.maxByOrNull { it.orden }
 
 /** Lo mínimo que puede medir un objeto por su lado mayor, en unidades de página. */
 private const val MINIMO = 20f

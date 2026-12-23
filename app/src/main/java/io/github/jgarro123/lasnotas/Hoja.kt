@@ -93,12 +93,17 @@ class Hoja<T : Guardable>(
     fun agregarObjeto(nuevo: Objeto) =
         registrarObjetos(historialObjetos.agregar(listOf(nuevo.con(orden = siguienteOrdenObjetos++))))
 
-    /** Cambia un objeto por otra versión suya, con el mismo id. */
-    fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) =
+    /** Cambia un objeto por otra versión suya, con el mismo id. A uno bloqueado solo se le puede quitar el bloqueo. */
+    fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) {
+        if (viejo.bloqueado && nuevo.bloqueado) return
         registrarObjetos(historialObjetos.reemplazar(mapOf(viejo to listOf(nuevo))))
+    }
 
     fun traerAlFrente(objeto: Objeto) = cambiarObjeto(objeto, objeto.con(orden = siguienteOrdenObjetos++))
-    fun borrarObjeto(objeto: Objeto) = registrarObjetos(historialObjetos.borrar(setOf(objeto)))
+    fun enviarAtras(objeto: Objeto) = cambiarObjeto(objeto, objeto.con(orden = objetos.minOf { it.orden } - 1))
+    fun borrarObjeto(objeto: Objeto) {
+        if (!objeto.bloqueado) registrarObjetos(historialObjetos.borrar(setOf(objeto)))
+    }
 
     /**
      * Cambia cada trazo por los de su lista, que deben ser nuevos: con otro id. Heredan su orden, así

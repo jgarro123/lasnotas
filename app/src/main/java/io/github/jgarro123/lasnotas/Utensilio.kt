@@ -10,6 +10,9 @@ interface Mesa {
     /** Cuántas unidades de página mide un dp con la ampliación actual: para tamaños fijos en pantalla. */
     val dp: Float
 
+    /** Toca un dedo, no el lápiz: tiembla más. */
+    val tocaUnDedo: Boolean get() = false
+
     /** La parte de la hoja que se ve en la pantalla. */
     val visible: Limites get() = pagina.hoja?.zona ?: Limites(0f, 0f, ANCHO_PAGINA, ALTO_PAGINA)
 

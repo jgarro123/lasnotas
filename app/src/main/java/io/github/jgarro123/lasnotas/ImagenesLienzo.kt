@@ -4,16 +4,19 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
 import io.github.jgarro123.lasnotas.almacen.COLOR_HUECO
+import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.ImagenRechazada
 import io.github.jgarro123.lasnotas.almacen.LectorImagen
 import io.github.jgarro123.lasnotas.almacen.MedidaImagen
 import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.Recorte
 import io.github.jgarro123.lasnotas.almacen.Reducida
 import io.github.jgarro123.lasnotas.almacen.Texto
 import java.io.ByteArrayOutputStream
@@ -31,23 +34,66 @@ import kotlin.math.sqrt
  * la entrega girada según la orientación de la foto. Una imagen incompleta se rechaza.
  *
  * @param paraPantalla directamente en la memoria gráfica: mostrarla no cuesta nada, pero no se puede leer.
+ * @param recorte deja solo esa parte, y entonces [lado] es el de la parte. No sirve con [paraPantalla].
  * @throws IOException si no se puede.
  */
-internal fun leerImagen(archivo: File, lado: Int, paraPantalla: Boolean, alMedir: (MedidaImagen) -> Unit = {}): Bitmap =
-    leerImagen(ImageDecoder.createSource(archivo), lado, paraPantalla, alMedir)
+internal fun leerImagen(
+    archivo: File,
+    lado: Int,
+    paraPantalla: Boolean,
+    recorte: Recorte? = null,
+    alMedir: (MedidaImagen) -> Unit = {},
+): Bitmap = leerImagen(ImageDecoder.createSource(archivo), lado, paraPantalla, recorte, alMedir)
 
-internal fun leerImagen(fuente: ImageDecoder.Source, lado: Int, paraPantalla: Boolean, alMedir: (MedidaImagen) -> Unit = {}): Bitmap = try {
-    ImageDecoder.decodeBitmap(fuente) { lector, datos, _ ->
+internal fun leerImagen(
+    fuente: ImageDecoder.Source,
+    lado: Int,
+    paraPantalla: Boolean,
+    recorte: Recorte? = null,
+    alMedir: (MedidaImagen) -> Unit = {},
+): Bitmap = try {
+    val entera = ImageDecoder.decodeBitmap(fuente) { lector, datos, _ ->
         val medida = MedidaImagen(datos.size.width, datos.size.height)
         alMedir(medida)
-        val factor = minOf(1f, lado.toFloat() / max(medida.ancho, medida.alto))
+        val factor = escalaDeLectura(medida, lado, recorte)
         lector.setTargetSize((medida.ancho * factor).roundToInt().coerceAtLeast(1), (medida.alto * factor).roundToInt().coerceAtLeast(1))
         lector.allocator = if (paraPantalla) ImageDecoder.ALLOCATOR_HARDWARE else ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    if (recorte == null) entera else recorte.enPixeles(entera.width, entera.height).let { p ->
+        try {
+            Bitmap.createBitmap(entera, p.izquierda, p.arriba, p.ancho, p.alto)
+        } finally {
+            entera.recycle()
+        }
     }
 } catch (e: RuntimeException) {
     throw IOException("La imagen no se puede leer.", e)
 } catch (e: OutOfMemoryError) {
     throw IOException("No hay memoria suficiente para la imagen.", e)
+}
+
+/** Al recortar hay que leer antes la imagen entera: con esto ocupa como mucho 48 MB. */
+private const val MAXIMO_RECORTANDO = 12_000_000f
+
+/** Cuánto se reduce el original para que lo que se ve mida [lado] píxeles. Nunca se amplía. */
+internal fun escalaDeLectura(medida: MedidaImagen, lado: Int, recorte: Recorte?): Float {
+    val ancho = medida.ancho * (recorte?.ancho ?: 1f)
+    val alto = medida.alto * (recorte?.alto ?: 1f)
+    val cabe = if (recorte == null) 1f else sqrt(MAXIMO_RECORTANDO / (medida.ancho.toFloat() * medida.alto))
+    return minOf(1f, lado / max(ancho, alto), cabe)
+}
+
+internal class Pixeles(val izquierda: Int, val arriba: Int, val ancho: Int, val alto: Int)
+
+/** Siempre dentro de la imagen y de al menos un píxel. */
+internal fun Recorte.enPixeles(anchoImagen: Int, altoImagen: Int): Pixeles {
+    val x = (izquierda * anchoImagen).roundToInt().coerceIn(0, anchoImagen - 1)
+    val y = (arriba * altoImagen).roundToInt().coerceIn(0, altoImagen - 1)
+    return Pixeles(
+        x, y,
+        (derecha * anchoImagen).roundToInt().coerceIn(x + 1, anchoImagen) - x,
+        (abajo * altoImagen).roundToInt().coerceIn(y + 1, altoImagen) - y,
+    )
 }
 
 object LectorImagenAndroid : LectorImagen {
@@ -68,8 +114,8 @@ object LectorImagenAndroid : LectorImagen {
  *
  * @param sobre siempre JPEG, con este color en lo transparente: es lo más simple de poner en un PDF.
  */
-fun reducirImagen(archivo: File, lado: Int = 1600, sobre: Int? = null): Reducida? = try {
-    var mapa = leerImagen(archivo, lado, paraPantalla = false)
+fun reducirImagen(archivo: File, lado: Int = 1600, sobre: Int? = null, recorte: Recorte? = null): Reducida? = try {
+    var mapa = leerImagen(archivo, lado, paraPantalla = false, recorte)
     try {
         if (sobre != null && mapa.hasAlpha()) {
             val opaco = Bitmap.createBitmap(mapa.width, mapa.height, Bitmap.Config.ARGB_8888)
@@ -151,6 +197,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         textAlign = Paint.Align.CENTER
     }
     private val zona = RectF()
+    private val parte = Rect()
 
     /** Prepara lo que se ve ahora. Llamar al cambiar de hoja y al terminar de mover o ampliar. */
     fun encargar(nueva: Hoja<Trazo>, escala: Float, origenX: Float, origenY: Float, ancho: Int, alto: Int) {
@@ -192,12 +239,14 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         for (objeto in actual.objetos) {
             val archivo = objeto.imagen ?: continue
             val marco = objeto.marco ?: continue
+            // Se carga siempre entera: recortar no obliga a leer otra vez, y las copias comparten el mapa.
+            val entera = objeto.marcoEntero ?: continue
             // Lo que queda fuera de la vista se guarda como si se viera la hoja entera.
             val l = marco.limites()
             val seVe = l.derecha > visible.izquierda && l.izquierda < visible.derecha && l.abajo > visible.arriba && l.arriba < visible.abajo
             val escala = if (seVe) v.escala else minOf(v.escala, v.ancho / zona.ancho)
             val otra = enPantalla[archivo] ?: (0f to 0f)
-            enPantalla[archivo] = max(otra.first, marco.ancho * escala) to max(otra.second, marco.alto * escala)
+            enPantalla[archivo] = max(otra.first, entera.ancho * escala) to max(otra.second, entera.alto * escala)
         }
         cargadas.entries.removeAll { (archivo, cargada) ->
             (archivo !in enPantalla).also { if (it) cargada.mapa?.recycle() }
@@ -248,6 +297,12 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         for (objeto in objetos.sortedBy { it.orden }) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
     }
 
+    private fun parteDe(recorte: Recorte, mapa: Bitmap): Rect {
+        val p = recorte.enPixeles(mapa.width, mapa.height)
+        parte.set(p.izquierda, p.arriba, p.izquierda + p.ancho, p.arriba + p.alto)
+        return parte
+    }
+
     private fun dibujar(lienzo: Canvas, objeto: Objeto) {
         val marco = objeto.marco ?: return
         lienzo.save()
@@ -261,7 +316,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
                 lienzo.translate(zona.left, zona.top)
                 maquetar(texto, marco.ancho).draw(lienzo)
             }
-            cargada?.mapa != null -> lienzo.drawBitmap(cargada.mapa, null, zona, suave)
+            cargada?.mapa != null -> lienzo.drawBitmap(cargada.mapa, (objeto.contenido as? Imagen)?.recorte?.let { parteDe(it, cargada.mapa) }, zona, suave)
             else -> {
                 lienzo.drawRect(zona, relleno)
                 lienzo.drawRect(zona, borde)

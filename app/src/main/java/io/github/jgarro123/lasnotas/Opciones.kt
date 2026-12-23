@@ -26,6 +26,8 @@ import io.github.jgarro123.lasnotas.almacen.Texto
 fun Opciones(mando: Mando) {
     val pagina = mando.pagina
     if (pagina.hoja == null) return
+    // Con un dedo se elige una imagen o un texto sin soltar el pincel.
+    if (pagina.objetoElegido != null) return OpcionesObjetos(mando)
     when (pagina.herramienta) {
         Herramienta.LAZO -> OpcionesLazo(pagina)
         Herramienta.OBJETOS -> OpcionesObjetos(mando)
@@ -66,6 +68,7 @@ private fun OpcionesObjetos(mando: Mando) {
     val hay = key(pagina.revision) { pagina.objetos.size } // no son estado de Compose: se releen con cada cambio
     val elegido = pagina.elegido
     if (elegido == null) {
+        if (pagina.herramienta != Herramienta.OBJETOS) return // se deshizo: ya no está
         val imagen = pagina.utilObjetos == Util.IMAGEN
         Pildora {
             TextButton(mando::anadir) { Text(if (imagen) "Añadir imagen" else "Añadir texto") }

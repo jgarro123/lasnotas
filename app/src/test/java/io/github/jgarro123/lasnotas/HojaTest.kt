@@ -132,6 +132,26 @@ class HojaTest {
         assertEquals(listOf("t", "u"), objetosEnDisco().map { it.first })
     }
 
+    @Test fun loBloqueadoNoCambiaHastaDesbloquearlo() {
+        val hoja = abrir()
+        hoja.agregarObjeto(texto("t"))
+        hoja.agregarObjeto(texto("u"))
+        fun u() = hoja.objetos.first { it.id == "u" }
+        hoja.cambiarObjeto(u(), u().con(bloqueado = true))
+        val pasos = hoja.cambios
+        hoja.cambiarObjeto(u(), u().con(marco = u().marco!!.copy(centroX = 7f)))
+        hoja.enviarAtras(u())
+        hoja.borrarObjeto(u())
+        assertEquals(pasos, hoja.cambios) // tampoco dejan pasos vacíos en «Deshacer»
+        assertEquals(listOf("t" to 300f, "u" to 300f), objetosEnDisco())
+        hoja.cambiarObjeto(u(), u().con(bloqueado = false))
+        hoja.enviarAtras(u())
+        assertEquals(listOf("u", "t"), objetosEnDisco().map { it.first })
+        repeat(3) { hoja.deshacer() }
+        assertEquals(false, u().bloqueado)
+        assertEquals(listOf("t", "u"), objetosEnDisco().map { it.first })
+    }
+
     @Test fun loReemplazadoQuedaEnSuLugarTambienAlReabrir() {
         abrir().apply { escribir("a", "b", "c"); consolidar() }
         val hoja = abrir() // «b» viene del disco: su reemplazo debe heredar el orden guardado

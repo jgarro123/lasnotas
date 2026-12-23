@@ -100,6 +100,36 @@ class ReglasLapizTest {
         for ((archivo, texto) in usan) assertTrue(archivo, "hasDisplayList()" in texto)
     }
 
+    /**
+     * Repintar el lienzo repite todos los trazos de la hoja: con una imagen elegida, sus controles se quedan hasta
+     * levantar el lápiz. Buscar qué hay bajo el dedo solo mira las imágenes y los textos.
+     */
+    @Test fun conAlgoElegidoApoyarElLapizTampocoRepinta() {
+        val bajar = funcion("LienzoView.kt", "alBajar")
+        assertFalse(Regex("invalidate\\(|redibujar|soltarElegido\\(").containsMatchIn(bajar))
+        assertTrue("pagina.alLevantar(::soltarElegido)" in bajar)
+        assertTrue(bajar.indexOf("apoyarEn(") < bajar.indexOf("pagina.alLevantar(")) // antes de apoyarlo se haría en el momento
+        assertTrue("if (pagina.tocando && elegidoConDedo)" in codigo("LienzoView.kt"))
+        assertFalse("trazos" in funcion("LienzoView.kt", "elegirEn"))
+        // Esconder las opciones también repinta lo que hay debajo.
+        val tocar = codigo("MainActivity.kt").substringAfter("lienzo.alTocar = {").substringBefore("lienzo.alSoltar")
+        val esconden = tocar.lines().filter { "tocando" in it || "visibility" in it }.map { it.trim() }
+        assertEquals(
+            listOf(
+                "if (pagina.abierto != null) panel.visibility = View.INVISIBLE",
+                "if (opciones.height > 0 && !lienzo.siguenALaVista(evento)) opciones.tocando = true",
+            ),
+            esconden,
+        )
+        assertTrue("elegidoConDedo && evento.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER" in codigo("LienzoView.kt"))
+    }
+
+    /** Si no, frenar la hoja sobre un texto elegido contaría como segundo toque y abriría el teclado. */
+    @Test fun frenarLaHojaNoTocaLoElegido() {
+        assertTrue("tomaObjeto = !deslizaba && agarraElDedo(evento, i)" in funcion("LienzoView.kt", "alBajar"))
+        assertTrue("if (!frenaba) elegirEn(x, y)" in codigo("LienzoView.kt"))
+    }
+
     /** Las cuentas del medidor no se hacen mientras se escribe. */
     @Test fun elPanelDelMedidorEsperaALaPausa() {
         val panel = funcion("Interfaz.kt", "PanelMedidor")

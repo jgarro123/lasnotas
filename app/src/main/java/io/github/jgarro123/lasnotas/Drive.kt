@@ -146,7 +146,7 @@ object Drive {
         puedeSeguir = puedeSeguir,
         pdf = { crearPdf(it, ContornoTinta) },
         letras = LetrasAndroid,
-        reducidas = { archivo -> almacen.imagen(archivo)?.let(::reducirImagen) },
+        reducidas = { imagen -> almacen.imagen(imagen.archivo)?.let { reducirImagen(it, recorte = imagen.recorte) } },
     )
 
     private fun anotar(r: Resultado) {
