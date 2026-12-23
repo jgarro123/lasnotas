@@ -43,7 +43,7 @@ Un cuaderno del libro o de un capítulo reúne notas de muchos pasajes. Cada una
 
 ## Volver
 
-La franja sobre la hoja muestra la cita y «Volver al libro». El gesto de atrás hace lo mismo si la hoja se abrió desde MI lector. Antes de salir se guarda y, si falla, se pregunta.
+La franja sobre la hoja muestra la cita, o el texto del enlace pedido, y «Volver al libro». Si el cuaderno se abrió con un enlace, volver manda también ese `enlaceId`; se recuerda aunque Android cierre la app. El gesto de atrás hace lo mismo si la hoja se abrió desde MI lector. Antes de salir se guarda y, si falla, se pregunta.
 
 ## Leer (`ProveedorLector`)
 
@@ -51,12 +51,13 @@ La franja sobre la hoja muestra la cita y «Volver al libro». El gesto de atrá
 |---|---|
 | `/notas` | `cuadernoId`, `estado`, `marca`. En los extras: `contrato`, `instalacionId` y `funciones`, con lo añadido después (`enlaces`) |
 | `/notas/{cuadernoId}` | `paginaId`, `marca`, `escrita`, `estado`. Primero las activas, en orden |
-| `/notas/{cuadernoId}/enlaces` | `enlaceId`, `paginaId`, `izquierda`, `arriba`, `ancho`, `alto`, `estado`. Las medidas, de 0 a 1 sobre la imagen completa, con lo ampliado. Primero las hojas activas, en orden de lectura; con copias de un enlace vale la primera |
+| `/notas/{cuadernoId}/enlaces` | `enlaceId`, `paginaId`, `izquierda`, `arriba`, `ancho`, `alto`, `estado`. Las medidas, de 0 a 1 sobre la imagen completa, con lo ampliado y sin lo que se salga; uno que queda entero fuera no aparece. Primero las hojas activas, en orden de lectura; con copias de un enlace vale la primera |
 | `/paginas/{paginaId}?ancho=1600` | La imagen WebP, o `FileNotFoundException("ocupada")` |
 
 - Mientras se escribe, o si el disco tarda, todo responde «ocupada» y hay que reintentar. En las consultas llega como `IllegalStateException("ocupada")`.
 - `estado` es `activa` o `papelera`. Que algo no aparezca no significa que se borró.
 - En cada consulta se comprueban el paquete y el certificado de quien llama. Solo ve los cuadernos `milector-…`.
+- Un enlace basta para que la página cuente como `escrita`, y añadirlo, moverlo o quitarlo cambia su `marca`.
 - La `marca` sale del archivo de la página, su tipo de hoja y la forma de dibujar. **Si cambia cómo se dibuja, hay que subir `DIBUJO` en `EscaparateLector.kt`**, o MI lector seguirá con las imágenes viejas.
 - `DibujoPagina.kt` dibuja igual que el PDF exportado: el grafito sale liso. Las copias van en la caché, hasta 40 MB.
 

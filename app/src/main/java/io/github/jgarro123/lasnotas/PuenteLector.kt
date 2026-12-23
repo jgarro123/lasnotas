@@ -68,30 +68,39 @@ fun peticionDe(intent: Intent?): PeticionNota? {
     }
 }
 
-/** De qué libro salió una nota y qué se subrayó. */
-class Origen(val libroId: String?, val cita: String?)
+/** De qué libro salió una nota, qué se subrayó y, en un cuaderno con enlaces, con cuál se abrió por última vez. */
+data class Origen(val libroId: String?, val cita: String?, val enlaceId: String? = null) {
+    fun aTexto(): String = JSONObject().putOpt("libroId", libroId).putOpt("cita", cita).putOpt("enlaceId", enlaceId).toString()
+
+    companion object {
+        /** Con un enlace no llega la cita: es su texto. */
+        fun de(p: PeticionNota) = Origen(p.libroId, p.cita ?: p.enlace?.texto, p.enlace?.enlaceId)
+
+        fun deTexto(texto: String?): Origen = try {
+            val datos = JSONObject(texto ?: "{}")
+            fun dato(clave: String) = datos.optString(clave).ifEmpty { null }
+            Origen(dato("libroId"), dato("cita"), dato("enlaceId"))
+        } catch (_: JSONException) {
+            Origen(null, null)
+        }
+    }
+}
 
 /** Se puede perder sin daño: MI lector lo envía otra vez con cada petición. */
 class Origenes(contexto: Context) {
     private val guardados = contexto.getSharedPreferences("origenes", Context.MODE_PRIVATE)
 
-    fun recordar(p: PeticionNota) =
-        guardados.edit().putString(p.cuadernoId, JSONObject().put("libroId", p.libroId).putOpt("cita", p.cita).toString()).apply()
+    fun recordar(p: PeticionNota) = guardados.edit().putString(p.cuadernoId, Origen.de(p).aTexto()).apply()
 
-    fun de(cuadernoId: String): Origen = try {
-        val datos = JSONObject(guardados.getString(cuadernoId, null) ?: "{}")
-        Origen(datos.optString("libroId").ifEmpty { null }, datos.optString("cita").ifEmpty { null })
-    } catch (_: JSONException) {
-        Origen(null, null)
-    }
+    fun de(cuadernoId: String): Origen = Origen.deTexto(guardados.getString(cuadernoId, null))
 }
 
-/** Lleva a MI lector al sitio del libro de esta nota o, con [enlaceId], al de ese enlace. False si no está instalado o no sabe hacerlo. */
-fun abrirEnMiLector(contexto: Context, cuadernoId: String, origen: Origen, enlaceId: String? = null): Boolean {
+/** Lleva a MI lector al sitio del libro de esta nota o, si [origen] trae un enlace, a su pasaje. False si no está instalado o no sabe hacerlo. */
+fun abrirEnMiLector(contexto: Context, cuadernoId: String, origen: Origen): Boolean {
     val intent = Intent(VER).setPackage(MI_LECTOR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         .putExtra("contrato", CONTRATO).putExtra("cuadernoId", cuadernoId)
     origen.libroId?.let { intent.putExtra("libroId", it) }
-    enlaceId?.let { intent.putExtra("enlaceId", it) }
+    origen.enlaceId?.let { intent.putExtra("enlaceId", it) }
     return try {
         contexto.startActivity(intent)
         true

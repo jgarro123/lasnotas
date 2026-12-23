@@ -211,7 +211,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         dejar(pagina) {
             Escritura.terminar() // MI lector va a pedir la imagen enseguida
             val cuaderno = cuadernoDelEnlace(id, origenDe(id).libroId, enlace)
-            if (!abrirEnMiLector(getApplication(), cuaderno, Origen(enlace.libroId, null), enlace.enlaceId)) {
+            if (!abrirEnMiLector(getApplication(), cuaderno, Origen(enlace.libroId, null, enlace.enlaceId))) {
                 aviso = "No se pudo abrir MI lector. Comprueba que esté instalado y actualizado."
             }
         }

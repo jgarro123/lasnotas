@@ -6,6 +6,7 @@ import io.github.jgarro123.lasnotas.almacen.FECHA
 import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.Texto
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
@@ -143,6 +144,19 @@ class EnlacesTest {
         assertEquals(800f, nuevo.marco!!.ancho, 0.1f)
         assertEquals(10f, nuevo.marco!!.ancho / nuevo.marco!!.alto, 0.01f)
         assertEquals(44f, (nuevo.contenido as Enlace).tamano, 0.05f)
+    }
+
+    @Test fun seRecuerdaConQueEnlaceSeAbrioAunqueSeCierreLaApp() {
+        fun pedida(vararg extra: Pair<String, String>) = PeticionNota.leer(1, false, (mapOf(
+            "tipo" to "general", "cuadernoId" to "milector-general-libro-1", "libroId" to "libro-1", "libro" to "El Quijote", "nombre" to "Notas",
+        ) + extra)::get)
+        fun recordado(p: PeticionNota) = Origen.deTexto(Origen.de(p).aTexto())
+        val id = "0b8f1c52-6a1e-4c0a-9f3e-2d7b5a9c1e44"
+        assertEquals(Origen("libro-1", "adarga antigua", id), recordado(pedida("enlaceId" to id, "enlaceTexto" to "adarga antigua")))
+        assertEquals(Origen("libro-1", "una cita"), recordado(pedida("cita" to "una cita"))) // sin enlace, como siempre
+        assertEquals(Origen("libro-1", null), Origen.deTexto("""{"libroId":"libro-1"}""")) // lo guardado por una versión anterior
+        assertEquals(Origen(null, null), Origen.deTexto(null))
+        assertEquals(Origen(null, null), Origen.deTexto("dañado"))
     }
 
     @Test fun aMiLectorSeLeDiceUnCuadernoDeEseLibro() {

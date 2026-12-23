@@ -111,7 +111,8 @@ internal fun List<Objeto>.enOrdenDeLectura() =
 
 /**
  * Los enlaces de un cuaderno: primero los de las hojas activas, en orden de lectura, y después los de la papelera. Si
- * hay copias de uno, vale el primero. Una hoja que no se puede leer no oculta las demás.
+ * hay copias de uno, vale el primero. Lo que se sale de la hoja se recorta, y uno que queda entero fuera no está: no se
+ * ve ni se puede tocar. Una hoja que no se puede leer no oculta las demás.
  */
 fun AlmacenNotas.enlacesDe(cuadernoId: String): List<EnlacePuesto> {
     // Con el diario ya en su archivo, la ficha dice si hay objetos: solo se abren esas hojas.
@@ -125,10 +126,10 @@ fun AlmacenNotas.enlacesDe(cuadernoId: String): List<EnlacePuesto> {
             val l = objeto.marco!!.limites()
             fun x(v: Float) = ((v - zona.izquierda) / zona.ancho).coerceIn(0f, 1f)
             fun y(v: Float) = ((v - zona.arriba) / zona.alto).coerceIn(0f, 1f)
-            EnlacePuesto(
-                enlace.enlaceId, ficha.id, ficha.borradoEn != null,
-                x(l.izquierda), y(l.arriba), x(l.derecha) - x(l.izquierda), y(l.abajo) - y(l.arriba),
-            )
+            val ancho = x(l.derecha) - x(l.izquierda)
+            val alto = y(l.abajo) - y(l.arriba)
+            if (ancho <= 0 || alto <= 0) return@mapNotNull null
+            EnlacePuesto(enlace.enlaceId, ficha.id, ficha.borradoEn != null, x(l.izquierda), y(l.arriba), ancho, alto)
         }
     }
 }

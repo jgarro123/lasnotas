@@ -283,6 +283,39 @@ class NotaEnlazadaTest {
         assertTrue(escaparate.enlaces("id-1").isEmpty()) // fuera de sus cuadernos no se ve nada
     }
 
+    @Test fun `lo que se sale de la hoja se recorta, y lo que no se ve no se dice`() {
+        val pagina = enlazar()
+        fun mover(x: Float, y: Float) = enlace("o", "nota-1").let { almacen.anotar(pagina, poner(it.con(it.marco!!.copy(centroX = x, centroY = y)))) }
+        assertTrue(escaparate.enlaces(general).isEmpty())
+        mover(1000f, 0f) // media etiqueta a la derecha y media arriba
+        val visto = escaparate.enlaces(general).single()
+        listOf(0.8, 0.0, 0.2, 20 / 1414.0).zip(listOf(visto.izquierda, visto.arriba, visto.ancho, visto.alto)).forEach { (a, b) ->
+            assertEquals(a, b.toDouble(), 0.0001)
+        }
+        mover(1300f, 700f)
+        assertTrue(escaparate.enlaces(general).isEmpty())
+    }
+
+    @Test fun `una hoja solo con un enlace cuenta como escrita, y cada cambio suyo cambia las marcas`() {
+        val pagina = enlazar()
+        assertFalse(escaparate.hojas(general).single().escrita)
+        val marcas = HashSet<String>()
+        val cuadernos = HashSet<String>()
+        fun nueva() {
+            val hoja = escaparate.hojas(general).single()
+            assertTrue(marcas.add(hoja.marca) && cuadernos.add(escaparate.notas().single().marca))
+        }
+        nueva()
+        val puesto = enlace("o", "nota-1")
+        almacen.anotar(pagina, poner(puesto))
+        nueva()
+        assertTrue(escaparate.hojas(general).single().escrita)
+        almacen.anotar(pagina, poner(puesto.con(puesto.marco!!.copy(centroY = 900f))))
+        nueva()
+        almacen.anotar(pagina, quitar("o"))
+        nueva()
+    }
+
     // --- Lo que puede ver MI lector ---
 
     private val escaparate get() = EscaparateLector(almacen)
