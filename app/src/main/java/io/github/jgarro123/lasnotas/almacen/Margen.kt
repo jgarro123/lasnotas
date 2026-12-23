@@ -31,14 +31,15 @@ data class Margen(val izquierda: Float = 0f, val arriba: Float = 0f, val derecha
 
     /** Toda la hoja: el original de [ancho] x [alto] y lo añadido. Restando de 0, sin margen da 0 y no -0.
      *
-     * Ningún lado cuenta más de una vez el original, diga lo que diga el archivo: con uno dañado, un margen enorme
-     * llenaría la memoria de guías. Lo guardado no cambia.
+     * Ningún lado cuenta más de [VECES] el original, diga lo que diga el archivo: con uno dañado, un margen enorme
+     * llenaría la memoria de guías. Lo guardado no cambia. Es más de lo que se puede elegir ([tope]) a propósito: una
+     * hoja traída de otro sitio puede pasarse un poco, y se ve entera.
      */
     fun zona(ancho: Float, alto: Float) =
-        Limites(0f - min(izquierda, ancho), 0f - min(arriba, alto), ancho + min(derecha, ancho), alto + min(abajo, alto))
+        Limites(0f - min(izquierda, VECES * ancho), 0f - min(arriba, VECES * alto), ancho + min(derecha, VECES * ancho), alto + min(abajo, VECES * alto))
 
     /**
-     * Lo más que puede medir ese lado, de 0 a 1 veces el original, contando lo que ya hay en los otros. Una
+     * Lo más que se puede elegir para ese lado, de 0 a 1 veces el original, contando lo que ya hay en los otros. Una
      * página que de por sí pase del tope no se amplía.
      */
     fun tope(lado: Lado, ancho: Float, alto: Float): Float {
@@ -49,6 +50,8 @@ data class Margen(val izquierda: Float = 0f, val arriba: Float = 0f, val derecha
 
     companion object {
         val NADA = Margen()
+
+        private const val VECES = 2f
 
         /** Unas 4,2 hojas A4. Con más, lo que cabe escrito en una sola hoja ya podría frenar al lápiz. */
         const val SUPERFICIE = 6_000_000f

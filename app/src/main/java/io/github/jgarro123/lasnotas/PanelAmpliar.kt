@@ -108,7 +108,8 @@ private fun Esquema(margen: Margen, ancho: Float, alto: Float, poner: (Lado, Flo
     var parte by remember { mutableFloatStateOf(0f) } // la del lado del que se tira
     var alTope by remember { mutableStateOf(false) }
     val visible = tirando?.let { margen.con(it, parte * if (it.horizontal) ancho else alto) } ?: margen
-    val zona = visible.zona(ancho, alto)
+    // Un margen traído de otro sitio puede pasar de una página: aquí se dibuja hasta donde hay sitio, y la cifra dice cuánto es.
+    val zona = Lado.entries.fold(visible) { m, l -> m.con(l, minOf(m[l], if (l.horizontal) ancho else alto)) }.zona(ancho, alto)
 
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
         Box(Modifier.size(w * 3, h * 3)) {

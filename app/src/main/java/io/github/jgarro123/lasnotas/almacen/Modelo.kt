@@ -7,7 +7,10 @@ import org.json.JSONObject
 /** La versión más alta del formato que entiende esta app. Sube solo si cambia de forma incompatible. */
 const val FORMATO = 4
 
-/** El 4 añade el margen de las páginas ampliadas: sin él, lo escrito en la extensión no se vería. Solo en los archivos que lo usan. */
+/**
+ * El 4 añade el margen de las páginas ampliadas y el tamaño de las hojas sin PDF que no son las de siempre: sin ellos,
+ * lo escrito quedaría fuera de la hoja. Solo en los archivos que lo usan.
+ */
 internal const val FORMATO_CON_OBJETOS = 3
 
 /** El 3 añade el tipo de hoja y los objetos, con la misma regla que el 2: solo en los archivos que los usan. */
@@ -65,6 +68,8 @@ data class Cuaderno(
     val imagen: String? = null,
 ) : Ficha
 
+internal fun esHojaDeSiempre(ancho: Float, alto: Float) = ancho == 1000f && alto == 1414f
+
 /** Lo que hay debajo de lo escrito: una página de un PDF importado. */
 data class Fondo(
     /** SHA-256 del PDF original. Sirve para encontrarlo y para comprobar que está intacto. */
@@ -97,6 +102,9 @@ data class PaginaGuardada(
     /** Lo que se amplió. [ancho] y [alto] son siempre los del original. */
     val margen: Margen = Margen.NADA,
 ) : Ficha {
+    /** Una hoja sin PDF que no es la vertical de siempre. */
+    val otroTamano get() = fondo == null && !esHojaDeSiempre(ancho, alto)
+
     /** Lo que la ficha dice de sus objetos, al día con ellos. */
     fun con(objetos: List<Objeto>) = copy(objetos = objetos.size, imagenes = objetos.mapNotNull { it.imagen }.distinct().sorted())
 }

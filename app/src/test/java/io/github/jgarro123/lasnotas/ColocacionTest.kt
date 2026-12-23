@@ -161,13 +161,13 @@ class ColocacionTest {
 
     @Test fun unMargenAbsurdoNoLlenaLaMemoria() {
         val roto = Margen(1e9f, 1e9f, 1e9f, 1e9f)
-        assertEquals(Limites(-1000f, -1414f, 2000f, 2828f), roto.zona(1000f, 1414f))
+        assertEquals(Limites(-2000f, -2828f, 3000f, 4242f), roto.zona(1000f, 1414f))
         val puntos = Papel(TipoPapel.PUNTOS, 10f)
-        assertTrue(puntos.puntos(1000f, 1414f, roto).size < 300_000)
+        assertTrue(puntos.puntos(1000f, 1414f, roto).size < 800_000)
         assertTrue(Papel(TipoPapel.CUADRICULA, 10f).lineas(1000f, 1414f, roto).size < 5_000)
         val tira = Tira("c", listOf(FichaTira("a", 1000f, 1414f, margen = roto), FichaTira("b", 1000f, 1414f)))
-        assertEquals(3 * 1.414, tira.abajo(0), 1e-3)
-        assertEquals(1.0, tira.derecha, 1e-6)
+        assertEquals(5 * 1.414, tira.abajo(0), 1e-3)
+        assertEquals(2.0, tira.derecha, 1e-6)
         assertEquals("se guarda como estaba", 1e9f, tira.hojas[0].margen.izquierda, 0f)
     }
 

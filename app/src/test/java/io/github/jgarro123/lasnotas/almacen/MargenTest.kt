@@ -201,4 +201,53 @@ class MargenTest {
         ampliar(p, Margen.NADA)
         assertEquals("la imagen no sube el formato", 1, formatoBiblioteca())
     }
+
+    @Test fun `lo que pasa del tope se ve entero y no se recorta solo`() {
+        val p = hoja()
+        val pasado = Margen(izquierda = 1100f, arriba = 1555f, derecha = 1100f, abajo = 1555f)
+        ampliar(p, pasado)
+        almacen.anotar(p, agregar(trazo("a", desde = -1090f)))
+        almacen.consolidar(p)
+        reabrir()
+        val leida = almacen.leerPagina(p)
+        assertEquals(pasado, leida.margen)
+        assertEquals(Limites(-1100f, -1555f, 2100f, 2969f), leida.zona)
+        assertEquals("pero no se puede pedir más", 0f, pasado.tope(Lado.DERECHA, 1000f, 1414f), 0f)
+    }
+
+    /** Una hoja sin PDF de otro tamaño: la app aún no las crea, pero las lee y las guarda. */
+    private fun deTamano(p: String, ancho: Any, alto: Any) {
+        val biblioteca = File(raiz, "biblioteca.json")
+        val json = JSONObject(biblioteca.readText())
+        json.getJSONArray("paginas").let { l -> (0 until l.length()).map(l::getJSONObject) }.single { it.getString("id") == p }.put("ancho", ancho).put("alto", alto)
+        biblioteca.writeText(json.toString())
+        reabrir()
+    }
+
+    @Test fun `una hoja sin PDF puede tener otro tamano`() {
+        val p = hoja()
+        val normal = hoja()
+        deTamano(p, 1414, 1000)
+        almacen.anotar(p, agregar(trazo("a", desde = 1300f))) // solo en el diario
+        almacen.anotar(normal, agregar(trazo("b")))
+        almacen.consolidar(normal)
+        assertEquals(listOf(4, 4, 1), listOf(formatoBiblioteca(), formato(p), formato(normal)))
+        reabrir()
+        assertEquals(1414f to 1000f, almacen.leerPagina(p).run { ancho to alto })
+        assertEquals(1000f to 1414f, almacen.leerPagina(normal).run { ancho to alto })
+        assertFalse("en las de siempre no se escribe", "ancho" in JSONObject(File(raiz, "biblioteca.json").readText()).getJSONArray("paginas").toString().substringAfter(normal))
+
+        raiz.listFiles()!!.filter { it.name.startsWith("biblioteca") }.forEach { it.delete() }
+        reabrir()
+        assertEquals("también al rescatarla", 1414f to 1000f, almacen.leerPagina(p).run { ancho to alto })
+        assertEquals(1000f to 1414f, almacen.leerPagina(normal).run { ancho to alto })
+    }
+
+    @Test fun `un tamano que no se entiende es el de siempre`() {
+        val p = hoja()
+        for ((ancho, alto) in listOf<Pair<Any, Any>>("x" to 5, -3 to 1000, 1000 to 1e12)) {
+            deTamano(p, ancho, alto)
+            assertEquals("$ancho x $alto", 1000f to 1414f, almacen.leerPagina(p).run { this.ancho to this.alto })
+        }
+    }
 }

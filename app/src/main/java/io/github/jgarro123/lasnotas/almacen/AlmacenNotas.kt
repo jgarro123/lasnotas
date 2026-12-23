@@ -518,7 +518,7 @@ class AlmacenNotas(
         val ficha = pagina(paginaId)
         // El diario no dice sobre qué se escribe. Con el archivo ya creado, si se perdiera la
         // biblioteca antes de consolidar, lo escrito volvería a aparecer encima de su PDF o en su nota.
-        if ((ficha.fondo != null || esEnlazado(ficha.cuadernoId)) && operaciones.isNotEmpty() && !archivoPagina(paginaId).exists()) {
+        if ((ficha.fondo != null || ficha.otroTamano || esEnlazado(ficha.cuadernoId)) && operaciones.isNotEmpty() && !archivoPagina(paginaId).exists()) {
             escribirAtomico(archivoPagina(paginaId), Formato.pagina(contenido(ficha, 0, emptyList(), emptyList())))
         }
         val objetos = operaciones.filterIsInstance<Operacion.Poner>().flatMap { it.objetos }
@@ -726,6 +726,7 @@ class AlmacenNotas(
             if (fondo == null) {
                 val cuaderno = enlazado ?: RECUPERADAS
                 return@mapIndexed PaginaGuardada(id, cuaderno, (desde[cuaderno] ?: 0) + i, version, momento, version = 0, papel = papel, margen = margen)
+                    .copy(ancho = contenido?.ancho ?: 1000f, alto = contenido?.alto ?: 1414f)
                     .con(contenido?.objetos.orEmpty())
             }
             porCompletar += fondo.documentoId
