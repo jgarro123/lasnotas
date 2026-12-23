@@ -48,8 +48,8 @@ class Colocacion {
     /** Los píxeles donde empieza y acaba la hoja [i], con lo ampliado. */
     fun arribaDe(i: Int) = aPixel(tira.arriba(i))
     fun abajoDe(i: Int) = aPixel(tira.abajo(i))
-    fun izquierdaDe(i: Int) = origenX - tira.hojas[i].margen.izquierda * escalaDe(i)
-    fun derechaDe(i: Int) = origenX + (tira.hojas[i].ancho + tira.hojas[i].margen.derecha) * escalaDe(i)
+    fun izquierdaDe(i: Int) = origenX + tira.hojas[i].zona.izquierda * escalaDe(i)
+    fun derechaDe(i: Int) = origenX + tira.hojas[i].zona.derecha * escalaDe(i)
 
     /** De píxeles de la vista a la altura en la tira. */
     fun enTira(y: Float): Double = (y - origenY) / anchoOriginal + tira.cero(indice)
@@ -77,13 +77,13 @@ class Colocacion {
         if (indice < 0 || ancho == 0) return null
         val i = tira.en(enTira(y))
         val punto = Punto((x - origenX) / escalaDe(i), ((y - origenDe(i)) / escalaDe(i)).toFloat())
-        return (i to punto).takeIf { tira.hojas[i].run { margen.zona(ancho, alto) }.contiene(punto.x, punto.y) }
+        return (i to punto).takeIf { tira.hojas[i].zona.contiene(punto.x, punto.y) }
     }
 
     // --- Encuadrar y ampliar ---
 
     /** Con qué aumento cabe a lo ancho la hoja activa, con lo ampliado. */
-    val aumentoCompleta get() = tira.hojas[indice].let { it.ancho / (it.ancho + it.margen.izquierda + it.margen.derecha) }
+    val aumentoCompleta get() = tira.hojas[indice].let { it.ancho / it.zona.ancho }
 
     /** Hasta la mitad de la vista, como siempre, o hasta que quepa la más ancha del cuaderno. */
     val aumentoMinimo get() = minOf(MINIMO, (1 / (1 + tira.izquierda + tira.derecha)).toFloat())
@@ -96,10 +96,16 @@ class Colocacion {
     /** La hoja activa desde su esquina, entera a lo ancho o con el aumento que hubiera. */
     fun encuadrar(conservarAumento: Boolean) {
         if (!conservarAumento) aumento = aumentoCompleta
-        origenX = tira.hojas[indice].margen.izquierda * escala
+        origenX = -tira.hojas[indice].zona.izquierda * escala
         subir()
         limitar()
     }
+
+    /**
+     * La hoja activa se ve entera a lo ancho. Si otra del cuaderno es más ancha, también se podría correr de lado,
+     * pero al bajar con el dedo un poco torcido sería un estorbo.
+     */
+    val cabeALoAncho get() = indice >= 0 && izquierdaDe(indice) >= -1f && derechaDe(indice) <= ancho + 1f
 
     /** Lo que estaba en (xAntes, yAntes) pasa a (x, y), [factor] veces más grande. */
     fun mover(xAntes: Float, yAntes: Float, x: Float, y: Float, factor: Float) {

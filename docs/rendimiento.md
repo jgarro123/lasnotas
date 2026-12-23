@@ -54,6 +54,10 @@ Las hojas van una debajo de otra (`Tira`), y cada una tiene su capa (`CapaHoja`)
 - **El tope lateral es el mismo en todo el cuaderno:** si dependiera de la hoja que se ve, al bajar saltaría de lado.
 - **En la mesa no empieza un trazo.** Es una comparación al apoyar; por punto no se mira nada.
 
+- **Android puede vaciar un `RenderNode` que no se ve.** Dibujarlo así no da error: falta lo que había. Se comprueba `hasDisplayList()` antes de cada uso (`ReglasLapizTest`).
+
+**Antes de publicar, en la tablet:** puntos cada 10 y cada 24 unidades en una hoja al tope, a hoja completa y arrastrando: grabarlos no abarata pintarlos todos, y si va a tirones hay que pasar a un mosaico. Ir y volver entre tres hojas escritas sin cambiar el aumento, y ver que no falta tinta ni guías.
+
 **Sin medir en la tablet:** retraso y «Al apoyar» con 5000 trazos en una hoja A4 y en una ampliada al tope (menos de 1 ms de diferencia en lo normal y de 2 en los peores); memoria al alejar en un PDF de 50 páginas; nitidez a 1, 3 y 8 aumentos; un trazo que cruce toda la hoja a 8 aumentos.
 
 ## Lista para revisar una rama

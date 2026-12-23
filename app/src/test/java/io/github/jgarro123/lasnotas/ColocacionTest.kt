@@ -1,6 +1,8 @@
 package io.github.jgarro123.lasnotas
 
 import io.github.jgarro123.lasnotas.almacen.Margen
+import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.TipoPapel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -144,5 +146,35 @@ class ColocacionTest {
         assertTrue("las más cercanas al centro", hojasCercanas(3..30, 12, 40).all { it in 8..16 })
         assertEquals(listOf(0, 1), hojasCercanas(0..0, 0, 5))
         assertEquals(listOf(5, 4), hojasCercanas(5..5, 5, 5))
+    }
+
+    @Test fun elFondoPideLosMismosPixelesConYSinMargen() {
+        fun pixeles(hoja: FichaTira, cargadas: Int): Float {
+            // Las medidas que recibe el fondo son las del original, y ampliar no las cambia.
+            val e = escalaDeFondoEntero(1600, hoja.ancho, hoja.alto, pixelesDeFondo(cargadas))
+            return hoja.ancho * e * hoja.alto * e
+        }
+        assertEquals(pixeles(hojas[0], 3), pixeles(hojas[1], 3), 0f)
+        assertEquals("no cambian mientras van llegando hojas", 1, (5..8).map { pixeles(hojas[1], it) }.distinct().size)
+        for (n in 1..HOJAS_CARGADAS) assertTrue(n * pixelesDeFondo(n) <= 24_000_000f)
+    }
+
+    @Test fun unMargenAbsurdoNoLlenaLaMemoria() {
+        val roto = Margen(1e9f, 1e9f, 1e9f, 1e9f)
+        assertEquals(Limites(-1000f, -1414f, 2000f, 2828f), roto.zona(1000f, 1414f))
+        val puntos = Papel(TipoPapel.PUNTOS, 10f)
+        assertTrue(puntos.puntos(1000f, 1414f, roto).size < 300_000)
+        assertTrue(Papel(TipoPapel.CUADRICULA, 10f).lineas(1000f, 1414f, roto).size < 5_000)
+        val tira = Tira("c", listOf(FichaTira("a", 1000f, 1414f, margen = roto), FichaTira("b", 1000f, 1414f)))
+        assertEquals(3 * 1.414, tira.abajo(0), 1e-3)
+        assertEquals(1.0, tira.derecha, 1e-6)
+        assertEquals("se guarda como estaba", 1e9f, tira.hojas[0].margen.izquierda, 0f)
+    }
+
+    @Test fun seSabeSiLaHojaCabeALoAncho() {
+        val s = en("normal")
+        assertTrue(s.cabeALoAncho)
+        s.mover(0f, 0f, 0f, 0f, 1.5f)
+        assertFalse(s.cabeALoAncho)
     }
 }

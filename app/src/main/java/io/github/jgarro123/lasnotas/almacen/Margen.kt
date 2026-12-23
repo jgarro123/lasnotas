@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas.almacen
 
 import io.github.jgarro123.lasnotas.Limites
+import kotlin.math.min
 
 enum class Lado(val nombre: String, val horizontal: Boolean) {
     IZQUIERDA("Izquierda", true), ARRIBA("Arriba", false), DERECHA("Derecha", true), ABAJO("Abajo", false),
@@ -28,8 +29,13 @@ data class Margen(val izquierda: Float = 0f, val arriba: Float = 0f, val derecha
         Lado.ABAJO -> copy(abajo = cuanto)
     }
 
-    /** Toda la hoja: el original de [ancho] x [alto] y lo añadido. Restando de 0, sin margen da 0 y no -0. */
-    fun zona(ancho: Float, alto: Float) = Limites(0f - izquierda, 0f - arriba, ancho + derecha, alto + abajo)
+    /** Toda la hoja: el original de [ancho] x [alto] y lo añadido. Restando de 0, sin margen da 0 y no -0.
+     *
+     * Ningún lado cuenta más de una vez el original, diga lo que diga el archivo: con uno dañado, un margen enorme
+     * llenaría la memoria de guías. Lo guardado no cambia.
+     */
+    fun zona(ancho: Float, alto: Float) =
+        Limites(0f - min(izquierda, ancho), 0f - min(arriba, alto), ancho + min(derecha, ancho), alto + min(abajo, alto))
 
     /**
      * Lo más que puede medir ese lado, de 0 a 1 veces el original, contando lo que ya hay en los otros. Una

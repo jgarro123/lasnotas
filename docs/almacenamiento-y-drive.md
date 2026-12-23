@@ -120,7 +120,7 @@ Quien no importe PDF ni use lo nuevo puede volver a una versión anterior. Quien
 
 **Recomendación:** puntos y SVG siempre, y PDF por cuaderno como añadido para ver las notas desde el primer día.
 
-En una página de PDF, el SVG no lleva el rectángulo blanco: es transparente, para que el visor lo ponga encima de la página original.
+En una página de PDF, el SVG no lleva el rectángulo blanco: es transparente, para que el visor lo ponga encima de la página original. **Si la página está ampliada, el SVG es más grande que ella** ([§14](#14-páginas-ampliadas)): lo ampliado lleva papel y el hueco del original sigue transparente. El visor no puede estirar uno sobre otro; debe poner el original en 0,0 con sus medidas, dentro del `viewBox`. Hoy nadie los usa así: el visor aún no existe.
 
 El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aproximada (`ContornoSimple`); al conectar el lienzo, el contorno saldrá de la forma que ya calcula `androidx.ink` (`Contornos`). Hasta entonces, la discontinua sale como línea continua. Las texturas se ven como un relleno liso con su opacidad media ([detalles](pinceles.md#svg-y-pdf)).
 

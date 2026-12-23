@@ -233,8 +233,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     // --- Las hojas, una debajo de otra ---
 
-    /** Lo que puede ocupar el PDF de cada hoja: entre todas, un tope. */
-    private val pixelesFondo get() = PIXELES_FONDOS / maxOf(1, deseadas.size)
+    private val pixelesFondo get() = pixelesDeFondo(deseadas.size)
 
     private fun capaDe(hoja: Hoja<Trazo>?) = if (hoja == null) null else capas.find { it.hoja === hoja }
 
@@ -261,9 +260,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     /** Las hojas donde no se escribe se muestran como una foto. Con el lápiz apoyado no se cambia nada. */
     private fun congelar() {
         if (puntero != NINGUNO || porAclarar) return
-        // Cada foto mide lo que la pantalla, aunque la hoja se vea pequeña: con muchas a la vista, solo las más cercanas.
-        val fotos = deseadas.mapNotNull { id -> capas.find { it.hoja?.paginaId == id } }
-            .filter { it.hoja !== pagina.hoja && it.visibility == VISIBLE }.take(FOTOS)
+        // Cada foto mide lo que la pantalla, aunque la hoja se vea pequeña: con muchas a la vista, solo las más llenas.
+        val fotos = capas.filter { it.hoja != null && it.hoja !== pagina.hoja && it.visibility == VISIBLE }
+            .sortedByDescending { it.hoja?.trazos?.size ?: 0 }.take(FOTOS)
         capas.forEach { if (it.hoja != null) it.congelar(it in fotos) }
     }
 
@@ -850,7 +849,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         private var xPrevia = 0f
         private var yPrevia = 0f
 
+        // Con la hoja entera a la vista, lo que se ha movido el dedo antes de saber si va de lado o hacia abajo.
+        private var soloVertical: Boolean? = null
+        private var deLado = 0f
+        private var haciaAbajo = 0f
+
         override fun empezar() {
+            soloVertical = if (sitio.cabeALoAncho) null else false
+            deLado = 0f
+            haciaAbajo = 0f
             aumentoPrevio = sitio.aumento
             xPrevia = sitio.origenX
             yPrevia = sitio.origenY
@@ -859,7 +866,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
         override fun mover(xAntes: Float, yAntes: Float, x: Float, y: Float, factor: Float) {
             if (sitio.indice < 0) return
-            sitio.mover(xAntes, yAntes, x, y, if (pagina.ajustes.zoomFijo) 1f else factor)
+            if (factor != 1f) soloVertical = false // con dos dedos se va a cualquier parte
+            if (soloVertical == null) {
+                deLado += x - xAntes
+                haciaAbajo += y - yAntes
+                if (abs(deLado) + abs(haciaAbajo) > DECIDE * densidad) soloVertical = abs(haciaAbajo) > 2 * abs(deLado)
+            }
+            sitio.mover(xAntes, yAntes, if (soloVertical == false) x else xAntes, y, if (pagina.ajustes.zoomFijo) 1f else factor)
             seMovio()
         }
 
@@ -883,7 +896,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             val minY = sitio.limitarY(-LEJOS).toInt()
             val maxY = sitio.limitarY(LEJOS).toInt()
             // Si la página cabe entera en una dirección, no hay nada que deslizar en ella.
-            val sx = if (maxX > minX) vx.coerceIn(-velocidadMaxima, velocidadMaxima) else 0f
+            val sx = if (maxX > minX && soloVertical == false) vx.coerceIn(-velocidadMaxima, velocidadMaxima) else 0f
             val sy = if (maxY > minY) vy.coerceIn(-velocidadMaxima, velocidadMaxima) else 0f
             if (maxOf(abs(sx), abs(sy)) > velocidadMinima) {
                 removeCallbacks(nitidez)
@@ -912,8 +925,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         /** Hojas que se muestran como una foto a la vez. Cada una ocupa la pantalla entera. */
         const val FOTOS = 4
 
-        /** Entre los PDF de todas las hojas cargadas: 96 MB. */
-        const val PIXELES_FONDOS = 24_000_000f
+        /** Lo que recorre el dedo hasta saber si va de lado o hacia abajo, en dp. */
+        const val DECIDE = 12f
 
         /** Cuánto se puede fallar el borde de la hoja al empezar a escribir, en dp. */
         const val HOLGURA = 16f

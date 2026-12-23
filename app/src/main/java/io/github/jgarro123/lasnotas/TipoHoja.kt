@@ -93,7 +93,7 @@ class PapelLienzo {
         if (puntos.isEmpty()) return
         pintura.strokeWidth = papel.radioPunto * 2
         if (puntos.size <= POR_BANDA || !lienzo.isHardwareAccelerated) return lienzo.drawPoints(puntos, pintura)
-        (bandas ?: grabarBandas(margen.zona(ancho, alto), papel.radioPunto).also { bandas = it }).forEach(lienzo::drawRenderNode)
+        (bandas?.takeIf { todas -> todas.all { it.hasDisplayList() } } ?: grabarBandas(margen.zona(ancho, alto), papel.radioPunto).also { bandas = it }).forEach(lienzo::drawRenderNode)
     }
 
     /**

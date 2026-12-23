@@ -111,7 +111,7 @@ private fun EscritorPdf.pagina(
             val escala = decimal(PUNTOS_POR_UNIDAD)
             comprimida.texto("$escala 0 0 -$escala 0 ${decimal(alto)} cm\n")
             // Si la hoja creció por la izquierda o por arriba, su 0,0 no está en la esquina del papel.
-            if (zona.izquierda != 0f || zona.arriba != 0f) comprimida.texto("1 0 0 1 ${pagina.margen.izquierda} ${pagina.margen.arriba} cm\n")
+            if (zona.izquierda != 0f || zona.arriba != 0f) comprimida.texto("1 0 0 1 ${0f - zona.izquierda} ${0f - zona.arriba} cm\n")
             comprimida.texto("${buildString { color(pagina.colorHoja) }}rg ${decimal(zona.izquierda.toDouble())} ${decimal(zona.arriba.toDouble())} ${zona.ancho} ${zona.alto} re f\n")
             if (imagen != null) comprimida.texto("q ${pagina.ancho} 0 0 -${pagina.alto} 0 ${pagina.alto} cm /Fondo Do Q\n")
             for (pieza in piezas) {

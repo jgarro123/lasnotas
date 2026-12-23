@@ -12,7 +12,10 @@ class FichaTira(
     val alto: Float,
     val colorHoja: Int = Papel.BLANCO,
     val margen: Margen = Margen.NADA,
-)
+) {
+    /** Toda la hoja, con lo ampliado. */
+    val zona = margen.zona(ancho, alto)
+}
 
 /**
  * Las hojas de un cuaderno, una debajo de otra. Los originales se ven todos igual de anchos, y ese ancho es
@@ -32,18 +35,18 @@ class Tira(val cuadernoId: String, val hojas: List<FichaTira>) {
 
     /** -1 si no está. */
     fun indiceDe(id: String?) = indices[id] ?: -1
-    private fun alto(hoja: FichaTira) = (hoja.margen.arriba.toDouble() + hoja.alto + hoja.margen.abajo) / hoja.ancho
+    private fun alto(hoja: FichaTira) = hoja.zona.alto.toDouble() / hoja.ancho
 
     /** Donde empieza y acaba la hoja, con lo ampliado. */
     fun arriba(i: Int) = inicios[i]
     fun abajo(i: Int) = inicios[i] + alto(hojas[i])
 
     /** Donde cae su 0,0: la esquina del original. */
-    fun cero(i: Int) = inicios[i] + hojas[i].margen.arriba.toDouble() / hojas[i].ancho
+    fun cero(i: Int) = inicios[i] + -hojas[i].zona.arriba.toDouble() / hojas[i].ancho
 
     /** Lo que más asoma alguna hoja a cada lado de los originales. */
-    val izquierda = hojas.maxOfOrNull { it.margen.izquierda.toDouble() / it.ancho } ?: 0.0
-    val derecha = hojas.maxOfOrNull { it.margen.derecha.toDouble() / it.ancho } ?: 0.0
+    val izquierda = hojas.maxOfOrNull { -it.zona.izquierda.toDouble() / it.ancho } ?: 0.0
+    val derecha = hojas.maxOfOrNull { it.zona.derecha.toDouble() / it.ancho - 1 } ?: 0.0
     val alto get() = if (hojas.isEmpty()) 0.0 else abajo(hojas.lastIndex)
 
     /** La hoja que hay a esa altura. Entre dos, la más cercana. */
