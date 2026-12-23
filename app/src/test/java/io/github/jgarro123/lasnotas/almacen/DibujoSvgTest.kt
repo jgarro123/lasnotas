@@ -53,4 +53,13 @@ class DibujoSvgTest {
         assertEquals(1, trazos(dibujarSvg(pagina(con(3)), ContornoSimple)).length)
         assertEquals(0, trazos(dibujarSvg(pagina(con(0)), ContornoSimple)).length)
     }
+
+    @Test
+    fun `una hoja ampliada sale entera, con el original en su sitio`() {
+        val margen = Margen(izquierda = 500f, arriba = 100f, derecha = 250f)
+        val hoja = dibujarSvg(ContenidoPagina("p", "c", 1, FECHA, emptyList(), margen = margen), ContornoSimple)
+        assertTrue(hoja, """viewBox="-500 -100 1750 1514"""" in hoja && """<rect x="-500" y="-100" width="1750" height="1514"""" in hoja)
+        val pdf = dibujarSvg(ContenidoPagina("p", "c", 1, FECHA, emptyList(), 1500f, 1000f, Fondo("a".repeat(64), 0), margen = margen), ContornoSimple)
+        assertTrue(pdf, "<rect" !in pdf && "M-500 -100h2250v1100h-2250zM0 0h1500v1000h-1500z" in pdf)
+    }
 }

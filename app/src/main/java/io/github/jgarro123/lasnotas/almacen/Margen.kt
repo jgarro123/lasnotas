@@ -28,8 +28,8 @@ data class Margen(val izquierda: Float = 0f, val arriba: Float = 0f, val derecha
         Lado.ABAJO -> copy(abajo = cuanto)
     }
 
-    /** Toda la hoja: el original de [ancho] x [alto] y lo añadido. */
-    fun zona(ancho: Float, alto: Float) = Limites(-izquierda, -arriba, ancho + derecha, alto + abajo)
+    /** Toda la hoja: el original de [ancho] x [alto] y lo añadido. Restando de 0, sin margen da 0 y no -0. */
+    fun zona(ancho: Float, alto: Float) = Limites(0f - izquierda, 0f - arriba, ancho + derecha, alto + abajo)
 
     /**
      * Lo más que puede medir ese lado, de 0 a 1 veces el original, contando lo que ya hay en los otros. Una

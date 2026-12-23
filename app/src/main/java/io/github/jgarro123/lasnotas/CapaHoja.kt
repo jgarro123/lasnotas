@@ -91,7 +91,7 @@ class CapaHoja(
         objetos.soltar()
     }
 
-    /** [alto]: el de la vista, en píxeles. Lo que no se ve no se dibuja. */
+    /** Los orígenes son del 0,0 de la página. [alto]: el de la vista, en píxeles. Lo que no se ve no se dibuja. */
     fun colocar(escala: Float, origenX: Float, origenY: Float, alto: Int) {
         val hoja = hoja ?: return
         if (escala == this.escala && origenX == this.origenX && origenY == this.origenY && visibility == VISIBLE) return
@@ -101,18 +101,18 @@ class CapaHoja(
         aVista.setScale(escala, escala)
         aVista.postTranslate(origenX, origenY)
         val margen = SOBRA * hoja.ancho * escala
-        val seVe = origenY - margen < alto && origenY + hoja.alto * escala + margen > 0
+        val seVe = origenY + hoja.zona.arriba * escala - margen < alto && origenY + hoja.zona.abajo * escala + margen > 0
         visibility = if (seVe) VISIBLE else INVISIBLE
         if (!seVe) return
         congelar(false) // moviéndose habría que repetir la foto en cada fotograma
         invalidate()
     }
 
-    /** La hoja se quedó quieta: se prepara nítida para como se ve ahora. */
-    fun aclarar(todo: Boolean, ancho: Int, alto: Int) {
+    /** La hoja se quedó quieta: se prepara nítida para como se ve ahora. [pixelesFondo]: lo más que puede ocupar su PDF. */
+    fun aclarar(todo: Boolean, ancho: Int, alto: Int, pixelesFondo: Float) {
         val hoja = hoja ?: return
         if (todo || abs(grabadaEn.mapRadius(1f) / escala - 1f) > 0.001f) volverAGrabar()
-        fondo.encargar(hoja, escala, origenX, origenY, ancho, alto)
+        fondo.encargar(hoja, escala, origenX, origenY, ancho, alto, pixelesFondo)
         objetos.encargar(hoja, escala, origenX, origenY, ancho, alto)
     }
 
@@ -137,18 +137,20 @@ class CapaHoja(
     override fun onDraw(canvas: Canvas) {
         val hoja = hoja ?: return
         val utensilio = utensilioDe(hoja)
+        val zona = hoja.zona
         canvas.save()
         canvas.concat(aVista)
         canvas.save()
-        canvas.clipRect(0f, 0f, hoja.ancho, hoja.alto)
-        canvas.drawRect(0f, 0f, hoja.ancho, hoja.alto, papel)
-        if (hoja.fondo == null) papelHoja.dibujar(canvas, hoja.papel, hoja.ancho, hoja.alto)
+        canvas.clipRect(zona.izquierda, zona.arriba, zona.derecha, zona.abajo)
+        canvas.drawRect(zona.izquierda, zona.arriba, zona.derecha, zona.abajo, papel)
+        val enPdf = hoja.fondo != null
+        papelHoja.dibujar(canvas, if (enPdf) hoja.papel.juntoAPdf else hoja.papel, hoja.ancho, hoja.alto, hoja.margen, enPdf)
         fondo.dibujar(canvas)
         objetos.dibujar(canvas, utensilio?.cambiados.orEmpty())
         canvas.restore()
         // Lo escrito puede salirse un poco por abajo, pero no invadir la hoja siguiente.
         val sobra = SOBRA * hoja.ancho
-        canvas.clipRect(-LEJOS, -sobra, LEJOS, hoja.alto + sobra)
+        canvas.clipRect(-LEJOS, zona.arriba - sobra, LEJOS, zona.abajo + sobra)
         ajuste.setScale(1 / escala, 1 / escala)
         ajuste.preTranslate(-origenX, -origenY)
         canvas.concat(ajuste) // otra vez en píxeles, con el recorte puesto

@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas.almacen
 
 import io.github.jgarro123.lasnotas.contraste
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 enum class TipoPapel(val clave: String, val nombre: String) {
@@ -51,40 +52,70 @@ data class Papel(
             return 0xFF shl 24 or canal(16) or canal(8) or canal(0)
         }
 
+    /** El de la extensión de una página de PDF. Es clara aunque el cuaderno sea negro: la tinta se ve igual en toda la hoja. */
+    val juntoAPdf get() = conHoja(BLANCO)
+
     /** Con otro color de hoja. Si las guías se perdían en él, toman el gris de siempre. */
     fun conHoja(nuevo: Int) = copy(colorHoja = nuevo).let {
         if (contraste(it.colorGuias, nuevo) < 1.1f && contraste(colorGuias, colorHoja) >= 1.1f) it.copy(color = COLOR) else it
     }
 
-    /** Las líneas de la hoja, como x0, y0, x1, y1… Vacío si no tiene. */
-    fun lineas(ancho: Float, alto: Float): FloatArray {
+    /**
+     * Las líneas de una hoja de [ancho] x [alto] y de lo que se amplió, como x0, y0, x1, y1… Vacío si no tiene.
+     * Las de la extensión continúan las del original. Con [soloExtension], el original queda libre: lo ocupa un PDF.
+     */
+    fun lineas(ancho: Float, alto: Float, margen: Margen = Margen.NADA, soloExtension: Boolean = false): FloatArray {
+        val zona = margen.zona(ancho, alto)
         val salida = ArrayList<Float>()
-        fun horizontal(y: Float) = salida.addAll(listOf(0f, y, ancho, y))
+        fun horizontal(y: Float) {
+            if (!soloExtension || y < 0 || y > alto) return Unit.also { salida += listOf(zona.izquierda, y, zona.derecha, y) }
+            if (margen.izquierda > 0) salida += listOf(zona.izquierda, y, 0f, y)
+            if (margen.derecha > 0) salida += listOf(ancho, y, zona.derecha, y)
+        }
+        fun vertical(x: Float) {
+            if (!soloExtension || x < 0 || x > ancho) return Unit.also { salida += listOf(x, zona.arriba, x, zona.abajo) }
+            if (margen.arriba > 0) salida += listOf(x, zona.arriba, x, 0f)
+            if (margen.abajo > 0) salida += listOf(x, alto, x, zona.abajo)
+        }
         when (tipo) {
-            // El margen de arriba deja sitio para un título, como en un cuaderno.
-            TipoPapel.LINEAS -> generateSequence(paso * 2) { it + paso }.takeWhile { it < alto - paso / 2 }.forEach(::horizontal)
+            // El margen de arriba deja sitio para un título, como en un cuaderno. Si se amplió por arriba, siguen hasta el borde.
+            TipoPapel.LINEAS -> generateSequence(if (margen.arriba > 0) primera(0f, zona.arriba) else paso * 2) { it + paso }
+                .takeWhile { it < zona.abajo - paso / 2 }.forEach(::horizontal)
             TipoPapel.CUADRICULA -> {
-                posiciones(alto).forEach(::horizontal)
-                posiciones(ancho).forEach { x -> salida.addAll(listOf(x, 0f, x, alto)) }
+                posiciones(alto, zona.arriba, zona.abajo).forEach(::horizontal)
+                posiciones(ancho, zona.izquierda, zona.derecha).forEach(::vertical)
             }
             TipoPapel.PUNTOS, TipoPapel.BLANCA -> Unit
         }
         return salida.toFloatArray()
     }
 
-    /** El centro de cada punto, como x0, y0, x1, y1… Vacío si no tiene. */
-    fun puntos(ancho: Float, alto: Float): FloatArray {
+    /** El centro de cada punto, como x0, y0, x1, y1… Vacío si no tiene. Lo demás, como en [lineas]. */
+    fun puntos(ancho: Float, alto: Float, margen: Margen = Margen.NADA, soloExtension: Boolean = false): FloatArray {
         if (tipo != TipoPapel.PUNTOS) return FloatArray(0)
-        val columnas = posiciones(ancho)
-        return posiciones(alto).flatMap { y -> columnas.flatMap { x -> listOf(x, y) } }.toFloatArray()
+        val zona = margen.zona(ancho, alto)
+        val columnas = posiciones(ancho, zona.izquierda, zona.derecha)
+        val filas = posiciones(alto, zona.arriba, zona.abajo)
+        // Pueden ser decenas de miles: sin una lista de por medio.
+        val salida = FloatArray(filas.size * columnas.size * 2)
+        var n = 0
+        for (y in filas) for (x in columnas) {
+            if (soloExtension && x in 0f..ancho && y in 0f..alto) continue
+            salida[n++] = x
+            salida[n++] = y
+        }
+        return if (n == salida.size) salida else salida.copyOf(n)
     }
 
-    /** Repartidas con el mismo margen a ambos lados y sin tocar el borde. */
-    private fun posiciones(largo: Float): List<Float> {
-        val margen = (largo % paso) / 2
-        val inicio = if (margen < 1f) margen + paso else margen
-        return generateSequence(inicio) { it + paso }.takeWhile { it < largo - 0.5f }.toList()
-    }
+    /**
+     * Repartidas con el mismo margen a ambos lados del original, que mide [largo], y sin tocar el borde de la
+     * hoja, que va de [desde] a [hasta].
+     */
+    private fun posiciones(largo: Float, desde: Float, hasta: Float): List<Float> =
+        generateSequence(primera((largo % paso) / 2, desde)) { it + paso }.takeWhile { it < hasta - 0.5f }.toList()
+
+    /** La primera guía que no toca el borde, siguiendo el ritmo de [alguna]. */
+    private fun primera(alguna: Float, desde: Float): Float = alguna + paso * ceil((desde + 1 - alguna) / paso)
 
     companion object {
         const val SEPARACION = 34f

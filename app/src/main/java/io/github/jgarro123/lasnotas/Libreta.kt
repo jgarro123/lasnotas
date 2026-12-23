@@ -308,7 +308,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val fondo = contenido.fondo?.let { FondoHoja(almacen.documento(it.documentoId), it.pagina) }
         return Hoja(
             id, trazos, sesion, (guardados.maxOfOrNull { it.orden } ?: -1) + 1, error, contenido.ancho, contenido.alto, fondo,
-            contenido.papel, contenido.objetos, almacen::imagen,
+            contenido.papel, contenido.objetos, almacen::imagen, contenido.margen,
         ) to guardados.size - trazos.size
     }
 
@@ -346,7 +346,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     private fun tiraDe(biblioteca: Biblioteca, cuadernoId: String, estreno: Hoja<Trazo>) = Tira(
         cuadernoId,
         biblioteca.paginasDe(cuadernoId).filter { it.id != estreno.paginaId }.map {
-            FichaTira(it.id, it.ancho, it.alto, if (it.fondo == null) biblioteca.papelDe(it).colorHoja else Papel.BLANCO)
+            FichaTira(it.id, it.ancho, it.alto, if (it.fondo == null) biblioteca.papelDe(it).colorHoja else Papel.BLANCO, it.margen)
         } + FichaTira(estreno.paginaId, estreno.ancho, estreno.alto, estreno.colorHoja),
     )
 
@@ -357,7 +357,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val cuadernoId = cuadernoAbierto(pagina) ?: return
         val activa = pagina.hoja ?: return
         var estreno = pagina.estreno ?: return
-        for (hoja in pagina.cargadas.values) biblioteca.paginas[hoja.paginaId]?.let { hoja.papel = biblioteca.papelDe(it) }
+        for (hoja in pagina.cargadas.values) biblioteca.paginas[hoja.paginaId]?.let {
+            hoja.papel = biblioteca.papelDe(it)
+            hoja.margen = it.margen // sin volver a leerla: conserva lo no guardado y su «Deshacer»
+        }
         if (estreno.paginaId in biblioteca.paginas) estreno = hojaDeEstreno(biblioteca, cuadernoId)
         else if (estreno.cambios == 0) estreno.papel = papelDeEstreno(biblioteca, cuadernoId)
         val tira = tiraDe(biblioteca, cuadernoId, estreno)

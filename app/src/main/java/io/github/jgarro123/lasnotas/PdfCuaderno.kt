@@ -100,6 +100,7 @@ private fun EscritorPdf.pagina(
         comprobar()
         foto(archivo, pagina.colorHoja)?.let { fotos[archivo] = jpeg(it) }
     }
+    val zona = pagina.zona
     val (ancho, alto) = medidas(pagina)
     val opacidades = sortedSetOf<Int>()
     val dibujo = flujo("/Filter /FlateDecode") { salida ->
@@ -109,7 +110,9 @@ private fun EscritorPdf.pagina(
             // En un PDF la altura crece hacia arriba: se voltea para usar las coordenadas de la página.
             val escala = decimal(PUNTOS_POR_UNIDAD)
             comprimida.texto("$escala 0 0 -$escala 0 ${decimal(alto)} cm\n")
-            comprimida.texto("${buildString { color(pagina.colorHoja) }}rg 0 0 ${pagina.ancho} ${pagina.alto} re f\n")
+            // Si la hoja creció por la izquierda o por arriba, su 0,0 no está en la esquina del papel.
+            if (zona.izquierda != 0f || zona.arriba != 0f) comprimida.texto("1 0 0 1 ${pagina.margen.izquierda} ${pagina.margen.arriba} cm\n")
+            comprimida.texto("${buildString { color(pagina.colorHoja) }}rg ${decimal(zona.izquierda.toDouble())} ${decimal(zona.arriba.toDouble())} ${zona.ancho} ${zona.alto} re f\n")
             if (imagen != null) comprimida.texto("q ${pagina.ancho} 0 0 -${pagina.alto} 0 ${pagina.alto} cm /Fondo Do Q\n")
             for (pieza in piezas) {
                 comprobar()
@@ -193,8 +196,8 @@ private fun StringBuilder.color(argb: Int) = apply {
 
 /** El tamaño en puntos. La página de 1000 x 1414 es un A4 al que le falta una décima de milímetro: se completa. */
 private fun medidas(pagina: ContenidoPagina): Pair<Double, Double> {
-    val ancho = pagina.ancho * PUNTOS_POR_UNIDAD
-    val alto = pagina.alto * PUNTOS_POR_UNIDAD
+    val ancho = pagina.zona.ancho * PUNTOS_POR_UNIDAD
+    val alto = pagina.zona.alto * PUNTOS_POR_UNIDAD
     fun es(a: Double, b: Double) = abs(ancho - a) < 0.5 && abs(alto - b) < 0.5
     return when {
         es(A4_CORTO, A4_LARGO) -> A4_CORTO to A4_LARGO

@@ -37,12 +37,24 @@ Las marcadas con ✔ las vigila una prueba en el PC.
 
 Las hojas van una debajo de otra (`Tira`), y cada una tiene su capa (`CapaHoja`). Para que eso no lo pague el lápiz:
 
-- **Solo hay cargadas unas pocas:** las que se ven y una a cada lado. `CargaHojas` lee de una en una y suelta las lejanas, primero guardadas. Si una no se pudo guardar, no se suelta.
+- **Solo hay cargadas unas pocas:** las que se ven y una a cada lado, y nunca más de 8 aunque se aleje mucho. `CargaHojas` lee de una en una y suelta las lejanas, primero guardadas. Si una no se pudo guardar, no se suelta.
 - **Nada llega con el lápiz apoyado.** Hojas, fondos, imágenes y cambios de la barra esperan en `Pagina.alLevantar`.
-- **Las hojas donde no se escribe son una foto** (`CapaHoja.congelar`) mientras están quietas: volver a pintarlas no depende de lo llenas que estén.
+- **Las hojas donde no se escribe son una foto** (`CapaHoja.congelar`) mientras están quietas, 4 como mucho: volver a pintarlas no depende de lo llenas que estén.
 - **Apoyar el lápiz en otra hoja** solo cambia desde cuál se cuentan las posiciones: `ReglasLapizTest` vigila que no lea, no redibuje y no avise a la interfaz.
 
 **Sin medir en la tablet.** Hay que comparar con la 0.11.0: retraso con dos hojas llenas a la vista, primer trazo al pasar de una a otra y memoria en un PDF largo. Al bajar deprisa hacia una hoja muy llena puede haber un tirón la primera vez que aparece.
+
+### Las hojas ampliadas
+
+`Colocacion` dice dónde cae cada hoja. Cuenta desde el 0,0 del **original**, no desde el borde de la hoja: si se confunden, el trazo cae desplazado (`ColocacionTest`).
+
+- **El PDF no gasta más:** su imagen cubre solo el original. Entre todas las hojas cargadas, 24 millones de píxeles (96 MB).
+- **Las guías se graban una vez** si son muchas (`PapelLienzo`), y Android descarta las bandas que no se ven.
+- **Tope de 6.000.000 de unidades cuadradas por hoja**, unas 4,2 hojas A4: los trazos que quedan fuera de la pantalla también se dibujan.
+- **El tope lateral es el mismo en todo el cuaderno:** si dependiera de la hoja que se ve, al bajar saltaría de lado.
+- **En la mesa no empieza un trazo.** Es una comparación al apoyar; por punto no se mira nada.
+
+**Sin medir en la tablet:** retraso y «Al apoyar» con 5000 trazos en una hoja A4 y en una ampliada al tope (menos de 1 ms de diferencia en lo normal y de 2 en los peores); memoria al alejar en un PDF de 50 páginas; nitidez a 1, 3 y 8 aumentos; un trazo que cruce toda la hoja a 8 aumentos.
 
 ## Lista para revisar una rama
 

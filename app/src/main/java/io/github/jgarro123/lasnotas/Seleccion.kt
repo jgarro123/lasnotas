@@ -97,15 +97,15 @@ class Seleccion(private val pagina: Pagina) {
         val hoja = pagina.hoja ?: return
         val vez = copia.veces[hoja.paginaId] ?: 0
         copia.veces[hoja.paginaId] = vez + 1
-        val visible = mesa?.visible ?: Limites(0f, 0f, hoja.ancho, hoja.alto)
-        agregar(copia.trazos, copia.recuadro, copia.recuadro.paraCopia(visible, hoja.ancho, hoja.alto, vez))
+        val visible = mesa?.visible ?: hoja.zona
+        agregar(copia.trazos, copia.recuadro, copia.recuadro.paraCopia(visible, hoja.zona, vez))
     }
 
     fun duplicar() {
         terminar()
         val hoja = pagina.hoja ?: return
         val actual = recuadro ?: return
-        agregar(trazos, actual, actual.paraCopia(Limites(0f, 0f, hoja.ancho, hoja.alto), hoja.ancho, hoja.alto, vez = 1))
+        agregar(trazos, actual, actual.paraCopia(hoja.zona, hoja.zona, vez = 1))
     }
 
     private fun agregar(modelos: List<Trazo>, de: Recuadro, a: Recuadro) {

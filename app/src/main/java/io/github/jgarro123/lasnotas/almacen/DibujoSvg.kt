@@ -69,11 +69,19 @@ fun dibujarSvg(
     letras: Letras = LetrasSimples,
     reducidas: Reducidas = Reducidas { null },
 ): String = buildString {
-    val ancho = numero(pagina.ancho)
-    val alto = numero(pagina.alto)
-    append("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $ancho $alto">""")
+    val zona = pagina.zona
+    val ancho = numero(zona.ancho)
+    val alto = numero(zona.alto)
+    val x = numero(zona.izquierda)
+    val y = numero(zona.arriba)
+    append("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="$x $y $ancho $alto">""")
     // Sobre un PDF queda transparente: el visor lo pone encima de la página original.
-    if (pagina.fondo == null) append("<rect width=\"").append(ancho).append("\" height=\"").append(alto).append('"').color("fill", pagina.colorHoja).append("/>")
+    // Lo ampliado sí lleva papel, con un hueco del tamaño del original.
+    if (pagina.fondo != null && !pagina.margen.esNada) {
+        append("<path fill-rule=\"evenodd\"").color("fill", pagina.colorHoja)
+            .append(" d=\"M$x ${y}h${ancho}v${alto}h-${ancho}zM0 0h${numero(pagina.ancho)}v${numero(pagina.alto)}h-${numero(pagina.ancho)}z\"/>")
+    }
+    if (pagina.fondo == null) append("<rect").append(if (pagina.margen.esNada) "" else " x=\"$x\" y=\"$y\"").append(" width=\"").append(ancho).append("\" height=\"").append(alto).append('"').color("fill", pagina.colorHoja).append("/>")
     piezasDe(pagina, letras).forEach { pieza(it, reducidas) }
     // Como en el lienzo: el resaltador va debajo de lo escrito, para que no destiña la tinta.
     val (debajo, encima) = pagina.trazos.partition { it.esResaltador }

@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
@@ -30,7 +31,7 @@ class Hoja<T : Guardable>(
     private var siguienteOrden: Long,
     /** Por qué no se está guardando, o null si todo va bien. */
     val error: MutableState<String?> = mutableStateOf(null),
-    /** El tamaño en unidades de página: puede no ser A4 ni vertical. */
+    /** El del original, en unidades de página: puede no ser A4 ni vertical. */
     val ancho: Float = ANCHO_PAGINA,
     val alto: Float = ALTO_PAGINA,
     /** La página de PDF que va debajo, o null en una hoja en blanco. */
@@ -40,7 +41,12 @@ class Hoja<T : Guardable>(
     objetosIniciales: List<Objeto> = emptyList(),
     /** Dónde está el original de una imagen, o null si falta. Se llama en un hilo de fondo. */
     val original: (archivo: String) -> File? = { null },
+    /** Lo ampliado alrededor de [ancho] x [alto]. Manda la biblioteca; aquí está lo que se ve. */
+    var margen: Margen = Margen.NADA,
 ) {
+    /** Toda la hoja. Empieza en 0,0 solo si no creció por la izquierda ni por arriba. */
+    val zona get() = margen.zona(ancho, alto)
+
     /** El fondo que se ve. Debajo de un PDF siempre es blanco. */
     val colorHoja get() = if (fondo == null) papel.colorHoja else Papel.BLANCO
 

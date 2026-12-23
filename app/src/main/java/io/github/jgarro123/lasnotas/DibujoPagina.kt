@@ -32,13 +32,15 @@ internal fun escalaDeImagen(ancho: Int, paginaAncho: Float, paginaAlto: Float) =
  * @param comprobar se llama a menudo y puede lanzar una excepción para dejarlo.
  */
 fun dibujarPagina(almacen: AlmacenNotas, pagina: ContenidoPagina, ancho: Int, comprobar: () -> Unit): Bitmap {
-    val escala = escalaDeImagen(ancho, pagina.ancho, pagina.alto)
+    val zona = pagina.zona
+    val escala = escalaDeImagen(ancho, zona.ancho, zona.alto)
     val mapa = Bitmap.createBitmap(
-        (pagina.ancho * escala).roundToInt().coerceAtLeast(1), (pagina.alto * escala).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888,
+        (zona.ancho * escala).roundToInt().coerceAtLeast(1), (zona.alto * escala).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888,
     )
     try {
         mapa.eraseColor(pagina.colorHoja)
         val lienzo = Canvas(mapa)
+        lienzo.translate(-zona.izquierda * escala, -zona.arriba * escala)
         dibujarFondo(lienzo, almacen, pagina, escala)
         lienzo.scale(escala, escala)
         for (pieza in piezasDe(pagina, LetrasAndroid)) {

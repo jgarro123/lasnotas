@@ -177,7 +177,7 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
     }
 
     /** Prepara lo que se ve ahora. Llamar al cambiar de hoja y al terminar de mover o ampliar. */
-    fun encargar(hoja: Hoja<*>?, escala: Float, origenX: Float, origenY: Float, anchoVista: Int, altoVista: Int) {
+    fun encargar(hoja: Hoja<*>?, escala: Float, origenX: Float, origenY: Float, anchoVista: Int, altoVista: Int, maximo: Float = MAXIMO_PIXELES) {
         val nuevo = hoja?.fondo
         if (nuevo !== fondo) {
             olvidarImagenes()
@@ -192,9 +192,10 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
         }
         if (anchoVista == 0 || altoVista == 0) return
 
+        // Solo el original: ampliar la hoja no gasta más memoria ni quita nitidez.
         val ancho = hoja.ancho
         val alto = hoja.alto
-        val escalaEntera = minOf(anchoVista / ancho, sqrt(MAXIMO_PIXELES / (ancho * alto)), MAXIMO_LADO / maxOf(ancho, alto))
+        val escalaEntera = minOf(anchoVista / ancho, sqrt(minOf(maximo, MAXIMO_PIXELES) / (ancho * alto)), MAXIMO_LADO / maxOf(ancho, alto))
         // En píxeles de la vista, para que cada píxel del detalle caiga justo en uno de la pantalla.
         val x0 = floor(maxOf(0f, origenX))
         val y0 = floor(maxOf(0f, origenY))
