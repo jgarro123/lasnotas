@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import io.github.jgarro123.lasnotas.almacen.AvanceImportacion
 import io.github.jgarro123.lasnotas.almacen.ImagenRechazada
 import io.github.jgarro123.lasnotas.almacen.ImagenRecibida
+import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PdfRechazado
 import io.github.jgarro123.lasnotas.almacen.Texto
 
@@ -113,7 +114,9 @@ fun DialogosObjetos(pagina: Pagina, libreta: Libreta) {
         val texto = elegido?.contenido as? Texto
         if (pagina.nuevoTexto) {
             DialogoTexto("", { pagina.nuevoTexto = false }) { escrito ->
-                if (escrito.isNotBlank()) pagina.ponerTexto(Texto(escrito, TAMANO_INICIAL, coloresPincel.first().second))
+                // En una hoja oscura empieza en blanco: con el de siempre no se vería.
+                val color = if (esOscura(pagina.hoja?.colorHoja ?: Papel.BLANCO)) Papel.BLANCO else coloresPincel.first().second
+                if (escrito.isNotBlank()) pagina.ponerTexto(Texto(escrito, TAMANO_INICIAL, color))
             }
         }
         if (pagina.editandoTexto && elegido != null && texto != null) {

@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import io.github.jgarro123.lasnotas.almacen.DIBUJO
 import io.github.jgarro123.lasnotas.almacen.huella
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -50,7 +51,7 @@ private object Portadas {
             val nombre = Disco.hilo.submit<String?> {
                 val p = almacen.biblioteca.paginas[paginaId] ?: return@submit null
                 val fondo = p.fondo?.let { almacen.documento(it.documentoId) != null }
-                val partes = listOf(p.id, almacen.huellaPagina(p.id), almacen.biblioteca.papelDe(p), p.ancho, p.alto, p.fondo, fondo, p.imagenes.map { almacen.imagen(it) != null })
+                val partes = listOf(DIBUJO, p.id, almacen.huellaPagina(p.id), almacen.biblioteca.papelDe(p), p.ancho, p.alto, p.fondo, fondo, p.imagenes.map { almacen.imagen(it) != null })
                 huella(partes.joinToString("\n").toByteArray()).take(32) + ".webp"
             }.get() ?: return@withContext null
             hechas[paginaId]?.takeIf { it.first == nombre }?.let { return@withContext it.second }

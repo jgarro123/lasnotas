@@ -9,7 +9,6 @@ import android.graphics.Path
 import android.graphics.RenderNode
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.StrokeInput
-import io.github.jgarro123.lasnotas.almacen.Papel
 import kotlin.math.hypot
 
 /**
@@ -30,7 +29,6 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         val conjunto = trazos.toHashSet()
         var cambio = Transformacion(marco, marco)
         val matriz = Matrix()
-        private val colorHoja = mesa.pagina.hoja?.colorHoja ?: Papel.BLANCO
         private val aPantalla = Matrix().apply { setScale(escala, escala) }
         private val nodo = RenderNode("seleccion").apply {
             clipToBounds = false
@@ -52,7 +50,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
 
         private fun pintar(canvas: Canvas) {
             val (debajo, encima) = trazos.partition { it.pincel.tipo == TipoPincel.RESALTADOR }
-            for (trazo in debajo + encima) pintor.draw(canvas, trazo.tintaSobre(colorHoja), aPantalla)
+            for (trazo in debajo + encima) pintor.draw(canvas, trazo.tinta, aPantalla)
         }
     }
 

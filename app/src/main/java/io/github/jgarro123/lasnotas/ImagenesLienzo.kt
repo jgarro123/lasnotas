@@ -14,7 +14,6 @@ import io.github.jgarro123.lasnotas.almacen.ImagenRechazada
 import io.github.jgarro123.lasnotas.almacen.LectorImagen
 import io.github.jgarro123.lasnotas.almacen.MedidaImagen
 import io.github.jgarro123.lasnotas.almacen.Objeto
-import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.Reducida
 import io.github.jgarro123.lasnotas.almacen.Texto
 import java.io.ByteArrayOutputStream
@@ -259,7 +258,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         when {
             texto != null -> {
                 lienzo.translate(zona.left, zona.top)
-                maquetar(texto.copy(color = colorSobre(texto.color, hoja?.colorHoja ?: Papel.BLANCO)), marco.ancho).draw(lienzo)
+                maquetar(texto, marco.ancho).draw(lienzo)
             }
             cargada?.mapa != null -> lienzo.drawBitmap(cargada.mapa, null, zona, suave)
             else -> {

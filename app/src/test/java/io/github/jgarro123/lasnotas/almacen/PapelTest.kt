@@ -250,7 +250,7 @@ class PapelTest {
             ContenidoPagina("p", "c", 1, FECHA, listOf(trazo("a")), papel = Papel(TipoPapel.LINEAS, color = Papel.BLANCO, colorHoja = negro)), ContornoSimple,
         )
         assertTrue("""fill="#000000"/>""" in svg && """stroke="#ffffff"""" in svg)
-        assertTrue("la tinta oscura no se pierde", "#1b2440" !in svg)
+        assertTrue("la tinta sale con su color, aunque no se vea", "#1b2440" in svg)
     }
 
     @Test

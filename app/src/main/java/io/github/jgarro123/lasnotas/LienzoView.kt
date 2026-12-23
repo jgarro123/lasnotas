@@ -25,7 +25,6 @@ import androidx.ink.authoring.latency.LatencyData
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
-import io.github.jgarro123.lasnotas.almacen.Papel
 import kotlin.math.abs
 
 /**
@@ -91,10 +90,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private class Origen(val pincel: AjustePincel, val hoja: Hoja<Trazo>?)
     private val origenes = HashMap<InProgressStrokeId, Origen>()
     private var pincel = pagina.estuche.actual
-    private val colorHoja get() = pagina.hoja?.colorHoja ?: Papel.BLANCO
 
-    /** [pincel] con el color que se ve en la hoja, y listo para escribir. */
-    private var pincelVisible = pincel
+    /** Aquel para el que se preparó [brush]. */
+    private var pincelListo = pincel
     private var brush = pincel.aBrush()
 
     private val mesa = object : Mesa {
@@ -515,10 +513,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         } else {
             pagina.medidor.empezarTrazo(tiempoMs(evento))
             pincel = pincelPara(creida)
-            val visible = pincel.sobre(colorHoja)
-            if (pincelVisible != visible) {
-                pincelVisible = visible
-                brush = visible.aBrush()
+            if (pincelListo != pincel) {
+                pincelListo = pincel
+                brush = pincel.aBrush()
             }
             pagina.pincelesUsados.usar(pincel)
             if (tipo == MotionEvent.TOOL_TYPE_ERASER) {

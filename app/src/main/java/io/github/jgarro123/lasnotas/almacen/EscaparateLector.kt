@@ -1,7 +1,7 @@
 package io.github.jgarro123.lasnotas.almacen
 
 /** Sube si cambia cómo se dibuja una página: MI lector tiene que volver a pedir las imágenes. */
-private const val DIBUJO = 1
+internal const val DIBUJO = 2
 
 /**
  * Lo único que MI lector puede ver: sus propios cuadernos, solo para leer. Se usa siempre desde el hilo de

@@ -9,7 +9,6 @@ import android.graphics.Paint
 import android.graphics.RenderNode
 import android.view.View
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
-import io.github.jgarro123.lasnotas.almacen.Papel
 import kotlin.math.abs
 
 /**
@@ -57,7 +56,6 @@ class CapaHoja(
     // De unidades de página a píxeles: donde está ahora y donde estaba al grabar los bloques.
     private val aVista = Matrix()
     private val grabadaEn = Matrix()
-    private var grabadaSobre = Papel.BLANCO
     private val ajuste = Matrix()
     private var escala = 1f
     private var origenX = 0f
@@ -153,11 +151,6 @@ class CapaHoja(
         ajuste.preTranslate(-origenX, -origenY)
         canvas.concat(ajuste) // otra vez en píxeles, con el recorte puesto
 
-        if (grabadaSobre != hoja.colorHoja) { // la tinta puede verse de otro color
-            grabadaSobre = hoja.colorHoja
-            resaltados.clear()
-            escritos.clear()
-        }
         if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)
         // El resaltador va debajo de lo escrito, para que no destiña la tinta.
         reparto.actualizar(hoja.trazos, hoja.reordenes)
@@ -194,10 +187,9 @@ class CapaHoja(
     }
 
     private fun dibujar(canvas: Canvas, trazos: List<Trazo>, matriz: Matrix) {
-        val colorHoja = hoja?.colorHoja ?: return
         canvas.save()
         canvas.concat(matriz)
-        for (trazo in trazos) pintor.draw(canvas, trazo.tintaSobre(colorHoja), matriz)
+        for (trazo in trazos) pintor.draw(canvas, trazo.tinta, matriz)
         canvas.restore()
     }
 

@@ -319,7 +319,7 @@ Se usa `PdfRenderer`, incluido en Android: no aumenta el tamaño de la app, Andr
 
 **Un solo aspecto.** `Papel.colorGuias` mezcla la opacidad de las guías con el color de la hoja y da un color opaco. Lo usan el lienzo, el PDF, el SVG y la imagen para MI lector: así los cruces de la cuadrícula no se oscurecen y todo sale igual. El fondo es `ContenidoPagina.colorHoja`, blanco bajo un PDF. En el PDF exportado, lo transparente de una imagen toma ese color.
 
-**Hojas oscuras.** `colorHoja` puede ser cualquiera, también negro, con las guías blancas o grises. La tinta que se perdería en una hoja oscura se dibuja más clara y con el mismo tono: la negra sale blanca (`colorSobre`, en `Contraste.kt`). **Solo cambia cómo se ve:** el trazo y el texto guardan el color elegido, y en una hoja clara vuelven a verse como eran. Así, cambiar de hoja nunca esconde lo escrito con tinta oscura. Al revés no: una tinta blanca en una hoja blanca no se ve, porque puede ser a propósito. El SVG ya lo aplica; un visor que dibuje desde los puntos debe repetirlo. El resaltador no cambia.
+**Hojas oscuras.** `colorHoja` puede ser cualquiera, también negro, con las guías blancas o grises. Los trazos y los textos salen siempre con su color guardado, en la pantalla y en todas las copias: la tinta negra en una hoja negra no se ve, y reaparece al poner la hoja clara. Juan lo pidió así: hasta la 0.17.0 se aclaraba sola, y confundía. El panel de la hoja lo avisa con una frase, y un texto nuevo empieza en blanco en una hoja oscura.
 
 La hoja con que empiezan los cuadernos nuevos es un ajuste de la tablet (`Ajustes.hojaNueva`): no va en la biblioteca ni en Drive.
 

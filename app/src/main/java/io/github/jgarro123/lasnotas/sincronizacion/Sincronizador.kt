@@ -63,7 +63,7 @@ class Sincronizador(
     archivoEstado: File,
     private val contornos: Contornos = ContornoSimple,
     /** Cambiarla vuelve a subir los dibujos cuando mejore la forma de generarlos. */
-    private val versionDibujo: Int = 1,
+    private val versionDibujo: Int = 2,
     /** Se consulta entre archivo y archivo: false mientras se esté escribiendo. */
     private val puedeSeguir: () -> Boolean = { true },
     /** Crea el PDF de un cuaderno. Las páginas se leen de una en una, según se piden. */

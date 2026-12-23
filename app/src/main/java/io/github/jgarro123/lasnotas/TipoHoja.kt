@@ -144,7 +144,7 @@ private fun EditorHoja(
                 FichaColor("Otro color", if (propia) papel.colorHoja else null, propia) { otroColor = true }
             }
             if (esOscura(papel.colorHoja)) {
-                Text("En esta hoja, la tinta negra o muy oscura se ve clara.", style = MaterialTheme.typography.bodySmall)
+                Text("En esta hoja, la tinta negra o muy oscura no se ve. Escribe con colores claros.", style = MaterialTheme.typography.bodySmall)
             }
             despues()
             Row(
