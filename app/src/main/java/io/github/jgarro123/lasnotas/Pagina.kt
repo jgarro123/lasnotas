@@ -348,6 +348,7 @@ class Pagina : ViewModel() {
         seleccion.terminar()
         en?.accion()
         seleccion.revisar()
+        if (objetoElegido != null && elegido == null) objetoElegido = null // se borró o se deshizo
         revisarHistorial()
         revision++
         alCambiar?.invoke(en)

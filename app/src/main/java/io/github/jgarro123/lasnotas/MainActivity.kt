@@ -77,9 +77,9 @@ class MainActivity : ComponentActivity() {
         panel = VistaPanel(this, pagina, lienzo, nube, compose(R.id.zona_panel) { PanelBarra(mando) { ajustando = true } })
 
         // Al escribir, el panel se esconde sin recomponer nada; se cierra de verdad al levantar el lápiz.
-        lienzo.alTocar = {
+        lienzo.alTocar = { evento ->
             if (pagina.abierto != null) panel.visibility = View.INVISIBLE
-            if (opciones.height > 0) opciones.tocando = true
+            if (opciones.height > 0 && !lienzo.siguenALaVista(evento)) opciones.tocando = true
         }
         lienzo.alSoltar = {
             if (pagina.abierto != null && panel.visibility == View.INVISIBLE) pagina.cerrarPanel()

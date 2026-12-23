@@ -27,11 +27,13 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     override val cambiados get() = provisional?.let { mapOf(it.id to it) }.orEmpty()
     override val marco get() = if (arrastre != null) null else pagina.elegido?.marco
 
-    private val linea = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = AZUL
+    private val linea by lazy {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = AZUL
+        }
     }
-    private val relleno = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val relleno by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE } }
 
     private fun controlEn(elegido: Objeto?, x: Float, y: Float) = elegido?.takeIf { !it.bloqueado }?.marco?.let {
         it.controlEn(x, y, ALCANCE * mesa.dp, SEPARACION * mesa.dp, ladoGiro(it), controles(elegido))

@@ -124,6 +124,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     /** Hay algo elegido con el dedo, sin cambiar de herramienta: el lápiz sigue haciendo lo suyo. */
     private val elegidoConDedo get() = pagina.objetoElegido != null && pagina.herramienta != Herramienta.OBJETOS
 
+    /** Sus opciones se quedan a la vista con él, como los controles: esconderlas al apoyar el lápiz repinta lo de debajo. */
+    fun siguenALaVista(evento: MotionEvent) = elegidoConDedo && evento.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER
+
     /** El dedo tocó la hoja para frenarla, no para elegir. */
     private var frenaba = false
     private val punto = FloatArray(2)
@@ -132,7 +135,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     var alVer: (ids: List<String>) -> Unit = {}
 
     /** Empieza o termina un toque que no es de la mano apoyada. Al empezar no se puede hacer nada que tarde. */
-    var alTocar: () -> Unit = {}
+    var alTocar: (MotionEvent) -> Unit = {}
     var alSoltar: () -> Unit = {}
 
     /**
@@ -447,7 +450,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         predictor.record(evento)
         when (evento.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if (evento.actionMasked == MotionEvent.ACTION_DOWN && !esLaMano(evento)) alTocar()
+                if (evento.actionMasked == MotionEvent.ACTION_DOWN && !esLaMano(evento)) alTocar(evento)
                 alBajar(evento)
             }
             MotionEvent.ACTION_MOVE -> alMover(evento)
@@ -492,7 +495,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             cursor.ocultar()
         } else if (!escribeElDedo(evento, i)) {
             frenaba = deslizaba
-            tomaObjeto = agarraElDedo(evento, i)
+            tomaObjeto = !deslizaba && agarraElDedo(evento, i) // frenar la hoja no es tocar lo elegido
             if (!tomaObjeto) return
         }
         val senal = if (esLapiz) senalDe(evento, i) else Senal.NADA
