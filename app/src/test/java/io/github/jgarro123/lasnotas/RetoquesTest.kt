@@ -89,19 +89,19 @@ class RetoquesTest {
     }
 
     @Test fun sePegaEnElMismoSitioSiEstaALaVista() {
-        assertEquals(r, r.paraCopia(hoja, 1000f, 1414f, vez = 0))
-        assertEquals(r.copy(centroX = 174f, centroY = 174f), r.paraCopia(hoja, 1000f, 1414f, vez = 1))
+        assertEquals(r, r.paraCopia(hoja, hoja, vez = 0))
+        assertEquals(r.copy(centroX = 174f, centroY = 174f), r.paraCopia(hoja, hoja, vez = 1))
         val esquina = Recuadro.entre(890f, 1300f, 990f, 1400f)
-        assertEquals("sin sitio, se corre hacia dentro", esquina.copy(centroX = 916f, centroY = 1326f), esquina.paraCopia(hoja, 1000f, 1414f, 1))
+        assertEquals("sin sitio, se corre hacia dentro", esquina.copy(centroX = 916f, centroY = 1326f), esquina.paraCopia(hoja, hoja, 1))
     }
 
     @Test fun siNoSeVeSePegaEnElCentroDeLoVisible() {
-        val n = r.copy(giro = 0.5f).paraCopia(Limites(400f, 800f, 800f, 1200f), 1000f, 1414f, vez = 0)
+        val n = r.copy(giro = 0.5f).paraCopia(Limites(400f, 800f, 800f, 1200f), hoja, vez = 0)
         assertEquals(Recuadro(600f, 1000f, 100f, 100f, 0.5f), n)
     }
 
     @Test fun loQueNoCabeEnLaHojaSeReduceSinDeformar() {
-        val n = Recuadro.entre(0f, 0f, 1400f, 700f).paraCopia(hoja, 1000f, 1414f, vez = 0)
+        val n = Recuadro.entre(0f, 0f, 1400f, 700f).paraCopia(hoja, hoja, vez = 0)
         assertEquals(1000f, n.ancho, 0.01f)
         assertEquals(500f, n.alto, 0.01f)
         assertEquals(500f, n.centroX, 0.01f)

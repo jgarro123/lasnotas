@@ -3,6 +3,7 @@ package io.github.jgarro123.lasnotas.sincronizacion
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Formato
 import io.github.jgarro123.lasnotas.almacen.HORIZONTAL
+import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.TipoPapel
 import io.github.jgarro123.lasnotas.almacen.VERTICAL
@@ -291,6 +292,32 @@ class SincronizadorTest {
         b.sincronizador().recuperar()
         assertEquals(Papel(TipoPapel.LINEAS), b.almacen.leerPagina(p).papel)
         assertEquals(listOf("x"), b.trazos(p))
+    }
+
+    @Test
+    fun `ampliar una hoja solo rehace su dibujo, y llega entera a otra tableta`() {
+        val p = a.paginaCon("x")
+        val otra = a.paginaCon("y")
+        a.sincronizar()
+        remoto.subidas.clear()
+        val margen = Margen(izquierda = 500f, arriba = 200f)
+        a.almacen.cambiarMargenes(mapOf(p to margen))
+        a.sincronizar()
+        assertEquals(listOf(Rutas.dibujo(p), Rutas.BIBLIOTECA), remoto.subidas)
+        a.almacen.anotar(p, agregar(trazo("fuera", 5, desde = -400f)))
+        a.almacen.consolidar(p)
+        a.sincronizar()
+
+        val b = Tableta("b")
+        b.sincronizador().recuperar()
+        assertEquals(margen, b.almacen.leerPagina(p).margen)
+        assertEquals(-400f, b.almacen.leerPagina(p).trazos.last().puntos.x[0], 0f)
+        assertEquals(Margen.NADA, b.almacen.leerPagina(otra).margen)
+
+        remoto.tirar(Rutas.BIBLIOTECA) // y si solo quedan las páginas, también
+        val c = Tableta("c")
+        c.sincronizador().recuperar()
+        assertEquals(margen, c.almacen.leerPagina(p).margen)
     }
 
     // --- Imágenes y textos ---

@@ -73,10 +73,10 @@ data class Recuadro(
         }
 
     /** El lado para el control de girar: arriba, o el primero que no lo deje fuera de la hoja. */
-    fun ladoParaGiro(separacion: Float, anchoHoja: Float, altoHoja: Float): Control =
+    fun ladoParaGiro(separacion: Float, hoja: Limites): Control =
         listOf(Control.ARRIBA, Control.ABAJO, Control.DERECHA, Control.IZQUIERDA).firstOrNull { lado ->
             val p = posicion(Control.GIRO, separacion, lado)
-            p.x in 0f..anchoHoja && p.y in 0f..altoHoja
+            hoja.contiene(p.x, p.y)
         } ?: Control.ARRIBA
 
     fun contiene(x: Float, y: Float): Boolean {
@@ -175,6 +175,11 @@ data class Recuadro(
 data class Limites(val izquierda: Float, val arriba: Float, val derecha: Float, val abajo: Float) {
     val ancho get() = derecha - izquierda
     val alto get() = abajo - arriba
+
+    fun contiene(x: Float, y: Float) = x in izquierda..derecha && y in arriba..abajo
+
+    /** El mismo recuadro con su centro dentro: siempre queda algo a la vista para volver a cogerlo. */
+    fun retener(r: Recuadro) = r.copy(centroX = r.centroX.coerceIn(izquierda, derecha), centroY = r.centroY.coerceIn(arriba, abajo))
 }
 
 /** Lo que hay que hacerle al contenido de un recuadro para que ocupe otro. */

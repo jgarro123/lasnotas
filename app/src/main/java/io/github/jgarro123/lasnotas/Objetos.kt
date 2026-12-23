@@ -110,7 +110,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
 
     private fun ladoGiro(marco: Recuadro): Control {
         val hoja = pagina.hoja ?: return Control.ARRIBA
-        return marco.ladoParaGiro(SEPARACION * mesa.dp, hoja.ancho, hoja.alto)
+        return marco.ladoParaGiro(SEPARACION * mesa.dp, hoja.zona)
     }
 
     /** Un texto también se puede ensanchar: los renglones se reparten otra vez. */
@@ -131,9 +131,7 @@ internal fun arrastrado(objeto: Objeto, control: Control, desdeX: Float, desdeY:
     val antes = objeto.marco ?: return objeto
     var marco = antes.arrastrado(control, desdeX, desdeY, x, y, MINIMO)
     // El centro no sale de la hoja: siempre queda algo a la vista para volver a cogerlo.
-    if (control == Control.DENTRO) {
-        marco = marco.copy(centroX = marco.centroX.coerceIn(0f, hoja.ancho), centroY = marco.centroY.coerceIn(0f, hoja.alto))
-    }
+    if (control == Control.DENTRO) marco = hoja.zona.retener(marco)
     val texto = objeto.contenido as? Texto
     if (texto == null || control == Control.DENTRO || control == Control.GIRO) return objeto.con(marco)
     if (control in Control.LADOS) return objeto.con(marco.conAlto(maquetar(texto, marco.ancho).height.toFloat()))

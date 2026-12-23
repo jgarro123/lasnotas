@@ -5,7 +5,13 @@ import io.github.jgarro123.lasnotas.TipoPincel
 import org.json.JSONObject
 
 /** La versión más alta del formato que entiende esta app. Sube solo si cambia de forma incompatible. */
-const val FORMATO = 3
+const val FORMATO = 4
+
+/**
+ * El 4 añade el margen de las páginas ampliadas y el tamaño de las hojas sin PDF que no son las de siempre: sin ellos,
+ * lo escrito quedaría fuera de la hoja. Solo en los archivos que lo usan.
+ */
+internal const val FORMATO_CON_OBJETOS = 3
 
 /** El 3 añade el tipo de hoja y los objetos, con la misma regla que el 2: solo en los archivos que los usan. */
 internal const val FORMATO_CON_FONDO = 2
@@ -62,6 +68,8 @@ data class Cuaderno(
     val imagen: String? = null,
 ) : Ficha
 
+internal fun esHojaDeSiempre(ancho: Float, alto: Float) = ancho == 1000f && alto == 1414f
+
 /** Lo que hay debajo de lo escrito: una página de un PDF importado. */
 data class Fondo(
     /** SHA-256 del PDF original. Sirve para encontrarlo y para comprobar que está intacto. */
@@ -91,7 +99,12 @@ data class PaginaGuardada(
     val objetos: Int = 0,
     /** Qué originales necesita. Saberlo aquí evita abrir todas las páginas para averiguarlo. */
     val imagenes: List<String> = emptyList(),
+    /** Lo que se amplió. [ancho] y [alto] son siempre los del original. */
+    val margen: Margen = Margen.NADA,
 ) : Ficha {
+    /** Una hoja sin PDF que no es la vertical de siempre. */
+    val otroTamano get() = fondo == null && !esHojaDeSiempre(ancho, alto)
+
     /** Lo que la ficha dice de sus objetos, al día con ellos. */
     fun con(objetos: List<Objeto>) = copy(objetos = objetos.size, imagenes = objetos.mapNotNull { it.imagen }.distinct().sorted())
 }
@@ -155,12 +168,18 @@ class ContenidoPagina(
     val papel: Papel = Papel.BLANCA,
     /** Van entre la hoja y la tinta, según su orden. */
     val objetos: List<Objeto> = emptyList(),
+    /** Lo que se amplió alrededor de [ancho] x [alto]. */
+    val margen: Margen = Margen.NADA,
 ) {
+    /** Toda la hoja, con lo ampliado. Empieza en 0,0 solo si no creció por la izquierda ni por arriba. */
+    val zona get() = margen.zona(ancho, alto)
+
     /** Lo que se pinta antes que nada. Debajo de un PDF siempre es blanco. */
     val colorHoja get() = if (fondo == null) papel.colorHoja else Papel.BLANCO
 
-    fun con(papel: Papel) =
-        ContenidoPagina(paginaId, cuadernoId, version, escritoEn, trazos, ancho, alto, fondo, papel, objetos)
+    /** Con lo que manda la biblioteca: el archivo de la página puede tener lo de antes. */
+    fun con(papel: Papel, margen: Margen) =
+        ContenidoPagina(paginaId, cuadernoId, version, escritoEn, trazos, ancho, alto, fondo, papel, objetos, margen)
 }
 
 /**

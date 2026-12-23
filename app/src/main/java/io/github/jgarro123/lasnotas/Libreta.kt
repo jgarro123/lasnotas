@@ -15,11 +15,13 @@ import androidx.lifecycle.AndroidViewModel
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
 import io.github.jgarro123.lasnotas.almacen.MAXIMO_PAGINAS
+import io.github.jgarro123.lasnotas.almacen.Lado
 import io.github.jgarro123.lasnotas.almacen.NotaPedida
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /** Los cuadernos y carpetas, y qué se está viendo de ellos. */
 class Libreta(app: Application) : AndroidViewModel(app) {
@@ -290,6 +292,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     private fun cerrar(pagina: Pagina) {
         desdeLector = null
+        tamanos.olvidar()
         pagina.mostrar(null)
         Drive.programar(getApplication())
     }
@@ -382,13 +385,38 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val fondo = contenido.fondo?.let { FondoHoja(almacen.documento(it.documentoId), it.pagina) }
         return Hoja(
             id, trazos, sesion, (guardados.maxOfOrNull { it.orden } ?: -1) + 1, error, contenido.ancho, contenido.alto, fondo,
-            contenido.papel, contenido.objetos, almacen::imagen,
-        ) to guardados.size - trazos.size
+            contenido.papel, contenido.objetos, almacen::imagen, contenido.margen,
+            escondido = if (trazos.size == guardados.size) null else trazos.mapTo(HashSet()) { it.id }.let { vistos -> guardados.filter { it.id !in vistos }.ocupado() },
+        ).also { hoja -> hoja.alVolverMargen = { abierta?.let { p -> tamanos.volver(p, hoja, it) } } } to guardados.size - trazos.size
     }
 
     private fun anotarError(error: MutableState<String?>, e: Exception?) {
         if (e != null) Log.e("Libreta", "No se pudo guardar", e)
         principal.post { error.value = e?.let { it.message ?: "Error desconocido" } }
+    }
+
+    // --- Ampliar y achicar ---
+
+    val tamanos = Tamanos(
+        object : Casa {
+            override val biblioteca get() = this@Libreta.biblioteca
+            override val ocupada get() = this@Libreta.ocupada
+            override fun ocupar() { this@Libreta.ocupada = true }
+            override fun liberar() = this@Libreta.liberar()
+            override fun abrir() = Disco.abrir(getApplication())
+            override fun recibir(nueva: Biblioteca) = this@Libreta.recibir(nueva)
+            override fun recolocar() { abierta?.alLevantar(::rehacerTira) }
+            override fun avisar(texto: String) { aviso = texto }
+            override fun registrar(que: String, e: Exception) { Log.e("Libreta", que, e) }
+        },
+        Disco.hilo, hiloAparte, { principal.post(it) },
+    )
+
+    fun ampliar(pagina: Pagina, lado: Lado, parte: Float) = estrenar(pagina) { tamanos.ampliar(pagina, lado, parte) }
+
+    /** Una copia puede llegar después de otra más nueva: no debe pisarla. */
+    private fun recibir(nueva: Biblioteca) {
+        if (nueva.revision >= (biblioteca?.revision ?: -1)) biblioteca = nueva
     }
 
     // --- Las hojas seguidas ---
@@ -403,12 +431,13 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             almacen.estrenarPagina(id, cuadernoId, hoja.papel)
             principal.post {
                 abierta?.alLevantar {
-                    this.biblioteca = almacen.biblioteca
+                    recibir(almacen.biblioteca)
                     rehacerTira()
                 }
             }
         }
         hoja = Hoja(id, emptyList(), sesion, 0, error, papel = papelDeEstreno(biblioteca, cuadernoId), original = almacen::imagen)
+        hoja.alVolverMargen = { abierta?.let { p -> tamanos.volver(p, hoja, it) } }
         return hoja
     }
 
@@ -420,7 +449,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     private fun tiraDe(biblioteca: Biblioteca, cuadernoId: String, estreno: Hoja<Trazo>) = Tira(
         cuadernoId,
         biblioteca.paginasDe(cuadernoId).filter { it.id != estreno.paginaId }.map {
-            FichaTira(it.id, it.ancho, it.alto, if (it.fondo == null) biblioteca.papelDe(it).colorHoja else Papel.BLANCO)
+            FichaTira(it.id, it.ancho, it.alto, if (it.fondo == null) biblioteca.papelDe(it).colorHoja else Papel.BLANCO, tamanos.margenDe(it))
         } + FichaTira(estreno.paginaId, estreno.ancho, estreno.alto, estreno.colorHoja),
     )
 
@@ -431,7 +460,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val cuadernoId = cuadernoAbierto(pagina) ?: return
         val activa = pagina.hoja ?: return
         var estreno = pagina.estreno ?: return
-        for (hoja in pagina.cargadas.values) biblioteca.paginas[hoja.paginaId]?.let { hoja.papel = biblioteca.papelDe(it) }
+        for (hoja in pagina.cargadas.values) biblioteca.paginas[hoja.paginaId]?.let {
+            hoja.papel = biblioteca.papelDe(it)
+            hoja.margen = tamanos.margenDe(it) // sin volver a leerla: conserva lo no guardado y su «Deshacer»
+        }
         if (estreno.paginaId in biblioteca.paginas) estreno = hojaDeEstreno(biblioteca, cuadernoId)
         else if (estreno.cambios == 0) estreno.papel = papelDeEstreno(biblioteca, cuadernoId)
         val tira = tiraDe(biblioteca, cuadernoId, estreno)
@@ -459,11 +491,25 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             principal.post {
                 liberar()
                 nueva?.let {
-                    biblioteca = it
+                    recibir(it)
                     abierta?.alLevantar(::rehacerTira)
                 }
                 terminar()
             }
         }
     }
+}
+
+/** Para mirar muchas páginas sin retrasar el guardado, que tiene su propio hilo. */
+private val hiloAparte = Executors.newSingleThreadExecutor { tarea -> Thread(tarea, "achicar").apply { priority = Thread.MIN_PRIORITY } }
+
+internal fun textoDeCambio(cambiadas: Int, retenidas: Int, crece: Boolean): String {
+    fun paginas(n: Int) = if (n == 1) "1 página" else "$n páginas"
+    val hecho = when {
+        cambiadas == 0 -> "Ninguna página cambió"
+        crece -> "Se ampliaron ${paginas(cambiadas)}".replace("ampliaron 1 ", "amplió 1 ")
+        else -> "Se achicaron ${paginas(cambiadas)}".replace("achicaron 1 ", "achicó 1 ")
+    }
+    if (retenidas == 0) return "$hecho."
+    return "$hecho. ${if (retenidas == 1) "1 conserva" else "$retenidas conservan"} espacio porque ahí hay algo escrito."
 }

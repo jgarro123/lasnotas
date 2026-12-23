@@ -232,6 +232,24 @@ class AlmacenNotas(
         return papel.visible.takeUnless { it == delCuaderno.visible }
     }
 
+    // --- Ampliar ---
+
+    /**
+     * Cambia el espacio añadido a unas páginas, todas en una sola escritura y sin abrir ninguna. Quien achique
+     * tiene que haber mirado antes que no quede nada fuera.
+     */
+    @Synchronized
+    fun cambiarMargenes(margenes: Map<String, Margen>) {
+        val cambian = margenes.mapNotNull { (id, margen) ->
+            biblioteca.paginas[id]?.takeIf { it.margen != margen }?.let { id to tocar(it).copy(margen = margen) }
+        }
+        if (cambian.isNotEmpty()) guardar(biblioteca.copy(paginas = biblioteca.paginas + cambian))
+    }
+
+    /** Falso solo si es seguro que no hay nada: así no se abre una página de un PDF en la que nunca se escribió. */
+    @Synchronized
+    fun puedeTenerAlgo(paginaId: String) = archivoPagina(paginaId).exists() || archivoDiario(paginaId).exists()
+
     // --- PDF importados ---
 
     /**
@@ -488,6 +506,7 @@ class AlmacenNotas(
             ficha.fondo,
             biblioteca.papelDe(ficha),
             Diario.aplicarObjetos(guardada?.objetos.orEmpty(), operaciones),
+            ficha.margen,
         )
     }
 
@@ -499,11 +518,12 @@ class AlmacenNotas(
         val ficha = pagina(paginaId)
         // El diario no dice sobre qué se escribe. Con el archivo ya creado, si se perdiera la
         // biblioteca antes de consolidar, lo escrito volvería a aparecer encima de su PDF o en su nota.
-        if ((ficha.fondo != null || esEnlazado(ficha.cuadernoId)) && operaciones.isNotEmpty() && !archivoPagina(paginaId).exists()) {
+        if ((ficha.fondo != null || ficha.otroTamano || esEnlazado(ficha.cuadernoId)) && operaciones.isNotEmpty() && !archivoPagina(paginaId).exists()) {
             escribirAtomico(archivoPagina(paginaId), Formato.pagina(contenido(ficha, 0, emptyList(), emptyList())))
         }
         val objetos = operaciones.filterIsInstance<Operacion.Poner>().flatMap { it.objetos }
         if (objetos.isNotEmpty() && paginaId !in marcadas) marcar(ficha)
+        if (operaciones.isNotEmpty() && !ficha.margen.esNada && conSuMargen[paginaId] != ficha.margen) apuntarMargen(ficha)
         diario(paginaId).anotar(operaciones)
         objetos.mapNotNull { it.imagen }.distinct().forEach(imagenes::confirmar)
     }
@@ -519,6 +539,22 @@ class AlmacenNotas(
             escribirAtomico(archivoPagina(ficha.id), Formato.pagina(contenido, aunqueNoLoUse = true))
         }
         marcadas += ficha.id
+    }
+
+    /** El margen que ya consta en el archivo de cada página en la que se ha escrito. */
+    private val conSuMargen = HashMap<String, Margen>()
+
+    /**
+     * Antes de escribir en una página recién ampliada, su archivo dice cuánto: si se perdiera la biblioteca, lo
+     * escrito en la extensión no quedaría fuera de la hoja. Al ampliar no se hace, para no abrir cientos.
+     */
+    private fun apuntarMargen(ficha: PaginaGuardada) {
+        val actual = leerContenido(ficha.id)
+        if (actual?.margen != ficha.margen) {
+            val contenido = contenido(ficha, actual?.version ?: 0, actual?.trazos.orEmpty(), actual?.objetos.orEmpty())
+            escribirAtomico(archivoPagina(ficha.id), Formato.pagina(contenido))
+        }
+        conSuMargen[ficha.id] = ficha.margen
     }
 
     /**
@@ -589,6 +625,7 @@ class AlmacenNotas(
         val soloRemota = PaginaCombinada(remota.version, ganoRemota = true, hayConflicto = false, remota.objetos)
         if (actuales == null) {
             escribirAtomico(archivo, datos)
+            conSuMargen -= paginaId
             return soloRemota
         }
         if (actuales.contentEquals(datos)) return soloRemota
@@ -604,6 +641,7 @@ class AlmacenNotas(
         escribirAtomico(File(raiz, "conflictos/$paginaId-${huella(perdedora).take(12)}.json.gz"), perdedora)
         if (gana) escribirAtomico(archivo, datos)
         marcadas -= paginaId
+        conSuMargen -= paginaId
         return PaginaCombinada(maxOf(remota.version, local.version), gana, true, if (gana) remota.objetos else local.objetos)
     }
 
@@ -645,7 +683,7 @@ class AlmacenNotas(
     private fun hayDiariosSinLeer() = carpetaPaginas.list().orEmpty().any { DIARIO in it }
 
     private fun contenido(p: PaginaGuardada, version: Int, trazos: List<TrazoGuardado>, objetos: List<Objeto>) =
-        ContenidoPagina(p.id, p.cuadernoId, version, ahora(), trazos, p.ancho, p.alto, p.fondo, biblioteca.papelDe(p), objetos)
+        ContenidoPagina(p.id, p.cuadernoId, version, ahora(), trazos, p.ancho, p.alto, p.fondo, biblioteca.papelDe(p), objetos, p.margen)
 
     private fun leerContenido(id: String) =
         archivoPagina(id).takeIf { it.exists() }?.let { Formato.leerPagina(it.readBytes()) }
@@ -683,16 +721,21 @@ class AlmacenNotas(
             val contenido = leido.getOrNull()
             val papel = contenido?.papel?.takeUnless { it.esBlanca }
             val enlazado = contenido?.cuadernoId?.takeIf(::esEnlazado)
+            val margen = contenido?.margen ?: Margen.NADA
             val fondo = contenido?.fondo
             if (fondo == null) {
                 val cuaderno = enlazado ?: RECUPERADAS
-                return@mapIndexed PaginaGuardada(id, cuaderno, (desde[cuaderno] ?: 0) + i, version, momento, version = 0, papel = papel)
+                return@mapIndexed PaginaGuardada(id, cuaderno, (desde[cuaderno] ?: 0) + i, version, momento, version = 0, papel = papel, margen = margen)
+                    .let { p ->
+                        val sirve = contenido != null && Formato.sirveDeLado(contenido.ancho) && Formato.sirveDeLado(contenido.alto)
+                        if (sirve) p.copy(ancho = contenido.ancho, alto = contenido.alto) else p
+                    }
                     .con(contenido?.objetos.orEmpty())
             }
             porCompletar += fondo.documentoId
             PaginaGuardada(
                 id, enlazado ?: cuadernoRecuperado(fondo.documentoId), fondo.pagina, version, momento, version = 0,
-                ancho = contenido.ancho, alto = contenido.alto, fondo = fondo, papel = papel,
+                ancho = contenido.ancho, alto = contenido.alto, fondo = fondo, papel = papel, margen = margen,
             ).con(contenido.objetos)
         }
         guardarRecuperadas(paginas, momento)

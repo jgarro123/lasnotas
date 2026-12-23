@@ -21,6 +21,7 @@ object Formato {
                 conFondo = b.paginas.values.any { it.fondo != null },
                 conLoNuevo = b.cuadernos.values.any { it.papel != null } ||
                     b.paginas.values.any { it.papel != null || it.objetos > 0 },
+                conTamano = b.paginas.values.any { !it.margen.esNada || it.otroTamano },
             ),
         )
         .put("tipo", "biblioteca")
@@ -32,10 +33,12 @@ object Formato {
         })
         .put("paginas", lista(b.paginas.values) {
             ficha(it).put("cuadernoId", it.cuadernoId).put("orden", it.orden).put("versionContenido", it.versionContenido)
-                .apply { if (it.fondo != null) put("ancho", decimal(it.ancho)).put("alto", decimal(it.alto)).put("fondo", fondo(it.fondo)) }
+                .apply { if (it.fondo != null || it.otroTamano) put("ancho", decimal(it.ancho)).put("alto", decimal(it.alto)) }
+                .putOpt("fondo", it.fondo?.let(::fondo))
                 .putOpt("papel", it.papel?.let(::papel))
                 .apply { if (it.objetos > 0) put("objetos", it.objetos) }
                 .apply { if (it.imagenes.isNotEmpty()) put("imagenes", lista(it.imagenes) { nombre -> nombre }) }
+                .putOpt("margen", margen(it.margen))
         })
         .toString().toByteArray()
 
@@ -62,10 +65,10 @@ object Formato {
                         id(it), identificador(it.getString("cuadernoId")), it.getInt("orden"),
                         it.getInt("versionContenido"), it.getString("creadoEn"),
                         it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), papel = leerPapel(it),
-                        objetos = it.optInt("objetos"), imagenes = leerImagenes(it),
+                        objetos = it.optInt("objetos"), imagenes = leerImagenes(it), margen = leerMargen(it),
                     )
                     val fondo = leerFondo(it)
-                    if (fondo == null) ficha else ficha.copy(ancho = medida(it, "ancho"), alto = medida(it, "alto"), fondo = fondo)
+                    if (fondo == null) conTamano(ficha, it) else ficha.copy(ancho = medida(it, "ancho"), alto = medida(it, "alto"), fondo = fondo)
                 }.associateBy { it.id },
             ),
         )
@@ -73,11 +76,11 @@ object Formato {
 
     /**
      * Comprimido con gzip: los navegadores también lo saben abrir. Con [aunqueNoLoUse] lleva el formato
-     * más alto, para que una versión anterior se detenga ante lo que se va a anotar en el diario.
+     * de los objetos, para que una versión anterior se detenga ante lo que se va a anotar en el diario.
      */
     fun pagina(c: ContenidoPagina, aunqueNoLoUse: Boolean = false): ByteArray = comprimir(
         JSONObject()
-            .put("formato", formato(conFondo = c.fondo != null, conLoNuevo = aunqueNoLoUse || !c.papel.esBlanca || c.objetos.isNotEmpty()))
+            .put("formato", formato(conFondo = c.fondo != null, conLoNuevo = aunqueNoLoUse || !c.papel.esBlanca || c.objetos.isNotEmpty(), conTamano = !c.margen.esNada || c.fondo == null && !esHojaDeSiempre(c.ancho, c.alto)))
             .put("tipo", "pagina")
             .put("paginaId", c.paginaId)
             .put("cuadernoId", c.cuadernoId)
@@ -85,6 +88,7 @@ object Formato {
             .put("escritoEn", c.escritoEn)
             .put("ancho", decimal(c.ancho))
             .put("alto", decimal(c.alto))
+            .putOpt("margen", margen(c.margen))
             .putOpt("fondo", c.fondo?.let(::fondo))
             .putOpt("papel", c.papel.takeUnless { it.esBlanca }?.let(::papel))
             .apply { if (c.objetos.isNotEmpty()) put("objetos", objetos(c.objetos)) }
@@ -104,6 +108,7 @@ object Formato {
             leerFondo(json),
             leerPapel(json) ?: Papel.BLANCA,
             leerObjetos(json),
+            leerMargen(json),
         )
     }
 
@@ -196,8 +201,9 @@ object Formato {
     private fun JSONObject.texto(clave: String): String? = if (isNull(clave)) null else getString(clave)
 
     /** El menor que protege lo que lleva el archivo: ver [FORMATO]. */
-    private fun formato(conFondo: Boolean, conLoNuevo: Boolean) = when {
-        conLoNuevo -> FORMATO
+    private fun formato(conFondo: Boolean, conLoNuevo: Boolean, conTamano: Boolean) = when {
+        conTamano -> FORMATO
+        conLoNuevo -> FORMATO_CON_OBJETOS
         conFondo -> FORMATO_CON_FONDO
         else -> FORMATO_SIN_FONDO
     }
@@ -242,6 +248,18 @@ object Formato {
 
     internal fun leerColor(j: JSONObject, clave: String = "color"): Int? = j.optString(clave).removePrefix("#").toLongOrNull(16)?.toInt()
 
+    private fun margen(m: Margen) = if (m.esNada) null else JSONObject().apply {
+        for (lado in Lado.entries) if (m[lado] > 0) put(lado.name.lowercase(), decimal(m[lado]))
+    }
+
+    /** Un lado que no se entienda vale 0: la página se abre igual y lo escrito sigue en el archivo. */
+    private fun leerMargen(j: JSONObject): Margen {
+        val margen = j.optJSONObject("margen") ?: return Margen.NADA
+        return Lado.entries.fold(Margen.NADA) { m, lado ->
+            m.con(lado, margen.optDouble(lado.name.lowercase()).toFloat().takeIf { it.isFinite() && it > 0 } ?: 0f)
+        }
+    }
+
     private fun fondo(f: Fondo) = JSONObject().put("documentoId", f.documentoId).put("pagina", f.pagina)
 
     private fun leerFondo(j: JSONObject): Fondo? = if (j.isNull("fondo")) null else j.getJSONObject("fondo").let {
@@ -251,6 +269,18 @@ object Formato {
     private val DOCUMENTO = Regex("[0-9a-f]{64}")
     fun esDocumentoId(id: String) = DOCUMENTO.matches(id)
     private fun documentoId(id: String) = id.also { require(esDocumentoId(it)) { "Documento inválido" } }
+
+    /** El de una hoja sin PDF. Si falta o no se entiende, es la de siempre: nunca impide abrir la biblioteca. */
+    private fun conTamano(ficha: PaginaGuardada, j: JSONObject): PaginaGuardada {
+        fun lado(clave: String) = j.optDouble(clave).toFloat().takeIf(::sirveDeLado)
+        return ficha.copy(ancho = lado("ancho") ?: return ficha, alto = lado("alto") ?: return ficha)
+    }
+
+    /** Para una hoja sin PDF, venga de la biblioteca o de un archivo suelto. */
+    internal fun sirveDeLado(v: Float) = v > 0 && v <= LADO_MAXIMO
+
+    /** Cien hojas de largo. Más que eso es un archivo dañado. */
+    private const val LADO_MAXIMO = 141_400f
 
     private fun medida(j: JSONObject, clave: String) =
         j.getDouble(clave).toFloat().also { require(it.isFinite() && it > 0) { "Medida inválida" } }

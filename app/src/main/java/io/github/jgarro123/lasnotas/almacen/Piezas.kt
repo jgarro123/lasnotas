@@ -52,10 +52,11 @@ fun hueco(marco: Recuadro): Pieza.Lineas {
 
 /** Las piezas de una página, de abajo arriba. El color de la hoja y la página del PDF van antes y no están aquí. */
 fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Pieza> = buildList {
-    if (pagina.fondo == null) {
-        val papel = pagina.papel
-        papel.lineas(pagina.ancho, pagina.alto).let { if (it.isNotEmpty()) add(Pieza.Lineas(papel.colorGuias, papel.grosorLinea, it)) }
-        papel.puntos(pagina.ancho, pagina.alto).let { if (it.isNotEmpty()) add(Pieza.Puntos(papel.colorGuias, papel.radioPunto, it)) }
+    val enPdf = pagina.fondo != null
+    if (!enPdf || !pagina.margen.esNada) { // junto a un PDF, las guías rodean su página y no la tapan
+        val papel = if (enPdf) pagina.papel.juntoAPdf else pagina.papel
+        papel.lineas(pagina.ancho, pagina.alto, pagina.margen, soloExtension = enPdf).let { if (it.isNotEmpty()) add(Pieza.Lineas(papel.colorGuias, papel.grosorLinea, it)) }
+        papel.puntos(pagina.ancho, pagina.alto, pagina.margen, soloExtension = enPdf).let { if (it.isNotEmpty()) add(Pieza.Puntos(papel.colorGuias, papel.radioPunto, it)) }
     }
     for (objeto in pagina.objetos.sortedBy { it.orden }) {
         val marco = objeto.marco ?: continue

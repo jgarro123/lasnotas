@@ -3,6 +3,7 @@
 # Ver docs/rendimiento.md.
 HSPLio/github/jgarro123/lasnotas/LienzoView**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/CapaHoja**;->**(**)**
+HSPLio/github/jgarro123/lasnotas/Colocacion**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/Tira**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/CursorLapiz**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/MedidorLapiz**;->**(**)**

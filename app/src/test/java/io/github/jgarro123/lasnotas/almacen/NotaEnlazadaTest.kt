@@ -210,6 +210,7 @@ class NotaEnlazadaTest {
         cambia { almacen.cambiarPapel(pagina, hoja.copy(color = 0xFF112233.toInt())) }
         cambia { almacen.cambiarPapel(pagina, hoja.copy(color = 0x80112233.toInt())) }
         cambia { almacen.cambiarPapel(pagina, hoja.copy(grosor = 2f)) }
+        cambia { almacen.cambiarMargenes(mapOf(pagina to Margen(derecha = 500f))) }
         cambia { almacen.cambiarPapel(pagina, hoja.copy(colorHoja = 0xFFFFFAEE.toInt())) }
         cambia { almacen.cambiarPapel(pagina, Papel(TipoPapel.BLANCA, colorHoja = 0xFFFFFAEE.toInt())) }
         val antes = escaparate.notas().single().marca

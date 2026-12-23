@@ -125,7 +125,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         val hoja = mesa.pagina.hoja
         if (desde.control == Control.DENTRO && hoja != null) {
             // Nada se puede dejar fuera de la hoja, donde no se volvería a encontrar.
-            marco = marco.copy(centroX = marco.centroX.coerceIn(0f, hoja.ancho), centroY = marco.centroY.coerceIn(0f, hoja.alto))
+            marco = hoja.zona.retener(marco)
         }
         actual.marco = marco
         actual.cambio = Transformacion(desde.marco, marco)
@@ -204,7 +204,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
 
     private fun ladoGiro(marco: Recuadro): Control {
         val hoja = mesa.pagina.hoja ?: return Control.ARRIBA
-        return marco.ladoParaGiro(SEPARACION * dp, hoja.ancho, hoja.alto)
+        return marco.ladoParaGiro(SEPARACION * dp, hoja.zona)
     }
 
     // En dp: miden lo mismo con cualquier ampliación.

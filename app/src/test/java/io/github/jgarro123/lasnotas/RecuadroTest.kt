@@ -83,9 +83,10 @@ class RecuadroTest {
     }
 
     @Test fun elControlDeGirarBuscaSitioDentroDeLaHoja() {
-        assertEquals(Control.ARRIBA, r.ladoParaGiro(40f, 1000f, 1414f))
-        assertEquals(Control.ABAJO, Recuadro.entre(100f, 10f, 300f, 90f).ladoParaGiro(40f, 1000f, 1414f))
-        assertEquals(Control.DERECHA, Recuadro.entre(10f, 10f, 300f, 1400f).ladoParaGiro(40f, 1000f, 1414f))
+        val hoja = Limites(0f, 0f, 1000f, 1414f)
+        assertEquals(Control.ARRIBA, r.ladoParaGiro(40f, hoja))
+        assertEquals(Control.ABAJO, Recuadro.entre(100f, 10f, 300f, 90f).ladoParaGiro(40f, hoja))
+        assertEquals(Control.DERECHA, Recuadro.entre(10f, 10f, 300f, 1400f).ladoParaGiro(40f, hoja))
         val abajo = Recuadro.entre(100f, 10f, 300f, 90f)
         assertEquals(Control.GIRO, abajo.controlEn(200f, 130f, 20f, 40f, Control.ABAJO))
     }

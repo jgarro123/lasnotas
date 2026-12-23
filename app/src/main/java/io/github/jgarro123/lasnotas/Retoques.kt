@@ -56,10 +56,10 @@ private fun PincelGuardado.conColor(color: Int): PincelGuardado {
  * [vez] cuenta las que ya hay en esta hoja: cada una queda un poco corrida para que no se tapen.
  * Si no cabe en la hoja, se reduce.
  */
-fun Recuadro.paraCopia(visible: Limites, anchoHoja: Float, altoHoja: Float, vez: Int): Recuadro {
+fun Recuadro.paraCopia(visible: Limites, hoja: Limites, vez: Int): Recuadro {
     val l = limites()
     fun cabe(medida: Float, espacio: Float) = if (medida > espacio) espacio / medida else 1f
-    val escala = min(cabe(l.ancho, anchoHoja), cabe(l.alto, altoHoja))
+    val escala = min(cabe(l.ancho, hoja.ancho), cabe(l.alto, hoja.alto))
     val aLaVista = escala == 1f && l.izquierda >= visible.izquierda && l.derecha <= visible.derecha &&
         l.arriba >= visible.arriba && l.abajo <= visible.abajo
     val x = if (aLaVista) centroX else (visible.izquierda + visible.derecha) / 2

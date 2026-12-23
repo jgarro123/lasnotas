@@ -53,7 +53,7 @@ class EscaparateLector(private val almacen: AlmacenNotas) {
             DIBUJO, almacen.huellaPagina(p.id), almacen.biblioteca.papelDe(p).visible, p.ancho, p.alto, p.fondo,
             // Un original que faltaba puede llegar después.
             p.fondo?.let { almacen.documento(it.documentoId) != null }, p.imagenes.map { almacen.imagen(it) != null },
-        ),
+        ) + listOfNotNull(p.margen.takeUnless { it.esNada }), // sin margen, la marca sigue siendo la de antes
     )
 
     private fun resumir(partes: List<Any?>) = huella(partes.joinToString("\n").toByteArray()).take(32)

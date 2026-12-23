@@ -104,6 +104,8 @@ Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuc
 | Biblioteca con algún cuaderno o página así | 3 |
 | Lo demás | 1 o 2, igual que antes |
 
+**El formato 4 (tamaño de la hoja).** Lleva el `margen` de las páginas ampliadas, y el `ancho` y el `alto` de una hoja sin PDF que no sea la de siempre, de 1000 x 1414. Sin eso, lo escrito quedaría fuera de la hoja. Solo sube en una página así y en la biblioteca mientras tenga alguna. **Con una sola, una versión anterior no abre ninguna nota:** pide actualizar y no toca nada.
+
 Si se quita lo nuevo, el archivo vuelve a su número anterior la próxima vez que se guarda.
 
 Quien no importe PDF ni use lo nuevo puede volver a una versión anterior. Quien sí lo haga verá en la 0.5.0 «Actualiza la app», sin que se toque nada. Lo ya guardado se abre igual y no se reescribe.
@@ -118,7 +120,7 @@ Quien no importe PDF ni use lo nuevo puede volver a una versión anterior. Quien
 
 **Recomendación:** puntos y SVG siempre, y PDF por cuaderno como añadido para ver las notas desde el primer día.
 
-En una página de PDF, el SVG no lleva el rectángulo blanco: es transparente, para que el visor lo ponga encima de la página original.
+En una página de PDF, el SVG no lleva el rectángulo blanco: es transparente, para que el visor lo ponga encima de la página original. **Si la página está ampliada, el SVG es más grande que ella** ([§14](#14-páginas-ampliadas)): lo ampliado lleva papel y el hueco del original sigue transparente. El visor no puede estirar uno sobre otro; debe poner el original en 0,0 con sus medidas, dentro del `viewBox`. Hoy nadie los usa así: el visor aún no existe.
 
 El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aproximada (`ContornoSimple`); al conectar el lienzo, el contorno saldrá de la forma que ya calcula `androidx.ink` (`Contornos`). Hasta entonces, la discontinua sale como línea continua. Las texturas se ven como un relleno liso con su opacidad media ([detalles](pinceles.md#svg-y-pdf)).
 
@@ -413,3 +415,21 @@ Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo 
 ## Fuentes
 
 [Autorización en Android](https://developer.android.com/identity/authorization) · [Permisos de Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) · [Carpeta oculta](https://developers.google.com/workspace/drive/api/guides/appdata) · [Subidas](https://developers.google.com/workspace/drive/api/guides/manage-uploads) · [OAuth en apps instaladas](https://developers.google.com/identity/protocols/oauth2/native-app) · [Estado de publicación](https://support.google.com/cloud/answer/15549945)
+
+## 14. Páginas ampliadas
+
+```json
+"margen": { "izquierda": 500, "derecha": 1000 }
+```
+
+- Es el espacio añadido a cada lado, en unidades de página. Un lado que falta vale 0; sin `margen`, la página no está ampliada.
+- **El original no se mueve.** `ancho` y `alto` siguen siendo los suyos y su esquina es 0,0. Lo escrito a la izquierda o encima tiene coordenadas negativas. Ampliar y achicar no cambian ningún trazo.
+- Está en la ficha de la página: cambiar un cuaderno entero es una sola escritura y no abre sus páginas. Manda la biblioteca.
+- El archivo de la página lleva una copia. Se pone al día **antes de anotar lo primero** que se escribe tras ampliar: si se pierde la biblioteca, lo escrito en la extensión sigue dentro de la hoja.
+- Tope **al elegir**: cada lado, una vez el original; en total, 6.000.000 de unidades cuadradas (unas 4,2 hojas A4). **Al leer** se respeta lo que pase de ahí, hasta dos veces por lado: se ve entero, se puede achicar y nunca se recorta solo. Más que eso solo puede ser un archivo dañado, y lo guardado no se toca.
+- **Las guías tienen un tope de 60.000 por hoja.** En una enorme se dibuja una de cada dos, de cada tres… siempre sobre las de verdad. Es solo cómo se ve: `separacion` no cambia. En un A4 y en lo más grande que se puede elegir salen todas.
+- Al exportar a PDF, una hoja de más de 14.400 puntos de largo (unas 24.200 unidades) sale entera pero reducida: muchos lectores no abren páginas mayores.
+- La app aún no crea hojas sin PDF de otro tamaño, pero las lee, las guarda y las rescata. Un tamaño ilegible, o de más de 141.400 unidades, se toma como el de siempre.
+- **Achicar nunca esconde nada:** cada página se queda, como poco, con lo que haga falta para lo escrito. En un cuaderno entero se abren antes solo las que pueden tener algo; una que no se puede leer no cambia.
+- Cambiar el tamaño de una página entra en su «Deshacer». El de todo el cuaderno se deshace desde su panel, mientras siga abierto.
+- Un visor debe poner la página del PDF en 0,0 con su tamaño original, y la hoja desde `-izquierda, -arriba`.

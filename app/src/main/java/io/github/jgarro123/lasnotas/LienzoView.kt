@@ -25,6 +25,7 @@ import androidx.ink.authoring.latency.LatencyData
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
+import io.github.jgarro123.lasnotas.almacen.Lado
 import kotlin.math.abs
 
 /**
@@ -52,18 +53,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     // De unidades de página a píxeles de la vista, y al revés.
     private val aVista = Matrix()
     private val aPagina = Matrix()
-    private val ancho get() = pagina.hoja?.ancho ?: ANCHO_PAGINA
-    private val alto get() = pagina.hoja?.alto ?: ALTO_PAGINA
-    private var escala = 0f
-    private var origenX = 0f
-    private var origenY = 0f
 
-    /** Ampliación respecto a la página completa a lo ancho. */
-    private var aumento = 1f
-
-    // Lo que tapan las barras por arriba y por abajo, en píxeles: la hoja se puede apartar esa medida.
-    private var margenArriba = 0f
-    private var margenAbajo = 0f
+    /** Dónde cae cada hoja, contando desde la activa. Las cuentas están allí. */
+    private val sitio = Colocacion()
+    private val escala get() = sitio.escala
 
     /** Nadie ha movido la hoja desde que se encuadró. */
     private var recienEncuadrada = true
@@ -98,12 +91,16 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val mesa = object : Mesa {
         override val pagina get() = this@LienzoView.pagina
         override val dp get() = resources.displayMetrics.density / escala
-        override val visible get() = Limites(
-            (-origenX / escala).coerceIn(0f, ancho),
-            (-origenY / escala).coerceIn(0f, alto),
-            ((width - origenX) / escala).coerceIn(0f, ancho),
-            ((height - origenY) / escala).coerceIn(0f, alto),
-        )
+        override val visible: Limites
+            get() {
+                val zona = pagina.hoja?.zona ?: return super.visible
+                val desde = sitio.aPagina(0f, 0f)
+                val hasta = sitio.aPagina(width.toFloat(), height.toFloat())
+                return Limites(
+                    desde.x.coerceIn(zona.izquierda, zona.derecha), desde.y.coerceIn(zona.arriba, zona.abajo),
+                    hasta.x.coerceIn(zona.izquierda, zona.derecha), hasta.y.coerceIn(zona.arriba, zona.abajo),
+                )
+            }
         override fun redibujar() = this@LienzoView.invalidate()
         override fun redibujarTrazos() {
             capaDe(this@LienzoView.pagina.hoja)?.invalidate()
@@ -192,7 +189,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         pagina.alDejarHoja = { utensilioVisible?.guardar() } // al escribir no hay ninguna
         pagina.alActivar = ::cambiarActiva
         pagina.alCambiarTira = ::revisarCapas
-        indice = pagina.tira.indiceDe(pagina.hoja?.paginaId)
+        pagina.alAmpliar = ::mostrarLado
+        sitio.poner(pagina.tira, pagina.hoja?.paginaId)
         if (width > 0) {
             actualizarMatrices()
             alQuedarQuieto()
@@ -205,6 +203,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         pagina.alDejarHoja = null
         pagina.alActivar = null
         pagina.alCambiarTira = null
+        pagina.alAmpliar = null
         pagina.levantado()
         detener()
         removeCallbacks(nitidez)
@@ -227,7 +226,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun alQuedarQuieto(soloSeMovio: Boolean = false) {
         removeCallbacks(nitidez)
         porAclarar = false
-        capas.forEach { it.aclarar(todo = !soloSeMovio, width, height) }
+        capas.forEach { it.aclarar(todo = !soloSeMovio, width, height, pixelesFondo) }
         if (pagina.hoja != null) pagina.zonaVisible = mesa.visible
         elegirActiva()
         congelar()
@@ -235,29 +234,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     // --- Las hojas, una debajo de otra ---
 
-    /** El puesto de la activa en la tira. */
-    private var indice = -1
-
-    /** Cuánto mide de ancho cualquier hoja, en píxeles. */
-    private val anchoHoja get() = width.toDouble() * aumento
-
-    /** Dónde empieza la hoja [i], en píxeles de la vista. */
-    private fun origenDe(i: Int): Double =
-        if (i == indice) origenY.toDouble() else origenY + (pagina.tira.arriba(i) - pagina.tira.arriba(indice)) * anchoHoja
-
-    /** De píxeles de la vista a la altura en la tira. */
-    private fun enTira(y: Float): Double = (y - origenY) / anchoHoja + pagina.tira.arriba(indice)
+    private val pixelesFondo get() = pixelesDeFondo(deseadas.size)
 
     private fun capaDe(hoja: Hoja<Trazo>?) = if (hoja == null) null else capas.find { it.hoja === hoja }
 
     /** La activa es otra: nada se mueve en la pantalla, solo se cuenta desde ella. */
     private fun cambiarActiva() {
-        val nuevo = pagina.tira.indiceDe(pagina.hoja?.paginaId)
-        if (nuevo < 0 || indice < 0) return
-        val y = origenDe(nuevo)
-        indice = nuevo
-        escala = (anchoHoja / ancho).toFloat()
-        origenY = y.toFloat()
+        val nuevo = sitio.tira.indiceDe(pagina.hoja?.paginaId)
+        if (nuevo < 0 || sitio.indice < 0) return
+        sitio.activar(nuevo)
         ponerMatrices()
         if (escala > 0f) pagina.zonaVisible = mesa.visible
         // Sin redibujar: ocurre al apoyar el lápiz, y en la pantalla no cambia nada.
@@ -265,33 +250,28 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** Pasa a la hoja que se está mirando si la activa ya casi no se ve o, con algo elegido en ella, si no se ve nada. */
     private fun elegirActiva() {
-        if (indice < 0 || width == 0 || height == 0 || puntero != NINGUNO || pagina.tecleando) return
-        fun seVe(i: Int): Double {
-            val arriba = origenDe(i)
-            val abajo = arriba + (pagina.tira.abajo(i) - pagina.tira.arriba(i)) * anchoHoja
-            return minOf(abajo, height.toDouble()) - maxOf(arriba, margenArriba.toDouble())
-        }
-        if ((pagina.seleccion.recuadro != null || pagina.objetoElegido != null) && seVe(indice) > 0) return
-        val altoActiva = (pagina.tira.abajo(indice) - pagina.tira.arriba(indice)) * anchoHoja
-        if (seVe(indice) >= minOf(altoActiva, height.toDouble()) / 4) return
-        val mejor = pagina.tira.entre(enTira(0f), enTira(height.toFloat())).maxByOrNull(::seVe) ?: return
-        pagina.cargadas[pagina.tira.hojas[mejor].id]?.let(pagina::activar)
+        val actual = sitio.indice
+        if (actual < 0 || width == 0 || height == 0 || puntero != NINGUNO || pagina.tecleando) return
+        if ((pagina.seleccion.recuadro != null || pagina.objetoElegido != null) && sitio.seVe(actual) > 0) return
+        if (sitio.seVe(actual) >= minOf(sitio.abajoDe(actual) - sitio.arribaDe(actual), height.toDouble()) / 4) return
+        val mejor = sitio.visibles.maxByOrNull(sitio::seVe) ?: return
+        pagina.cargadas[sitio.tira.hojas[mejor].id]?.let(pagina::activar)
     }
 
     /** Las hojas donde no se escribe se muestran como una foto. Con el lápiz apoyado no se cambia nada. */
     private fun congelar() {
         if (puntero != NINGUNO || porAclarar) return
-        capas.forEach { if (it.hoja != null) it.congelar(it.hoja !== pagina.hoja && it.visibility == VISIBLE) }
+        // Cada foto mide lo que la pantalla, aunque la hoja se vea pequeña: con muchas a la vista, solo las más llenas.
+        val fotos = capas.filter { it.hoja != null && it.hoja !== pagina.hoja && it.visibility == VISIBLE }
+            .sortedByDescending { it.hoja?.trazos?.size ?: 0 }.take(FOTOS)
+        capas.forEach { if (it.hoja != null) it.congelar(it in fotos) }
     }
 
     /** Qué hojas hacen falta para lo que se ve. Se llama en cada movimiento: solo avisa si cambian. */
     private fun mirarHojas() {
-        val tira = pagina.tira
-        if (indice < 0 || width == 0 || height == 0) return
-        val visibles = tira.entre(enTira(0f), enTira(height.toFloat()))
-        val centro = tira.en(enTira(height / 2f))
-        val cerca = (maxOf(0, visibles.first - 1)..minOf(tira.hojas.lastIndex, visibles.last + 1)).sortedBy { abs(it - centro) }
-        val ids = cerca.map { tira.hojas[it].id }
+        val tira = sitio.tira
+        if (sitio.indice < 0 || width == 0 || height == 0) return
+        val ids = hojasCercanas(sitio.visibles, tira.en(sitio.enTira(height / 2f)), tira.hojas.lastIndex).map { tira.hojas[it].id }
         // La activa, y las que esperan un trazo que aún no ha pasado a ellas, no se sueltan.
         val nuevas = (ids + listOfNotNull(pagina.hoja?.paginaId) + origenes.values.mapNotNull { it.hoja?.paginaId }).distinct()
         if (nuevas == deseadas) return
@@ -302,8 +282,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** Llegó una hoja, o el cuaderno tiene otras. Nunca ocurre con el lápiz apoyado. */
     private fun revisarCapas() {
-        indice = pagina.tira.indiceDe(pagina.hoja?.paginaId)
-        if (indice < 0 || escala <= 0f) return
+        sitio.poner(pagina.tira, pagina.hoja?.paginaId)
+        if (sitio.indice < 0 || escala <= 0f) return
+        sitio.limitar() // una hoja pudo achicarse
+        ponerMatrices()
         mirarHojas()
         repartirCapas()
         colocarCapas()
@@ -322,7 +304,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             val capa = capas.find { it.hoja == null } ?: nuevaCapa()
             capa.poner(hoja)
             colocar(capa)
-            capa.aclarar(todo = false, width, height) // que el fondo y las imágenes vayan llegando
+            capa.aclarar(todo = false, width, height, pixelesFondo) // que el fondo y las imágenes vayan llegando
         }
     }
 
@@ -335,23 +317,26 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     private fun colocar(capa: CapaHoja) {
         val hoja = capa.hoja ?: return
-        val i = pagina.tira.indiceDe(hoja.paginaId)
-        if (i >= 0) capa.colocar((anchoHoja / hoja.ancho).toFloat(), origenX, origenDe(i).toFloat(), height)
+        val i = sitio.tira.indiceDe(hoja.paginaId)
+        if (i >= 0) capa.colocar(sitio.escalaDe(i), sitio.origenX, sitio.origenDe(i).toFloat(), height)
     }
 
     /** La mesa y, donde una hoja aún no está lista, su papel en blanco. */
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(mesaColor)
-        val tira = pagina.tira
-        if (indice < 0 || pagina.hoja == null) return
-        for (i in tira.entre(enTira(0f), enTira(height.toFloat()))) {
-            val ficha = tira.hojas[i]
+        if (sitio.indice < 0 || pagina.hoja == null) return
+        for (i in sitio.visibles) {
+            val ficha = sitio.tira.hojas[i]
             if (ficha.id in pagina.cargadas) continue
-            val arriba = origenDe(i).toFloat()
-            val abajo = arriba + ((tira.abajo(i) - tira.arriba(i)) * anchoHoja).toFloat()
+            val arriba = sitio.arribaDe(i).toFloat()
+            val abajo = sitio.abajoDe(i).toFloat()
             papelVacio.color = ficha.colorHoja
-            canvas.drawRect(origenX, arriba, origenX + anchoHoja.toFloat(), abajo, papelVacio)
-            val texto = if (ficha.id in pagina.ilegibles) "Esta hoja no se pudo abrir. Lo escrito sigue guardado." else "Abriendo…"
+            canvas.drawRect(sitio.izquierdaDe(i), arriba, sitio.derechaDe(i), abajo, papelVacio)
+            val texto = when (ficha.id) {
+                in pagina.ilegibles -> "Esta hoja no se pudo abrir. Lo escrito sigue guardado."
+                in deseadas -> "Abriendo…"
+                else -> continue // con todo muy alejado no se cargan todas las que se ven
+            }
             canvas.drawText(texto, width / 2f, (maxOf(arriba, 0f) + minOf(abajo, height.toFloat())) / 2, letraVacia)
         }
     }
@@ -370,54 +355,62 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** Muestra la página completa a lo ancho. */
     fun ajustar() {
-        aumento = 1f
-        colocarArriba()
+        colocarArriba(conservarAumento = false)
     }
 
     /** Al abrir una hoja o cambiar el ancho. Con el zoom bloqueado se conserva la ampliación. */
     fun encuadrar() {
-        if (!pagina.ajustes.zoomFijo) aumento = 1f
-        colocarArriba()
+        colocarArriba(conservarAumento = pagina.ajustes.zoomFijo)
     }
 
-    private fun colocarArriba() {
+    private fun colocarArriba(conservarAumento: Boolean) {
         detener()
-        indice = pagina.tira.indiceDe(pagina.hoja?.paginaId)
+        sitio.poner(pagina.tira, pagina.hoja?.paginaId)
+        sitio.ancho = width
+        sitio.alto = height
         deseadas = emptyList() // puede ser el mismo cuaderno recién abierto: hay que volver a pedirlas
-        if (indice < 0) {
+        if (sitio.indice < 0) {
             capas.forEach { it.vaciar() }
             FondoLienzo.cerrar()
             return invalidate()
         }
-        escala = width / ancho * aumento
-        origenX = 0f
-        origenY = margenArriba
+        sitio.encuadrar(conservarAumento)
         recienEncuadrada = true
         actualizarMatrices()
         alQuedarQuieto()
     }
 
+    private fun mostrarLado(lado: Lado) {
+        if (puntero != NINGUNO || width == 0 || sitio.indice < 0) return
+        detener()
+        sitio.mostrar(lado, conservarAumento = pagina.ajustes.zoomFijo)
+        recienEncuadrada = false
+        actualizarMatrices()
+        alQuedarQuieto(soloSeMovio = true)
+    }
+
     /** Las barras tapan otra parte del lienzo. Nunca mueve la hoja mientras se escribe. */
     fun margenes(arriba: Int, abajo: Int) {
-        if (arriba.toFloat() == margenArriba && abajo.toFloat() == margenAbajo) return
-        margenArriba = arriba.toFloat()
-        margenAbajo = abajo.toFloat()
-        if (puntero != NINGUNO || width == 0) return
-        val x = origenX
-        val y = origenY
+        if (arriba.toFloat() == sitio.margenArriba && abajo.toFloat() == sitio.margenAbajo) return
+        sitio.margenArriba = arriba.toFloat()
+        sitio.margenAbajo = abajo.toFloat()
+        if (puntero != NINGUNO || width == 0 || sitio.indice < 0) return
+        val x = sitio.origenX
+        val y = sitio.origenY
         // Al elegir algo con el lazo, o una imagen, aparecen sus opciones: la hoja no debe saltar por eso.
-        if (recienEncuadrada && pagina.herramienta != Herramienta.LAZO && pagina.herramienta != Herramienta.OBJETOS) origenY = margenArriba
+        if (recienEncuadrada && pagina.herramienta != Herramienta.LAZO && pagina.herramienta != Herramienta.OBJETOS) sitio.subir()
         actualizarMatrices()
-        if (origenX != x || origenY != y) {
+        if (sitio.origenX != x || sitio.origenY != y) {
             porAclarar = true
             aclararLuego(ESPERA_QUIETA)
         }
     }
 
     private fun actualizarMatrices() {
-        if (indice < 0) return
-        origenX = limitarX(origenX)
-        origenY = limitarY(origenY)
+        if (sitio.indice < 0) return
+        sitio.ancho = width
+        sitio.alto = height
+        sitio.limitar()
         ponerMatrices()
         mirarHojas()
         colocarCapas()
@@ -426,14 +419,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     private fun ponerMatrices() {
         aVista.setScale(escala, escala)
-        aVista.postTranslate(origenX, origenY)
+        aVista.postTranslate(sitio.origenX, sitio.origenY)
         aVista.invert(aPagina)
-    }
-
-    private fun limitarX(origen: Float) = limitarTira(origen, 0.0, anchoHoja, width.toFloat(), 0f, 0f)
-    private fun limitarY(origen: Float): Float {
-        val arriba = pagina.tira.arriba(indice)
-        return limitarTira(origen, arriba * anchoHoja, (pagina.tira.alto - arriba) * anchoHoja, height.toFloat(), margenArriba, margenAbajo)
     }
 
     // --- Toques ---
@@ -600,12 +587,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** Hace activa la hoja que hay ahí. Falso si todavía no está lista. */
     private fun apoyarEn(x: Float, y: Float, utensilio: Utensilio?): Boolean {
-        if (indice < 0) return false
-        val tira = pagina.tira
-        val i = tira.en(enTira(y))
-        val hoja = pagina.cargadas[tira.hojas[i].id]
+        if (sitio.indice < 0) return false
+        val i = sitio.tira.en(sitio.enTira(y))
+        // Un trazo que empieza en la mesa no está en ninguna hoja. Las herramientas sí: el lazo rodea desde fuera.
+        if (utensilio == null && !sitio.dentroDe(i, x, HOLGURA * densidad)) return false
+        val hoja = pagina.cargadas[sitio.tira.hojas[i].id]
         pagina.apoyado() // desde aquí la interfaz espera a que se levante el lápiz
-        if (i == indice) return true
+        if (i == sitio.indice) return true
         if (utensilio != null) enPagina(x, y) { px, py -> if (utensilio.agarra(px, py)) return true }
         if (hoja == null) {
             pagina.levantado()
@@ -848,8 +836,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private val deslizar = object : Runnable {
         override fun run() {
             if (!deslizador.computeScrollOffset()) return aclararLuego(ESPERA_QUIETA)
-            origenX = deslizador.currX.toFloat()
-            origenY = deslizador.currY.toFloat()
+            sitio.origenX = deslizador.currX.toFloat()
+            sitio.origenY = deslizador.currY.toFloat()
             actualizarMatrices()
             postOnAnimation(this)
         }
@@ -866,47 +854,62 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     private inner class Movimiento : RespuestaGestos {
-        private var escalaPrevia = 0f
+        private var aumentoPrevio = 1f
         private var xPrevia = 0f
         private var yPrevia = 0f
 
+        // Con la hoja entera a la vista, lo que se ha movido el dedo antes de saber si va de lado o hacia abajo.
+        private var soloVertical: Boolean? = null
+        private var deLado = 0f
+        private var haciaAbajo = 0f
+
         override fun empezar() {
-            escalaPrevia = escala
-            xPrevia = origenX
-            yPrevia = origenY
+            soloVertical = if (sitio.cabeALoAncho) null else false
+            deLado = 0f
+            haciaAbajo = 0f
+            aumentoPrevio = sitio.aumento
+            xPrevia = sitio.origenX
+            yPrevia = sitio.origenY
             removeCallbacks(nitidez)
         }
 
         override fun mover(xAntes: Float, yAntes: Float, x: Float, y: Float, factor: Float) {
-            val base = width / ancho
-            val nueva = if (pagina.ajustes.zoomFijo) escala else (escala * factor).coerceIn(base * 0.5f, base * 8f)
-            // El punto de la página que está entre los dedos se queda entre los dedos.
-            colocar(nueva, x - (xAntes - origenX) * nueva / escala, y - (yAntes - origenY) * nueva / escala)
+            if (sitio.indice < 0) return
+            if (factor != 1f) soloVertical = false // con dos dedos se va a cualquier parte
+            if (soloVertical == null) {
+                deLado += x - xAntes
+                haciaAbajo += y - yAntes
+                if (abs(deLado) + abs(haciaAbajo) > DECIDE * densidad) soloVertical = abs(haciaAbajo) > 2 * abs(deLado)
+            }
+            sitio.mover(xAntes, yAntes, if (soloVertical == false) x else xAntes, y, if (pagina.ajustes.zoomFijo) 1f else factor)
+            seMovio()
         }
 
-        override fun volver() = colocar(escalaPrevia, xPrevia, yPrevia)
+        override fun volver() {
+            sitio.aumento = aumentoPrevio
+            sitio.origenX = xPrevia
+            sitio.origenY = yPrevia
+            seMovio()
+        }
 
-        private fun colocar(nueva: Float, x: Float, y: Float) {
-            escala = nueva
-            aumento = nueva * ancho / width
-            origenX = x
-            origenY = y
+        private fun seMovio() {
             porAclarar = true
             recienEncuadrada = false
             actualizarMatrices()
         }
 
         override fun soltar(vx: Float, vy: Float) {
-            val minX = limitarX(-LEJOS).toInt()
-            val maxX = limitarX(LEJOS).toInt()
-            val minY = limitarY(-LEJOS).toInt()
-            val maxY = limitarY(LEJOS).toInt()
+            if (sitio.indice < 0) return
+            val minX = sitio.limitarX(-LEJOS).toInt()
+            val maxX = sitio.limitarX(LEJOS).toInt()
+            val minY = sitio.limitarY(-LEJOS).toInt()
+            val maxY = sitio.limitarY(LEJOS).toInt()
             // Si la página cabe entera en una dirección, no hay nada que deslizar en ella.
-            val sx = if (maxX > minX) vx.coerceIn(-velocidadMaxima, velocidadMaxima) else 0f
+            val sx = if (maxX > minX && soloVertical == false) vx.coerceIn(-velocidadMaxima, velocidadMaxima) else 0f
             val sy = if (maxY > minY) vy.coerceIn(-velocidadMaxima, velocidadMaxima) else 0f
             if (maxOf(abs(sx), abs(sy)) > velocidadMinima) {
                 removeCallbacks(nitidez)
-                deslizador.fling(origenX.toInt(), origenY.toInt(), sx.toInt(), sy.toInt(), minX, maxX, minY, maxY)
+                deslizador.fling(sitio.origenX.toInt(), sitio.origenY.toInt(), sx.toInt(), sy.toInt(), minX, maxX, minY, maxY)
                 postOnAnimation(deslizar)
             } else if (porAclarar) {
                 aclararLuego(ESPERA_QUIETA)
@@ -927,6 +930,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
         /** Dos hojas a la vista y una a cada lado. */
         const val CAPAS = 4
+
+        /** Hojas que se muestran como una foto a la vez. Cada una ocupa la pantalla entera. */
+        const val FOTOS = 4
+
+        /** Lo que recorre el dedo hasta saber si va de lado o hacia abajo, en dp. */
+        const val DECIDE = 12f
+
+        /** Cuánto se puede fallar el borde de la hoja al empezar a escribir, en dp. */
+        const val HOLGURA = 16f
         const val LEJOS = 1e9f
 
         /** `MotionEvent.TOOL_TYPE_PALM`: algunas tabletas lo envían, pero Android no lo publica. */
