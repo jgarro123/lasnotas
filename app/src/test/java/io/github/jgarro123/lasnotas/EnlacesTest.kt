@@ -135,6 +135,13 @@ class EnlacesTest {
         assertEquals(primera.paginaId, pagina.senal!!.paginaId)
     }
 
+    @Test fun unoQueQuedaEnteroFueraNoCuentaYSePoneOtroALaVista() {
+        mostrar(hoja(listOf(Objeto("fuera", FECHA, Recuadro(1500f, 200f, 400f, 40f), nota))))
+        assertTrue(pedir())
+        assertEquals(270f, pagina.senal!!.donde.arriba, 0.02f)
+        assertEquals(1, almacen.enlacesDe(cuaderno).size)
+    }
+
     @Test fun alAgrandarloCreceLaLetraSinDeformarlo() {
         mostrar(hoja())
         pedir()

@@ -43,7 +43,12 @@ fun medirEnlace(enlace: Enlace, maximo: Float): Pair<Float, Float> {
     return ancho + Etiqueta.SOBRA * s to maquetar(texto, ancho).height + 2 * Etiqueta.ARRIBA * s
 }
 
-private fun Hoja<Trazo>.enlace(id: String) = objetos.enOrdenDeLectura().find { (it.contenido as? Enlace)?.enlaceId == id }
+/** Uno que queda entero fuera de la hoja no cuenta, igual que en `enlacesDe`: señalarlo no mostraría nada. */
+private fun Hoja<Trazo>.enlace(id: String): Objeto? = objetos.enOrdenDeLectura().find { objeto ->
+    val l = objeto.marco?.limites()
+    (objeto.contenido as? Enlace)?.enlaceId == id && l != null &&
+        l.derecha > zona.izquierda && l.izquierda < zona.derecha && l.abajo > zona.arriba && l.arriba < zona.abajo
+}
 
 /** Dónde iría [enlace] en esta hoja, o null si no cabe o es de un PDF. */
 private fun Hoja<Trazo>.marcoPara(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, Float>): Recuadro? {
