@@ -43,6 +43,8 @@ class Hoja<T : Guardable>(
     val original: (archivo: String) -> File? = { null },
     /** Lo ampliado alrededor de [ancho] x [alto]. Manda la biblioteca; aquí está lo que se ve. */
     var margen: Margen = Margen.NADA,
+    /** Lo que ocupan los trazos guardados que esta versión no sabe dibujar: también se respetan al achicar. */
+    val escondido: Limites? = null,
 ) {
     /** Toda la hoja. Empieza en 0,0 solo si no creció por la izquierda ni por arriba. */
     val zona get() = margen.zona(ancho, alto)
@@ -111,6 +113,13 @@ class Hoja<T : Guardable>(
     fun anotarMargen(antes: Margen, despues: Margen) {
         margenesHechos.addLast(antes to despues)
         anotarPaso(De.MARGEN)
+    }
+
+    /** No se pudo guardar: ese paso no llegó a ocurrir. Si después se hizo algo más, se queda: deshacerlo no hará nada. */
+    fun olvidarMargen(antes: Margen, despues: Margen) {
+        if (hechos.lastOrNull() != De.MARGEN || margenesHechos.last() != antes to despues) return
+        hechos.removeLast()
+        margenesHechos.removeLast()
     }
 
     fun borrar(quitar: Set<T>) = registrar(historial.borrar(quitar))

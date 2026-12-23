@@ -16,7 +16,6 @@ import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
 import io.github.jgarro123.lasnotas.almacen.MAXIMO_PAGINAS
 import io.github.jgarro123.lasnotas.almacen.Lado
-import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.NotaPedida
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PeticionNota
@@ -293,8 +292,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     private fun cerrar(pagina: Pagina) {
         desdeLector = null
-        cambioCuaderno = null
-        avisoTamano = null
+        tamanos.olvidar()
         pagina.mostrar(null)
         Drive.programar(getApplication())
     }
@@ -388,7 +386,8 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         return Hoja(
             id, trazos, sesion, (guardados.maxOfOrNull { it.orden } ?: -1) + 1, error, contenido.ancho, contenido.alto, fondo,
             contenido.papel, contenido.objetos, almacen::imagen, contenido.margen,
-        ).also { hoja -> hoja.alVolverMargen = { volverMargen(hoja, it) } } to guardados.size - trazos.size
+            escondido = if (trazos.size == guardados.size) null else trazos.mapTo(HashSet()) { it.id }.let { vistos -> guardados.filter { it.id !in vistos }.ocupado() },
+        ).also { hoja -> hoja.alVolverMargen = { abierta?.let { p -> tamanos.volver(p, hoja, it) } } } to guardados.size - trazos.size
     }
 
     private fun anotarError(error: MutableState<String?>, e: Exception?) {
@@ -398,144 +397,26 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     // --- Ampliar y achicar ---
 
-    /** Se están abriendo las páginas escritas para no dejar nada fuera al achicarlas. */
-    class Revision(val total: Int) {
-        var hechas by mutableIntStateOf(0)
-        @Volatile var cancelada = false
-    }
+    val tamanos = Tamanos(
+        object : Casa {
+            override val biblioteca get() = this@Libreta.biblioteca
+            override val ocupada get() = this@Libreta.ocupada
+            override fun ocupar() { this@Libreta.ocupada = true }
+            override fun liberar() = this@Libreta.liberar()
+            override fun abrir() = Disco.abrir(getApplication())
+            override fun recibir(nueva: Biblioteca) = this@Libreta.recibir(nueva)
+            override fun recolocar() { abierta?.alLevantar(::rehacerTira) }
+            override fun avisar(texto: String) { aviso = texto }
+            override fun registrar(que: String, e: Exception) { Log.e("Libreta", que, e) }
+        },
+        Disco.hilo, hiloAparte, { principal.post(it) },
+    )
 
-    var revision by mutableStateOf<Revision?>(null)
-        private set
+    fun ampliar(pagina: Pagina, lado: Lado, parte: Float) = estrenar(pagina) { tamanos.ampliar(pagina, lado, parte) }
 
-    /** Lo último que se hizo en todo el cuaderno: qué decir y cómo volver atrás. */
-    class CambioCuaderno(val cuadernoId: String, val texto: String, internal val antes: Map<String, Margen>, internal val despues: Map<String, Margen>) {
-        val sePuedeDeshacer get() = antes.isNotEmpty()
-    }
-
-    var cambioCuaderno by mutableStateOf<CambioCuaderno?>(null)
-        private set
-
-    /** Por qué la página abierta no se quedó como se pidió, o null. */
-    var avisoTamano by mutableStateOf<String?>(null)
-        private set
-
-    /** Pone un lado de la página abierta a [parte] del original. Si hay algo escrito ahí, se queda donde haga falta. */
-    fun ampliar(pagina: Pagina, lado: Lado, parte: Float) = estrenar(pagina) {
-        val hoja = pagina.hoja ?: return@estrenar
-        pagina.seleccion.terminar()
-        val antes = hoja.margen
-        val pedido = antes.conParte(lado, parte, hoja.ancho, hoja.alto)
-        val seguro = antes.achicadoA(pedido, hoja.ocupado(), hoja.ancho, hoja.alto)
-        avisoTamano = if (seguro == pedido) null else "Ahí hay algo escrito: se quedó justo hasta donde llega."
-        if (seguro == antes) return@estrenar
-        pagina.anotarMargen(hoja, antes, seguro)
-        escribirMargenes(pagina, mapOf(hoja.paginaId to seguro)) { if (seguro[lado] > antes[lado]) pagina.alAmpliar?.invoke(lado) }
-    }
-
-    /** «Deshacer» o «Rehacer» en la hoja. También aquí manda lo escrito. */
-    private fun volverMargen(hoja: Hoja<Trazo>, margen: Margen) {
-        val pagina = abierta ?: return
-        escribirMargenes(pagina, mapOf(hoja.paginaId to hoja.margen.achicadoA(margen, hoja.ocupado(), hoja.ancho, hoja.alto))) {}
-    }
-
-    /** Lo mismo en todas las páginas: la misma parte de cada original. */
-    fun ampliarTodas(pagina: Pagina, lado: Lado, parte: Float) {
-        val paginas = biblioteca?.paginasDe(pagina.tira.cuadernoId) ?: return
-        cambiarTodas(pagina, paginas.associate { it.id to it.margen.conParte(lado, parte, it.ancho, it.alto) }, lado, deshaciendo = false)
-    }
-
-    /** Las que cambiaron de tamaño después, una a una, se quedan como están. */
-    fun deshacerTodas(pagina: Pagina) {
-        val cambio = cambioCuaderno?.takeIf { it.cuadernoId == pagina.tira.cuadernoId } ?: return
-        val paginas = biblioteca?.paginas ?: return
-        cambiarTodas(pagina, cambio.antes.filter { (id, _) -> paginas[id]?.margen == cambio.despues[id] }, null, deshaciendo = true)
-    }
-
-    private fun cambiarTodas(pagina: Pagina, pedidos: Map<String, Margen>, lado: Lado?, deshaciendo: Boolean) {
-        val fichas = biblioteca?.paginas ?: return
-        if (ocupada) return
-        pagina.seleccion.terminar()
-        val cambian = pedidos.filter { (id, m) -> fichas[id]?.margen != m }
-        if (cambian.isEmpty()) return
-        val porMirar = cambian.filter { (id, m) -> id !in pagina.cargadas && fichas.getValue(id).margen.achicaAlgo(m) }.keys
-
-        /** [leidas]: lo que ocupa cada página que se abrió. [ilegibles]: no se tocan. */
-        fun aplicar(leidas: Map<String, Limites?>, ilegibles: Set<String>) {
-            val resueltos = resolverMargenes(fichas, cambian, ilegibles) { id ->
-                val hoja = pagina.cargadas[id] // manda lo que hay en la pantalla, aunque aún no esté en el disco
-                if (hoja != null) hoja.ocupado() else leidas[id]
-            }
-            val nuevos = resueltos.nuevos
-            val texto = textoDeCambio(nuevos.size, resueltos.retenidas, crece = nuevos.any { (id, m) -> m.achicaAlgo(fichas.getValue(id).margen) })
-            val anotar = {
-                cambioCuaderno = CambioCuaderno(
-                    pagina.tira.cuadernoId, texto, if (deshaciendo) emptyMap() else nuevos.mapValues { fichas.getValue(it.key).margen }, nuevos,
-                )
-            }
-            if (nuevos.isEmpty()) return anotar()
-            escribirMargenes(pagina, nuevos) {
-                anotar()
-                if (lado != null) pagina.alAmpliar?.invoke(lado)
-            }
-        }
-
-        if (porMirar.isEmpty()) return aplicar(emptyMap(), emptySet())
-        val avance = Revision(porMirar.size)
-        revision = avance
-        ocupada = true
-        hiloAparte.execute {
-            val leidas = HashMap<String, Limites?>()
-            val ilegibles = HashSet<String>()
-            for (id in porMirar) {
-                if (avance.cancelada) break
-                try {
-                    val almacen = Disco.abrir(getApplication())
-                    leidas[id] = if (almacen.puedeTenerAlgo(id)) almacen.leerPagina(id).ocupado() else null
-                } catch (e: Exception) {
-                    Log.e("Libreta", "No se pudo mirar una página: se queda con su tamaño", e)
-                    ilegibles += id
-                }
-                principal.post { avance.hechas++ }
-            }
-            principal.post {
-                revision = null
-                liberar()
-                if (!avance.cancelada) aplicar(leidas, ilegibles)
-            }
-        }
-    }
-
-    /**
-     * Una sola escritura para todas. No espera a que la libreta esté libre: va en la misma cola que lo escrito, y
-     * así «Deshacer» nunca se queda a medias.
-     */
-    private fun escribirMargenes(pagina: Pagina, margenes: Map<String, Margen>, luego: () -> Unit) {
-        val antes = margenes.keys.associateWith { biblioteca?.paginas?.get(it)?.margen ?: Margen.NADA }
-        Disco.hilo.execute {
-            val hecho = try {
-                Disco.abrir(getApplication()).run {
-                    cambiarMargenes(margenes)
-                    biblioteca
-                }
-            } catch (e: Exception) {
-                Log.e("Libreta", "No se pudo cambiar el tamaño", e)
-                principal.post { aviso = "No se pudo cambiar el tamaño: ${e.message ?: "error desconocido"}. Todo sigue como estaba." }
-                return@execute
-            }
-            principal.post {
-                pagina.alLevantar {
-                    biblioteca = hecho
-                    rehacerTira()
-                    luego()
-                    // Mientras se guardaba se pudo escribir justo en lo que se quitaba.
-                    val cortas = pagina.cargadas.filterKeys { it in margenes }.mapNotNull { (id, hoja) ->
-                        val seguro = antes.getValue(id).achicadoA(margenes.getValue(id), hoja.ocupado(), hoja.ancho, hoja.alto)
-                        (id to seguro).takeIf { seguro != margenes[id] }
-                    }.toMap()
-                    if (cortas.isNotEmpty()) escribirMargenes(pagina, cortas) {}
-                }
-            }
-        }
+    /** Una copia puede llegar después de otra más nueva: no debe pisarla. */
+    private fun recibir(nueva: Biblioteca) {
+        if (nueva.revision >= (biblioteca?.revision ?: -1)) biblioteca = nueva
     }
 
     // --- Las hojas seguidas ---
@@ -550,13 +431,13 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             almacen.estrenarPagina(id, cuadernoId, hoja.papel)
             principal.post {
                 abierta?.alLevantar {
-                    this.biblioteca = almacen.biblioteca
+                    recibir(almacen.biblioteca)
                     rehacerTira()
                 }
             }
         }
         hoja = Hoja(id, emptyList(), sesion, 0, error, papel = papelDeEstreno(biblioteca, cuadernoId), original = almacen::imagen)
-        hoja.alVolverMargen = { volverMargen(hoja, it) }
+        hoja.alVolverMargen = { abierta?.let { p -> tamanos.volver(p, hoja, it) } }
         return hoja
     }
 
@@ -568,7 +449,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     private fun tiraDe(biblioteca: Biblioteca, cuadernoId: String, estreno: Hoja<Trazo>) = Tira(
         cuadernoId,
         biblioteca.paginasDe(cuadernoId).filter { it.id != estreno.paginaId }.map {
-            FichaTira(it.id, it.ancho, it.alto, if (it.fondo == null) biblioteca.papelDe(it).colorHoja else Papel.BLANCO, it.margen)
+            FichaTira(it.id, it.ancho, it.alto, if (it.fondo == null) biblioteca.papelDe(it).colorHoja else Papel.BLANCO, tamanos.margenDe(it))
         } + FichaTira(estreno.paginaId, estreno.ancho, estreno.alto, estreno.colorHoja),
     )
 
@@ -581,7 +462,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         var estreno = pagina.estreno ?: return
         for (hoja in pagina.cargadas.values) biblioteca.paginas[hoja.paginaId]?.let {
             hoja.papel = biblioteca.papelDe(it)
-            hoja.margen = it.margen // sin volver a leerla: conserva lo no guardado y su «Deshacer»
+            hoja.margen = tamanos.margenDe(it) // sin volver a leerla: conserva lo no guardado y su «Deshacer»
         }
         if (estreno.paginaId in biblioteca.paginas) estreno = hojaDeEstreno(biblioteca, cuadernoId)
         else if (estreno.cambios == 0) estreno.papel = papelDeEstreno(biblioteca, cuadernoId)
@@ -610,7 +491,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             principal.post {
                 liberar()
                 nueva?.let {
-                    biblioteca = it
+                    recibir(it)
                     abierta?.alLevantar(::rehacerTira)
                 }
                 terminar()
