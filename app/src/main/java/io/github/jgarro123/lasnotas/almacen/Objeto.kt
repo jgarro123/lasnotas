@@ -2,13 +2,51 @@ package io.github.jgarro123.lasnotas.almacen
 
 import io.github.jgarro123.lasnotas.Recuadro
 import org.json.JSONObject
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Lo que hay dentro de un objeto de la página. */
 sealed interface Contenido
 
-/** [archivo]: su nombre en `imagenes/`, que es su SHA-256 y su formato. */
-data class Imagen(val archivo: String) : Contenido {
+/**
+ * Qué parte de una imagen se ve, de 0 a 1 desde su esquina superior izquierda. Es solo una forma de mirarla:
+ * el original sigue entero.
+ */
+data class Recorte(val izquierda: Float, val arriba: Float, val derecha: Float, val abajo: Float) {
+    val ancho get() = derecha - izquierda
+    val alto get() = abajo - arriba
+
+    /** Falso con valores imposibles o con un recorte tan fino que no se vería. */
+    val vale get() = izquierda >= 0 && arriba >= 0 && derecha <= 1 && abajo <= 1 && ancho >= MINIMO && alto >= MINIMO
+
+    /** Null si no quita nada. */
+    fun oNada() = takeIf { ancho < 1 || alto < 1 }
+
+    /** El marco de lo que se ve, a partir del marco de la imagen [entera]. */
+    fun parteDe(entera: Recuadro) =
+        entera.copy(ancho = entera.ancho * ancho, alto = entera.alto * alto).corrido(entera.ancho, entera.alto, 1)
+
+    /** Al revés que [parteDe]: dónde quedaría la imagen entera. */
+    fun enteraDe(parte: Recuadro): Recuadro {
+        val entera = parte.copy(ancho = parte.ancho / ancho, alto = parte.alto / alto)
+        return entera.corrido(entera.ancho, entera.alto, -1)
+    }
+
+    /** Del centro de la imagen al centro de lo que se ve, siguiendo su giro. */
+    private fun Recuadro.corrido(anchoEntera: Float, altoEntera: Float, sentido: Int): Recuadro {
+        val dx = ((izquierda + derecha) / 2 - 0.5f) * anchoEntera * sentido
+        val dy = ((arriba + abajo) / 2 - 0.5f) * altoEntera * sentido
+        return copy(centroX = centroX + dx * cos(giro) - dy * sin(giro), centroY = centroY + dx * sin(giro) + dy * cos(giro))
+    }
+
+    companion object {
+        const val MINIMO = 0.01f
+    }
+}
+
+/** [archivo]: su nombre en `imagenes/`, que es su SHA-256 y su formato. [recorte]: null si se ve entera. */
+data class Imagen(val archivo: String, val recorte: Recorte? = null) : Contenido {
     companion object {
         private val NOMBRE = Regex("[0-9a-f]{64}\\.[a-z0-9]{2,5}")
 
@@ -36,32 +74,53 @@ class Objeto(val json: String) {
     /** Decide cuál queda encima. Es propio de los objetos: la tinta siempre va por encima de todos. */
     val orden: Long
 
-    /** Dónde está. Null si no se entiende: entonces no se ve ni se puede tocar. */
+    /** Dónde está lo que se ve de él. Null si no se entiende: entonces no se ve ni se puede tocar. */
     val marco: Recuadro?
 
     /** Null si es de un tipo desconocido o está dañado. */
     val contenido: Contenido?
 
+    /** No se mueve, no cambia y no se borra hasta desbloquearlo. */
+    val bloqueado: Boolean
+
     init {
         val datos = JSONObject(json)
         id = datos.optString("id").takeIf(Formato::esIdentificador) ?: "ilegible-${huella(json.toByteArray()).take(16)}"
         orden = datos.optLong("orden")
-        marco = leerMarco(datos)
+        bloqueado = datos.optBoolean("bloqueado")
+        val recorte = leerRecorte(datos)
         contenido = when (datos.optString("tipo")) {
-            IMAGEN -> datos.optString("imagen").takeIf(Imagen::esNombre)?.let(::Imagen)
+            IMAGEN -> datos.optString("imagen").takeIf(Imagen::esNombre)?.let { Imagen(it, recorte) }
             TEXTO -> leerTexto(datos)
             else -> null
         }
+        val entero = leerMarco(datos)
+        marco = if (contenido is Imagen && recorte != null) entero?.let(recorte::parteDe) else entero
     }
 
     constructor(id: String, creadoEn: String, marco: Recuadro, contenido: Contenido, orden: Long = 0) : this(
         JSONObject().put("id", id).put("creadoEn", creadoEn).escribir(orden, marco, contenido).toString(),
     )
 
-    fun con(marco: Recuadro? = this.marco, contenido: Contenido? = this.contenido, orden: Long = this.orden) =
-        Objeto(JSONObject(json).put("id", id).escribir(orden, marco, contenido).toString())
+    fun con(
+        marco: Recuadro? = this.marco,
+        contenido: Contenido? = this.contenido,
+        orden: Long = this.orden,
+        bloqueado: Boolean = this.bloqueado,
+    ): Objeto {
+        val datos = JSONObject(json).put("id", id).escribir(orden, marco, contenido)
+        if (bloqueado) datos.put("bloqueado", true) else if (this.bloqueado) datos.remove("bloqueado")
+        return Objeto(datos.toString())
+    }
+
+    /** Otro igual en otro sitio, suelto aunque este esté bloqueado. Usa el mismo archivo de imagen. */
+    fun copia(id: String, creadoEn: String, marco: Recuadro) =
+        Objeto(JSONObject(json).put("id", id).put("creadoEn", creadoEn).toString()).con(marco, bloqueado = false)
 
     val imagen get() = (contenido as? Imagen)?.archivo
+
+    /** Dónde estaría sin el recorte. */
+    val marcoEntero get() = marco?.let { visible -> (contenido as? Imagen)?.recorte?.enteraDe(visible) ?: visible }
 
     private companion object {
         const val IMAGEN = "imagen"
@@ -70,17 +129,33 @@ class Objeto(val json: String) {
 
         fun JSONObject.escribir(orden: Long, marco: Recuadro?, contenido: Contenido?): JSONObject {
             put("orden", orden)
-            if (marco != null) {
-                put("x", centesimas(marco.centroX)).put("y", centesimas(marco.centroY))
-                put("ancho", centesimas(marco.ancho)).put("alto", centesimas(marco.alto)).put("giro", centesimas(marco.giro * GRADOS))
+            // Se guarda el marco de la imagen entera: una versión sin recorte la ve completa, pero no deformada.
+            val recorte = (contenido as? Imagen)?.recorte
+            val entero = if (marco != null && recorte != null) recorte.enteraDe(marco) else marco
+            if (entero != null) {
+                put("x", centesimas(entero.centroX)).put("y", centesimas(entero.centroY))
+                put("ancho", centesimas(entero.ancho)).put("alto", centesimas(entero.alto)).put("giro", centesimas(entero.giro * GRADOS))
             }
             when (contenido) {
-                is Imagen -> put("tipo", IMAGEN).put("imagen", contenido.archivo)
+                is Imagen -> {
+                    put("tipo", IMAGEN).put("imagen", contenido.archivo)
+                    if (recorte != null) put("recorte", escribir(recorte)) else if (leerRecorte(this) != null) remove("recorte")
+                }
                 is Texto -> put("tipo", TEXTO).put("texto", contenido.texto).put("tamano", centesimas(contenido.tamano))
                     .put("color", Formato.color(contenido.color))
                 null -> Unit
             }
             return this
+        }
+
+        fun escribir(r: Recorte): JSONObject = JSONObject().put("izquierda", millonesimas(r.izquierda)).put("arriba", millonesimas(r.arriba))
+            .put("derecha", millonesimas(r.derecha)).put("abajo", millonesimas(r.abajo))
+
+        /** Si no se entiende, la imagen se ve entera. */
+        fun leerRecorte(j: JSONObject): Recorte? {
+            val datos = j.optJSONObject("recorte") ?: return null
+            fun numero(clave: String) = datos.optDouble(clave).toFloat()
+            return Recorte(numero("izquierda"), numero("arriba"), numero("derecha"), numero("abajo")).takeIf { it.vale }?.oNada()
         }
 
         fun leerMarco(j: JSONObject): Recuadro? {
@@ -96,6 +171,8 @@ class Objeto(val json: String) {
             val tamano = j.optDouble("tamano").toFloat().takeIf { it.isFinite() } ?: return null
             return Texto(texto, tamano.coerceIn(Texto.TAMANOS), Formato.leerColor(j) ?: 0xFF000000.toInt())
         }
+
+        fun millonesimas(v: Float) = (v * 1_000_000.0).roundToInt() / 1_000_000.0
 
         /** Más fino de lo que se distingue con la ampliación máxima. */
         fun centesimas(v: Float) = (v * 100).roundToInt() / 100.0

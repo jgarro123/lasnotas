@@ -55,8 +55,8 @@ object ContornoSimple : Contornos {
  * del SVG. Un SVG que se muestra como imagen no puede cargar otros archivos, y un HEIC no se vería.
  */
 fun interface Reducidas {
-    /** Null si no está o no se puede leer. */
-    fun de(archivo: String): Reducida?
+    /** Ya recortada. Null si no está o no se puede leer. */
+    fun de(imagen: Imagen): Reducida?
 }
 
 /** [tipo]: `image/jpeg` o `image/png`. El tamaño va en píxeles. */
@@ -88,7 +88,7 @@ fun dibujarSvg(
 private fun StringBuilder.pieza(pieza: Pieza, reducidas: Reducidas) {
     when (pieza) {
         is Pieza.Foto -> {
-            val imagen = reducidas.de(pieza.archivo) ?: return pieza(hueco(pieza.marco), reducidas)
+            val imagen = reducidas.de(pieza.imagen) ?: return pieza(hueco(pieza.marco), reducidas)
             val m = pieza.marco
             append("<image width=\"").append(numero(m.ancho)).append("\" height=\"").append(numero(m.alto))
                 .append("\" preserveAspectRatio=\"none\" transform=\"translate(").append(numero(m.centroX)).append(' ')

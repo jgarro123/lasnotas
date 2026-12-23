@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Muestra: imágenes en la hoja</title>
+<style>:root{--text-secondary:#555;--bg-accent:#d3ebe4}body{font:16px system-ui;max-width:680px;margin:24px auto;padding:0 12px}.sr-only{position:absolute;clip:rect(0 0 0 0);width:1px;height:1px;overflow:hidden}body>div>button{height:36px;padding:0 14px;border:1px solid #bbb;border-radius:8px;background:none}</style></head><body>
+<style>
+#lz button.ic{width:44px;height:44px;border:0;background:none;padding:0;color:#1b1b1b;border-radius:22px}
+#lz .pil{position:absolute;display:flex;align-items:center;background:#fff;border:1px solid #cfcfcf;border-radius:24px;padding:0 6px;color:#1b1b1b;font-size:14px}
+#lz .pil button.tx{border:0;background:none;color:#048464;height:44px;padding:0 10px;font-weight:500}
+#lz .sep{width:1px;height:24px;background:#ddd;margin:0 3px}
+#lz svg.ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
+</style>
+<h2 class="sr-only">Muestra interactiva: elegir, mover, recortar, copiar y bloquear una imagen dentro de una hoja escrita</h2>
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+<span style="font-size:14px;color:var(--text-secondary)">Tocar con</span>
+<button id="dedo" aria-pressed="true">Dedo</button><button id="lapiz" aria-pressed="false">Lápiz</button>
+<span style="flex:1"></span><button id="deshacer">Deshacer</button><button id="reinicio">Empezar de nuevo</button>
+</div>
+<div id="lz" style="position:relative;width:100%;max-width:660px;touch-action:none;user-select:none">
+<svg id="hoja" viewBox="0 0 660 460" style="width:100%;display:block;background:#fff;border:0.5px solid #ccc;border-radius:8px" role="img" aria-label="Hoja con letra a mano y un paisaje dibujado"></svg>
+<div id="menu" class="pil" style="display:none"></div>
+</div>
+<p id="pista" aria-live="polite" aria-atomic="true" style="font-size:14px;color:var(--text-secondary);margin:10px 0 0;min-height:44px"></p>
+<script>
+const I={rec:'M7 3 V17 H21 M3 7 H17 V21',dup:'M4 4 H20 V20 H4 Z M12 8 V16 M8 12 H16',cop:'M8.5 8.5 H20 V20 H8.5 Z M15.5 8.5 V4 H4 V15.5 H8.5',cor:'M8 8 L20 17 M8 16 L20 7 M6 4 C7.7 4 9 5.3 9 7 C9 8.7 7.7 10 6 10 C4.3 10 3 8.7 3 7 C3 5.3 4.3 4 6 4 Z M6 14 C7.7 14 9 15.3 9 17 C9 18.7 7.7 20 6 20 C4.3 20 3 18.7 3 17 C3 15.3 4.3 14 6 14 Z',fre:'M12 3.5 L20.5 8 L12 12.5 L3.5 8 Z M3.5 12 L12 16.5 L20.5 12 M3.5 16 L12 20.5 L20.5 16',atr:'M12 11.5 L20.5 16 L12 20.5 L3.5 16 Z M12 3 V8.5 M9 6 L12 9 L15 6',can:'M5 10.5 H19 V20 H5 Z M8 10.5 V8 C8 5.5 9.7 4 12 4 C14.3 4 16 5.5 16 8 V10.5 M12 14.5 V16',bor:'M4 6.5 H20 M9 6.5 V3.8 H15 V6.5 M6 6.5 L6.8 20.3 H17.2 L18 6.5 M10.2 10.5 V16.5 M13.8 10.5 V16.5'};
+const DIB='<rect width="300" height="200" fill="#cfe6ee"/><circle cx="232" cy="48" r="24" fill="#f2c14e"/><path d="M0 130 L80 60 L150 128 L205 82 L300 150 V200 H0Z" fill="#5f8f7b"/><path d="M0 160 Q90 128 170 162 T300 158 V200 H0Z" fill="#2f5d50"/><path d="M60 178 v-26 l-12 0 l16 -26 l16 26 l-12 0 v26z" fill="#1d3f36"/>';
+const TIN='<g fill="none" stroke="#1b2440" stroke-width="2.4" stroke-linecap="round" pointer-events="none">';
+const $=id=>document.getElementById(id),hoja=$('hoja'),menu=$('menu'),pista=$('pista');
+let S,hist,sel,crop,clip,modo='dedo',ar=null,pegar=null,esp=null;
+const inicio=()=>({o:[{id:1,x:190,y:120,w:270,h:180,c:[0,0,1,1],b:false}],t:['M40 50 q10 -22 18 0 t18 0 t18 0 q10 -20 20 0 t20 0','M150 50 q12 -20 20 0 t20 0 t20 0 t20 0','M250 48 q8 -18 16 0 t16 0','M40 90 q12 -20 22 0 t22 0 t22 0 t18 0','M150 90 q8 -18 16 0 t16 0','M230 205 q14 -24 26 0 t26 0 t26 0','M40 380 q12 -20 22 0 t22 0 t22 0 t22 0','M190 380 q10 -20 20 0 t20 0 t20 0']});
+const vis=o=>({x:o.x+o.c[0]*o.w,y:o.y+o.c[1]*o.h,w:(o.c[2]-o.c[0])*o.w,h:(o.c[3]-o.c[1])*o.h});
+const act=()=>S.o.find(o=>o.id===sel),guarda=()=>hist.push(JSON.stringify(S));
+const foto=(o,v,c,op)=>`<svg x="${v.x}" y="${v.y}" width="${v.w}" height="${v.h}" viewBox="${c[0]*300} ${c[1]*200} ${(c[2]-c[0])*300} ${(c[3]-c[1])*200}" preserveAspectRatio="none" opacity="${op||1}">${DIB}</svg>`;
+function pts(v,lados){const p={ai:[v.x,v.y],ad:[v.x+v.w,v.y],bd:[v.x+v.w,v.y+v.h],bi:[v.x,v.y+v.h]};if(lados)Object.assign(p,{a:[v.x+v.w/2,v.y],d:[v.x+v.w,v.y+v.h/2],b:[v.x+v.w/2,v.y+v.h],i:[v.x,v.y+v.h/2]});return p}
+function pinta(){
+ let s='',a=act();
+ for(const o of S.o){if(crop&&o===a)s+=foto(o,o,[0,0,1,1]);else s+=foto(o,vis(o),o.c)}
+ s+=TIN+S.t.map(d=>`<path d="${d}"/>`).join('')+'</g>';
+ if(a){const v=vis(a);
+  if(crop){s+=`<path fill="#000" fill-opacity=".45" fill-rule="evenodd" d="M${a.x} ${a.y}h${a.w}v${a.h}h${-a.w}z M${v.x} ${v.y}h${v.w}v${v.h}h${-v.w}z"/>`;
+   for(const f of[1/3,2/3])s+=`<path stroke="#fff" stroke-opacity=".7" d="M${v.x+v.w*f} ${v.y}v${v.h}M${v.x} ${v.y+v.h*f}h${v.w}"/>`}
+  const col=a.b?'#777':'#048464';
+  s+=`<rect x="${v.x}" y="${v.y}" width="${v.w}" height="${v.h}" fill="none" stroke="${col}" stroke-width="2" ${a.b?'stroke-dasharray="6 5"':''}/>`;
+  if(!a.b)for(const p of Object.values(pts(v,crop)))s+=`<circle cx="${p[0]}" cy="${p[1]}" r="8" fill="#fff" stroke="${col}" stroke-width="2"/>`;
+  else s+=`<circle cx="${v.x+v.w-20}" cy="${v.y+20}" r="15" fill="#fff" stroke="#777"/><g transform="translate(${v.x+v.w-29} ${v.y+11}) scale(.75)" fill="none" stroke="#444" stroke-width="2"><path d="${I.can}"/></g>`}
+ hoja.innerHTML=s;barra(a)}
+const b=(k,n,r)=>`<button class="ic" data-k="${k}" aria-label="${n}" title="${n}" ${r?'style="color:#b3261e"':''}><svg class="ico" viewBox="0 0 24 24"><path d="${I[k]}"/></svg></button>`,sep='<span class="sep"></span>';
+function barra(a){
+ let h='',v;
+ if(ar&&ar.m){menu.style.display='none';return}
+ if(a){v=vis(a);if(crop){v=a;h='<button class="tx" data-k="entera">Foto completa</button><button class="tx" data-k="listo">Listo</button>'}
+  else if(a.b)h='<button class="tx" data-k="can">Desbloquear</button>'+b('cop','Copiar');
+  else h=b('rec','Recortar')+sep+b('dup','Duplicar')+b('cop','Copiar')+b('cor','Cortar')+sep+(S.o.length>1?b('fre','Traer al frente')+b('atr','Enviar atrás')+sep:'')+b('can','Bloquear')+b('bor','Eliminar',1)}
+ else if(pegar){v={x:pegar[0],y:pegar[1],w:0,h:0};h='<button class="tx" data-k="peg">Pegar aquí</button>'}
+ if(!h){menu.style.display='none';return}
+ menu.innerHTML=h;menu.style.display='flex';
+ const k=hoja.clientWidth/660,W=menu.offsetWidth,H=menu.offsetHeight;let y=v.y*k-H-16;if(y<4)y=Math.min((v.y+v.h)*k+16,hoja.clientHeight-H-4);
+ menu.style.left=Math.max(4,Math.min(hoja.clientWidth-W-4,(v.x+v.w/2)*k-W/2))+'px';menu.style.top=y+'px'}
+const di=t=>pista.textContent=t;
+const pos=e=>{const r=hoja.getBoundingClientRect();return[(e.clientX-r.left)*660/r.width,(e.clientY-r.top)*660/r.width]};
+const hay=(x,y)=>[...S.o].reverse().find(o=>{const v=vis(o);return x>=v.x&&x<=v.x+v.w&&y>=v.y&&y<=v.y+v.h});
+hoja.onpointerdown=e=>{const[x,y]=pos(e),a=act();hoja.setPointerCapture(e.pointerId);
+ if(modo==='lapiz'&&!crop){sel=null;pegar=null;S.t.length&&guarda();S.t.push(`M${x.toFixed(1)} ${y.toFixed(1)}l.1 0`);ar={k:'tinta',m:1};pinta();return}
+ let c=null;if(a&&!a.b){const p=pts(vis(a),crop);c=Object.keys(p).find(n=>Math.hypot(p[n][0]-x,p[n][1]-y)<24)||(hay(x,y)===a?'dentro':null)}
+ ar={k:c,x,y,m:0,o:a&&JSON.parse(JSON.stringify(a)),t:Date.now()};
+ if(!a&&clip&&!hay(x,y)){clearTimeout(esp);esp=setTimeout(()=>{if(ar&&!ar.m){pegar=[x,y];ar.l=1;pinta()}},500)}};
+hoja.onpointermove=e=>{if(!ar)return;const[x,y]=pos(e);
+ if(ar.k==='tinta'){S.t[S.t.length-1]+=`L${x.toFixed(1)} ${y.toFixed(1)}`;pinta();return}
+ const dx=x-ar.x,dy=y-ar.y;if(!ar.m){if(Math.hypot(dx,dy)<6)return;clearTimeout(esp);if(!ar.k)return;ar.m=1;if(!crop)guarda()}
+ const a=act(),o=ar.o;if(!a)return;
+ if(crop){const q=[...o.c],lim=(n,i,s)=>Math.max(i,Math.min(s,n)),fx=dx/o.w,fy=dy/o.h;
+  if(ar.k==='dentro'){const mx=lim(fx,-q[0],1-q[2]),my=lim(fy,-q[1],1-q[3]);a.c=[q[0]+mx,q[1]+my,q[2]+mx,q[3]+my]}
+  else{if(/i$/.test(ar.k))q[0]=lim(q[0]+fx,0,q[2]-.12);if(/d$/.test(ar.k))q[2]=lim(q[2]+fx,q[0]+.12,1);if(/^a/.test(ar.k))q[1]=lim(q[1]+fy,0,q[3]-.12);if(/^b/.test(ar.k))q[3]=lim(q[3]+fy,q[1]+.12,1);a.c=q}}
+ else if(ar.k==='dentro'){a.x=o.x+dx;a.y=o.y+dy}
+ else{const v=vis(o),sx=/d$/.test(ar.k)?1:-1,sy=/^b/.test(ar.k)?1:-1,f=Math.max(.25,1+(dx*sx*v.w+dy*sy*v.h)/(v.w*v.w+v.h*v.h)),fx=sx>0?v.x:v.x+v.w,fy=sy>0?v.y:v.y+v.h;a.w=o.w*f;a.h=o.h*f;a.x=fx+(o.x-fx)*f;a.y=fy+(o.y-fy)*f}
+ pinta()};
+hoja.onpointerup=e=>{clearTimeout(esp);const z=ar;ar=null;if(!z)return;
+ if(z.k==='tinta')di('El lápiz escribió encima, soltó la imagen y no la movió.');
+ else if(!z.m&&!z.l){const[x,y]=pos(e),o=hay(x,y);if(Math.hypot(x-z.x,y-z.y)<8){if(crop){const a=act();if(!(x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h))fin()}else{pegar=null;sel=o?o.id:null;di(o?(o.b?'Está bloqueada: solo se puede copiar o desbloquear.':'Elegida. Arrástrala, o usa las esquinas y el menú.'):'')}}}
+ pinta()};
+function fin(){crop=false;di('Recortada. La foto entera sigue guardada: vuelve a Recortar cuando quieras.')}
+const copia=(o,x,y)=>({...JSON.parse(JSON.stringify(o)),id:Date.now(),x,y,b:false});
+menu.onclick=e=>{const k=e.target.closest('button')?.dataset.k,a=act();if(!k)return;
+ if(k==='listo')fin();else if(k==='entera')a.c=[0,0,1,1];
+ else if(k==='cop'){clip=JSON.parse(JSON.stringify(a));di('Copiada. Toca fuera, deja el dedo quieto en un sitio vacío y elige Pegar aquí.')}
+ else{guarda();
+ if(k==='rec'){crop=true;di('Arrastra los bordes. Se acepta con Listo o tocando fuera de la foto.')}
+ if(k==='dup'){const n=copia(a,a.x+24,a.y+24);S.o.push(n);sel=n.id;di('Duplicada. Usa el mismo archivo.')}
+ if(k==='cor'){clip=JSON.parse(JSON.stringify(a));S.o=S.o.filter(o=>o!==a);sel=null;di('Cortada. Deja el dedo quieto en un sitio vacío para pegarla.')}
+ if(k==='peg'){const v=vis(clip),n=copia(clip,pegar[0]-v.w/2-(v.x-clip.x),pegar[1]-v.h/2-(v.y-clip.y));S.o.push(n);sel=n.id;pegar=null;di('Pegada.')}
+ if(k==='fre'){S.o=S.o.filter(o=>o!==a).concat(a)}if(k==='atr'){S.o=[a].concat(S.o.filter(o=>o!==a))}
+ if(k==='can'){a.b=!a.b;di(a.b?'Bloqueada: arrastrar encima ya no la mueve.':'Desbloqueada.')}
+ if(k==='bor'){S.o=S.o.filter(o=>o!==a);sel=null;di('Eliminada. Vuelve con Deshacer.')}}
+ pinta()};
+const pon=m=>{modo=m;$('dedo').setAttribute('aria-pressed',m==='dedo');$('lapiz').setAttribute('aria-pressed',m==='lapiz');for(const n of['dedo','lapiz'])$(n).style.background=n===m?'var(--bg-accent)':'transparent'};
+$('dedo').onclick=()=>pon('dedo');$('lapiz').onclick=()=>pon('lapiz');
+$('deshacer').onclick=()=>{if(hist.length){S=JSON.parse(hist.pop());crop=false;pegar=null;if(!act())sel=null;pinta()}};
+const vuelve=()=>{S=inicio();hist=[];sel=null;crop=false;clip=null;pegar=null;pon('dedo');di('Toca el paisaje con el dedo.');pinta()};
+$('reinicio').onclick=vuelve;vuelve();
+</script>
+</body></html>

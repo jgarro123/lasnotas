@@ -328,6 +328,7 @@ class Pagina : ViewModel() {
     fun agregarObjeto(nuevo: Objeto) = cambiar { agregarObjeto(nuevo) }
     fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) = cambiar { cambiarObjeto(viejo, nuevo) }
     fun traerAlFrente(objeto: Objeto) = cambiar { traerAlFrente(objeto) }
+    fun enviarAtras(objeto: Objeto) = cambiar { enviarAtras(objeto) }
     fun borrarObjeto(objeto: Objeto) = cambiar { borrarObjeto(objeto) }
 
     private fun cambiar(en: Hoja<Trazo>? = hoja, accion: Hoja<Trazo>.() -> Unit) {

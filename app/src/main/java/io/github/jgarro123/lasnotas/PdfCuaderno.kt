@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import io.github.jgarro123.lasnotas.almacen.ContenidoPagina
 import io.github.jgarro123.lasnotas.almacen.Contornos
+import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.Letras
 import io.github.jgarro123.lasnotas.almacen.LetrasSimples
 import io.github.jgarro123.lasnotas.almacen.Pieza
@@ -54,7 +55,7 @@ fun crearPdf(paginas: Sequence<ContenidoPagina>, contornos: Contornos): ByteArra
  * @param fondo punto de extensión para las páginas importadas de un PDF. Se pide una vez por
  *   página, justo antes de dibujarla, y se suelta enseguida: basta con generar aquí la imagen.
  * @param letras la forma de los textos.
- * @param foto una imagen por su archivo, o null si falta: en su lugar se ve su marco vacío. Un
+ * @param foto una imagen ya recortada, o null si falta: en su lugar se ve su marco vacío. Un
  *   JPEG no tiene transparencia: lo transparente debe llevar el color de la hoja.
  * @param comprobar se llama antes de cada página y de cada trazo. Para cancelar, lanza una excepción.
  */
@@ -65,7 +66,7 @@ fun crearPdf(
     titulo: String? = null,
     fondo: (ContenidoPagina) -> FondoPdf? = { null },
     letras: Letras = LetrasSimples,
-    foto: (archivo: String, colorHoja: Int) -> FotoPdf? = { _, _ -> null },
+    foto: (imagen: Imagen, colorHoja: Int) -> FotoPdf? = { _, _ -> null },
     comprobar: () -> Unit = {},
 ) {
     val pdf = EscritorPdf(salida)
@@ -89,16 +90,16 @@ private fun EscritorPdf.pagina(
     contornos: Contornos,
     fondo: FondoPdf?,
     letras: Letras,
-    foto: (String, Int) -> FotoPdf?,
+    foto: (Imagen, Int) -> FotoPdf?,
     comprobar: () -> Unit,
 ): Int {
     val imagen = fondo?.let(::jpeg)
     val piezas = piezasDe(pagina, letras)
-    // Una foto repetida en la página se escribe una vez. Van antes del dibujo: los flujos no se anidan.
-    val fotos = HashMap<String, Int>()
-    for (archivo in piezas.mapNotNullTo(LinkedHashSet()) { (it as? Pieza.Foto)?.archivo }) {
+    // Una foto repetida en la página con el mismo recorte se escribe una vez. Van antes del dibujo: los flujos no se anidan.
+    val fotos = HashMap<Imagen, Int>()
+    for (imagen in piezas.mapNotNullTo(LinkedHashSet()) { (it as? Pieza.Foto)?.imagen }) {
         comprobar()
-        foto(archivo, pagina.colorHoja)?.let { fotos[archivo] = jpeg(it) }
+        foto(imagen, pagina.colorHoja)?.let { fotos[imagen] = jpeg(it) }
     }
     val (ancho, alto) = medidas(pagina)
     val opacidades = sortedSetOf<Int>()
@@ -145,7 +146,7 @@ private fun EscritorPdf.jpeg(f: FondoPdf): Int = flujo(
     "/Type /XObject /Subtype /Image /Width ${f.ancho} /Height ${f.alto} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
 ) { it.write(f.jpeg) }
 
-private fun dibujo(pieza: Pieza, fotos: Map<String, Int>): String = when (pieza) {
+private fun dibujo(pieza: Pieza, fotos: Map<Imagen, Int>): String = when (pieza) {
     is Pieza.Lineas -> buildString {
         trazar(pieza.color, pieza.grosor)
         for (i in 0 until pieza.extremos.size - 3 step 4) segmento(pieza.extremos, i, i + 2)
@@ -159,7 +160,7 @@ private fun dibujo(pieza: Pieza, fotos: Map<String, Int>): String = when (pieza)
         append("Q\n")
     }
     is Pieza.Formas -> forma(pieza.contornos, pieza.color)
-    is Pieza.Foto -> fotos[pieza.archivo]?.let { id ->
+    is Pieza.Foto -> fotos[pieza.imagen]?.let { id ->
         // Una imagen de PDF ocupa el cuadrado unidad, con su base abajo.
         val m = pieza.marco
         val c = cos(m.giro)

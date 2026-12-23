@@ -6,6 +6,7 @@ import io.github.jgarro123.lasnotas.almacen.FECHA
 import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.Recorte
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.Puntos
 import io.github.jgarro123.lasnotas.almacen.Texto
@@ -177,5 +178,22 @@ class PdfCuadernoTest {
         assertTrue(foto.range.last < texto && texto < dibujo.lastIndexOf("/A255 gs"))
         assertTrue("/F${foto.groupValues[3]} ${foto.groupValues[3]} 0 R" in texto(pdf))
         assertFalse(" Do Q" in dibujos(crear(null)).single()) // sin la foto se ve su marco vacío
+    }
+
+    @Test fun `la misma foto con otro recorte es otra imagen del PDF`() {
+        val archivo = "a".repeat(64) + ".jpg"
+        val corta = Imagen(archivo, Recorte(0f, 0f, 0.5f, 1f))
+        val objetos = listOf(Imagen(archivo), corta, corta).mapIndexed { i, imagen ->
+            Objeto("o$i", FECHA, Recuadro(500f, 400f, 300f, 200f), imagen, i.toLong())
+        }
+        val pedidas = ArrayList<Imagen>()
+        val pdf = ByteArrayOutputStream().also { salida ->
+            crearPdf(sequenceOf(ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = objetos)), ContornoSimple, salida, foto = { imagen, _ ->
+                pedidas += imagen
+                FotoPdf(byteArrayOf(-1, -40, 1), 30, 20)
+            })
+        }.toByteArray()
+        assertEquals(listOf(Imagen(archivo), corta), pedidas)
+        assertEquals(3, Regex("/F\\d+ Do Q").findAll(dibujos(pdf).single()).count())
     }
 }

@@ -340,6 +340,8 @@ La hoja con que empiezan los cuadernos nuevos es un ajuste de la tablet (`Ajuste
 
 - `x` e `y` son el **centro**, en unidades de página; `giro`, en grados y en el sentido del reloj. Vale igual para cualquier tipo futuro.
 - `imagen` es el nombre del archivo en `imagenes/`: su SHA-256 y el formato que indican sus primeros bytes. Es el mismo nombre en Drive.
+- Una imagen puede llevar `recorte` (`izquierda`, `arriba`, `derecha`, `abajo`, de 0 a 1). El marco guardado es siempre el de la foto entera: una versión sin recorte la ve completa y sin deformar, así que no sube el formato.
+- `bloqueado: true` impide moverlo, cambiarlo o borrarlo. Más en [imagenes-en-la-hoja.md](imagenes-en-la-hoja.md).
 - **Se conserva el JSON original de cada objeto.** Moverlo solo cambia esos campos. Uno desconocido o dañado no se dibuja o se ve como un recuadro, vuelve a guardarse tal cual y no afecta al resto de la página.
 - La ficha de la página lleva `objetos` (cuántos) e `imagenes` (cuáles). Así se sabe qué originales hacen falta sin abrir todas las páginas.
 
@@ -374,7 +376,7 @@ Al abrir la app se terminan primero los diarios. Después, un `.importando` que 
 ### En la pantalla
 
 - `ImagenesLienzo` lee cada foto en un hilo de prioridad baja, ya reducida a lo que ocupa en la pantalla y girada según su orientación. El original nunca se carga entero.
-- Todas las imágenes de una página comparten 64 MB. Si no caben, pierden nitidez por igual.
+- Todas las imágenes de una hoja comparten 32 MB. Si no caben, pierden nitidez por igual.
 - Se vuelven a leer al terminar de ampliar, no durante el gesto. Mientras el lápiz escribe no se dibujan ni se leen.
 - Si falta un original se ve un recuadro que lo dice. Volver a insertar la misma foto lo repone en todas las páginas.
 
@@ -395,7 +397,7 @@ Al abrir la app se terminan primero los diarios. Después, un `.importando` que 
 | `Lineas` | color `RG`, grosor `w`, y `m … l S` por segmento |
 | `Puntos` | lo mismo, con `1 J` (puntas redondas) y segmentos de largo cero |
 | `Formas` | la misma función que ya dibuja los trazos |
-| `Foto` | un XObject JPEG de `reducirImagen(archivo, sinTransparencia = true)`, colocado con la matriz del marco |
+| `Foto` | un XObject JPEG de `reducirImagen(archivo, sobre = colorHoja, recorte)`, colocado con la matriz del marco |
 
 El contenido debe leerse con `AlmacenNotas.leerPagina`, que da el tipo de hoja vigente. El archivo de la página puede tener uno anterior.
 
@@ -403,7 +405,6 @@ El contenido debe leerse con `AlmacenNotas.leerPagina`, que da el tipo de hoja v
 
 Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo no pierde nada. El número solo sube si una versión anterior mostraría algo engañoso:
 
-- **Recorte:** un campo `recorte` en la imagen, con los márgenes de 0 a 1. El original no se toca. Una versión sin recorte mostraría la foto entera dentro del mismo cuadro, deformada, así que ese cambio sí debe subir el formato.
 - **Enlace:** un objeto `"tipo": "enlace"` con `destino`: una web, `lasnotas:pagina/{id}` o el `ancla` de [§7](#7-puerta-abierta-al-lector-epub).
 - **Mis recortes:** un archivo aparte con trazos y objetos en este mismo formato. Usar uno los copia con otro `id`.
 

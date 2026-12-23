@@ -103,6 +103,82 @@ class ObjetosTest {
         assertEquals(FECHA, JSONObject(movido.json).getString("creadoEn"))
     }
 
+    // --- Recortar, copiar y bloquear ---
+
+    private val mitad = Recorte(0.5f, 0f, 1f, 0.5f)
+    private fun Objeto.recortado(r: Recorte?): Objeto {
+        val entero = marcoEntero!!
+        return con(r?.parteDe(entero) ?: entero, Imagen(imagen!!, r))
+    }
+    private fun iguales(esperado: Recuadro, visto: Recuadro) = listOf(
+        esperado.centroX to visto.centroX, esperado.centroY to visto.centroY, esperado.ancho to visto.ancho,
+        esperado.alto to visto.alto, esperado.giro to visto.giro,
+    ).forEach { (a, b) -> assertEquals(a, b, 0.02f) }
+
+    @Test
+    fun `recortar no mueve lo que se ve y se puede volver a la foto entera`() {
+        for (giro in listOf(0f, (PI / 2).toFloat(), 0.7f)) {
+            val entera = imagen("i").let { it.con(it.marco!!.copy(giro = giro)) }
+            val corta = entera.recortado(mitad)
+            assertEquals(Imagen(gato, mitad), corta.contenido)
+            assertEquals(200f to 150f, corta.marco!!.ancho to corta.marco!!.alto)
+            // La esquina superior derecha de la foto sigue en el mismo sitio.
+            val (a, b) = listOf(entera, corta).map { it.marco!!.esquinas()[1] }
+            assertEquals(a.x, b.x, 0.02f)
+            assertEquals(a.y, b.y, 0.02f)
+            iguales(entera.marco!!, corta.recortado(null).marco!!)
+            assertEquals(Imagen(gato), corta.recortado(null).contenido)
+        }
+    }
+
+    @Test
+    fun `una version sin recorte ve la foto entera y sin deformar`() {
+        val datos = JSONObject(imagen("i").recortado(mitad).json)
+        assertEquals(listOf(500.0, 700.0, 400.0, 300.0), listOf("x", "y", "ancho", "alto").map { datos.getDouble(it) })
+        assertTrue(datos.has("recorte"))
+        assertTrue(!JSONObject(imagen("i").recortado(mitad).recortado(null).json).has("recorte"))
+    }
+
+    @Test
+    fun `mover muchas veces una foto recortada no la va cambiando`() {
+        var foto = imagen("i").recortado(Recorte(0.123456f, 0.2f, 0.777f, 0.95f))
+        val antes = foto.marco!!
+        repeat(200) { foto = foto.con(foto.marco!!.copy(centroX = foto.marco!!.centroX + if (it % 2 == 0) 33.37f else -33.37f)) }
+        assertEquals(antes.ancho, foto.marco!!.ancho, 0.05f)
+        assertEquals(antes.centroX, foto.marco!!.centroX, 0.5f)
+    }
+
+    @Test
+    fun `un recorte imposible muestra la foto entera y se conserva`() {
+        for (malo in listOf("""{"izquierda":0.9,"arriba":0,"derecha":0.1,"abajo":1}""", """{"izquierda":"a"}""", """{"izquierda":-1,"arriba":0,"derecha":2,"abajo":1}""")) {
+            val raro = Objeto(JSONObject(imagen("i").json).put("recorte", JSONObject(malo)).toString())
+            assertEquals(imagen("i").marco, raro.marco)
+            assertEquals(Imagen(gato), raro.contenido)
+            assertTrue(JSONObject(raro.con(orden = 4).json).has("recorte"))
+        }
+        assertNull(Recorte(0f, 0f, 1f, 1f).oNada())
+    }
+
+    @Test
+    fun `una copia usa el mismo archivo, conserva el recorte y no nace bloqueada`() {
+        val original = imagen("i").recortado(mitad).con(bloqueado = true)
+        assertTrue(Objeto(original.json).bloqueado && original.con(orden = 3).bloqueado)
+        val copia = original.copia("j", "2026-12-23T00:00:00Z", original.marco!!.copy(centroX = 50f))
+        assertEquals(listOf("j", original.contenido, false), listOf(copia.id, copia.contenido, copia.bloqueado))
+        assertEquals(50f, copia.marco!!.centroX, 0.02f)
+        assertTrue(!JSONObject(copia.json).has("bloqueado"))
+        // En otra página de otro cuaderno, el original sigue siendo uno solo.
+        insertar("i")
+        val otra = almacen.crearPagina(almacen.crearCuaderno("D").id).id
+        almacen.anotar(otra, poner(copia))
+        almacen.anotar(p, quitar("i"))
+        listOf(p, otra).forEach(almacen::consolidar)
+        reabrir()
+        assertEquals(listOf(gato), archivos())
+        assertEquals(copia.contenido, almacen.leerPagina(otra).objetos.single().contenido)
+        assertEquals(setOf(gato), almacen.imagenesEnUso())
+    }
+
     // --- Diario ---
 
     @Test
@@ -284,6 +360,17 @@ class ObjetosTest {
         assertEquals("translate(500 700) rotate(0) translate(-200 -150)", foto.getNamedItem("transform").nodeValue)
         // Sin el original queda su hueco, no una referencia rota.
         assertTrue("<image" !in dibujarSvg(pagina, ContornoSimple))
+    }
+
+    @Test
+    fun `las copias reciben la foto ya recortada y en su sitio`() {
+        val pedidas = ArrayList<Imagen>()
+        val svg = dibujarSvg(ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(imagen("i").recortado(mitad))), ContornoSimple, reducidas = {
+            pedidas += it
+            Reducida("image/png", byteArrayOf(1), 2, 2)
+        })
+        assertEquals(listOf(Imagen(gato, mitad)), pedidas)
+        assertTrue(svg, "<image width=\"200\" height=\"150\"" in svg && "translate(600 625) rotate(0) translate(-100 -75)" in svg)
     }
 
     @Test
