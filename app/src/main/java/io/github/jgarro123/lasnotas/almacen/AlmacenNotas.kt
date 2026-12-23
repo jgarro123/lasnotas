@@ -59,7 +59,7 @@ class AlmacenNotas(
     init {
         Formato.identificador(dispositivoId)
         avisos = buildList {
-            biblioteca = cargarBiblioteca(this)
+            biblioteca = cargarBiblioteca(this).preparada()
             listOf(raiz, carpetaPaginas).flatMap { it.listFiles().orEmpty().toList() }
                 .filter { it.name.endsWith(TEMPORAL) }.forEach { it.delete() }
             documentos.ordenar(documentosEnUso(), conservarTodo = bibliotecaDanada)
@@ -782,7 +782,7 @@ class AlmacenNotas(
         val conRevision = nueva.copy(revision = nueva.revision + 1)
         if (archivoBiblioteca.exists()) escribirAtomico(archivoAnterior, archivoBiblioteca.readBytes())
         escribirAtomico(archivoBiblioteca, Formato.biblioteca(conRevision, dispositivoId))
-        biblioteca = conRevision
+        biblioteca = conRevision.preparada()
     }
 
     private fun pagina(id: String) = requireNotNull(biblioteca.paginas[id]) { "La página no existe." }
