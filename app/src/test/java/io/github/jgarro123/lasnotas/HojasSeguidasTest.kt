@@ -193,6 +193,26 @@ class HojasSeguidasTest {
         assertEquals(0, pagina.hoja!!.objetos.size)
     }
 
+    @Test fun llegarALoInsertadoConservaLasHojasAbiertasYSuDeshacer() {
+        val activa = pagina.hoja!!
+        pagina.agregarObjeto(texto("a"))
+        avanzar()
+        val nueva = almacen.crearPagina(cuaderno, 1).id
+        pagina.ponerTira(tira(pagina.estreno!!), pagina.estreno!!)
+        assertSame("nada se mueve al cambiar la tira", activa, pagina.hoja)
+        pagina.llegar(leer(nueva))
+        assertEquals(nueva, pagina.hoja?.paginaId)
+        assertSame(activa, pagina.cargadas[ids[0]])
+        carga.ver(listOf(nueva, ids[0], ids[1]))
+        avanzar()
+        assertEquals("solo se lee la vecina que faltaba", listOf(ids[1]), leidas)
+        pagina.saltar(activa)
+        assertTrue(pagina.puedeDeshacer)
+        pagina.deshacer()
+        avanzar()
+        assertEquals(emptyList<String>(), enDisco(ids[0]))
+    }
+
     @Test fun loLeidoParaOtroCuadernoNoSeCuela() {
         carga.ver(listOf(ids[1]))
         pagina.mostrar(leer(ids[4]))

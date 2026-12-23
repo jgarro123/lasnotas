@@ -85,7 +85,9 @@ fun Barra(mando: Mando) {
     mando.configurandoHoja?.let { DialogoTipoHoja(it, pagina, libreta) { mando.configurandoHoja = null } }
     // El selector de fotos de Android entrega solo la elegida: no hace falta ningún permiso.
     val selector = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) libreta.insertarImagen(uri, pagina) }
+    val pedirPdf = insertadorPdf(libreta, pagina)
     SideEffect {
+        mando.pedirPdf = pedirPdf
         mando.pedirImagen = {
             try {
                 selector.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))

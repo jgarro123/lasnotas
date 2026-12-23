@@ -265,6 +265,8 @@ Cambiar de proyecto después exige volver a subir todo desde la tablet, sin perd
 
 ## 11. PDF importados
 
+Meter un PDF en un cuaderno que ya existe usa este mismo guardado: [insertar-pdf.md](insertar-pdf.md).
+
 ### Guardado
 
 - **El original se guarda una vez y no se modifica.** Su nombre es su SHA-256: importar dos veces el mismo PDF no ocupa el doble, y siempre se puede comprobar que está intacto.
@@ -344,6 +346,7 @@ La hoja con que empiezan los cuadernos nuevos es un ajuste de la tablet (`Ajuste
 - `imagen` es el nombre del archivo en `imagenes/`: su SHA-256 y el formato que indican sus primeros bytes. Es el mismo nombre en Drive.
 - **Se conserva el JSON original de cada objeto.** Moverlo solo cambia esos campos. Uno desconocido o dañado no se dibuja o se ve como un recuadro, vuelve a guardarse tal cual y no afecta al resto de la página.
 - La ficha de la página lleva `objetos` (cuántos) e `imagenes` (cuáles). Así se sabe qué originales hacen falta sin abrir todas las páginas.
+- La ficha de una carpeta o de un cuaderno puede llevar `imagen`, la que se eligió para mostrarla. Es un recorte reducido, va en la misma carpeta y no sube el formato: ver [imagenes-propias.md](diseno/imagenes-propias.md).
 
 ### Orden de dibujo
 

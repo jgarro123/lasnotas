@@ -24,32 +24,34 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.AvanceImportacion
 import io.github.jgarro123.lasnotas.almacen.MAXIMO_BYTES
 import io.github.jgarro123.lasnotas.almacen.PdfRechazado
 import io.github.jgarro123.lasnotas.almacen.PdfRechazado.Motivo
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Una importación a la vez, en su propio hilo: un archivo que está en la nube puede tardar minutos en
+ * Un trabajo con un PDF a la vez, en su propio hilo: un archivo que está en la nube puede tardar minutos en
  * llegar, y el hilo de guardado no puede quedarse esperando.
  */
 class ImportacionPdf(private val contexto: Context) {
-    sealed interface Resultado {
-        class Lista(val cuadernoId: String) : Resultado
-        class Fallida(val mensaje: String) : Resultado
-        data object Cancelada : Resultado
+    sealed interface Resultado<out T> {
+        class Listo<T>(val valor: T) : Resultado<T>
+        class Fallido(val mensaje: String) : Resultado<Nothing>
+        data object Cancelado : Resultado<Nothing>
     }
 
     /** Qué está haciendo, o null si no hay ninguna en marcha. */
     var paso by mutableStateOf<String?>(null)
         private set
-    private var actual: Intento? = null
+    private var actual: Intento<*>? = null
     private val principal = Handler(Looper.getMainLooper())
 
     private enum class Estado { EN_MARCHA, CANCELADO, GUARDANDO }
 
-    private inner class Intento(val alTerminar: (Resultado) -> Unit) : AvanceImportacion() {
+    private inner class Intento<T>(val alTerminar: (Resultado<T>) -> Unit) : AvanceImportacion() {
         val estado = AtomicReference(Estado.EN_MARCHA)
         val senal = CancellationSignal()
         private var ultimo = 0L
@@ -71,20 +73,23 @@ class ImportacionPdf(private val contexto: Context) {
         }
     }
 
-    /** [alTerminar] llega en el hilo de la interfaz. */
-    fun empezar(uri: Uri, en: String?, alTerminar: (Resultado) -> Unit) {
+    /**
+     * [trabajo] se hace en otro hilo y debe llamar a `confirmar` antes de dejar algo hecho: hasta entonces se
+     * puede cancelar. [alTerminar] llega en el hilo de la interfaz.
+     */
+    fun <T> empezar(alTerminar: (Resultado<T>) -> Unit, trabajo: (AlmacenNotas, AvanceImportacion, CancellationSignal) -> T) {
         val intento = Intento(alTerminar)
         actual = intento
-        paso = "Abriendo el archivo…"
+        paso = "Un momento…"
         Thread({
             val resultado = try {
-                Resultado.Lista(importar(uri, en, intento))
+                Resultado.Listo(trabajo(Disco.abrir(contexto), intento, intento.senal))
             } catch (e: PdfRechazado) {
                 Log.w("Importar", "PDF rechazado: ${e.motivo}", e)
-                Resultado.Fallida(e.motivo.mensaje)
+                Resultado.Fallido(e.motivo.mensaje)
             } catch (e: Exception) {
                 Log.e("Importar", "Importación fallida", e)
-                Resultado.Fallida("No se pudo importar el PDF. ${e.message.orEmpty()}".trim())
+                Resultado.Fallido("No se pudo importar el PDF. ${e.message.orEmpty()}".trim())
             }
             principal.post { terminar(intento, resultado) }
         }, "importar-pdf").apply { priority = Thread.MIN_PRIORITY }.start()
@@ -95,28 +100,30 @@ class ImportacionPdf(private val contexto: Context) {
         val intento = actual ?: return
         if (!intento.estado.compareAndSet(Estado.EN_MARCHA, Estado.CANCELADO)) return // ya se está guardando
         intento.senal.cancel()
-        terminar(intento, Resultado.Cancelada)
+        abandonar(intento)
     }
 
-    private fun terminar(intento: Intento, resultado: Resultado) {
+    private fun <T> abandonar(intento: Intento<T>) = terminar(intento, Resultado.Cancelado)
+
+    private fun <T> terminar(intento: Intento<T>, resultado: Resultado<T>) {
         if (actual !== intento) return
         actual = null
         paso = null
         intento.alTerminar(resultado)
     }
 
-    private fun importar(uri: Uri, en: String?, intento: Intento): String {
-        val almacen = Disco.abrir(contexto)
+    /** Abre el archivo elegido y se lo da a [usar] con su nombre, sin «.pdf». */
+    fun <R> leer(uri: Uri, senal: CancellationSignal, usar: (nombre: String, entrada: InputStream) -> R): R {
         val fuente = contexto.contentResolver
         // La app que entrega el archivo puede fallar de cualquier manera.
         val abierto = try {
-            fuente.openAssetFileDescriptor(uri, "r", intento.senal)
+            fuente.openAssetFileDescriptor(uri, "r", senal)
         } catch (e: Exception) {
             throw PdfRechazado(Motivo.NO_SE_LEE, e)
         } ?: throw PdfRechazado(Motivo.NO_SE_LEE)
         return abierto.use {
             if (it.length > MAXIMO_BYTES) throw PdfRechazado(Motivo.ENORME)
-            it.createInputStream().use { entrada -> almacen.importarPdf(nombre(fuente, uri), en, entrada, intento).id }
+            it.createInputStream().use { entrada -> usar(nombre(fuente, uri), entrada) }
         }
     }
 
@@ -130,25 +137,34 @@ class ImportacionPdf(private val contexto: Context) {
     }.orEmpty().trim().replace(Regex("\\.pdf$", RegexOption.IGNORE_CASE), "")
 }
 
-/** El botón, con el selector de archivos de Android: no hace falta permiso de almacenamiento. */
+/** Crear un cuaderno con un PDF, desde el inicio. Devuelve lo que abre el selector. */
 @Composable
 fun importadorPdf(libreta: Libreta, pagina: Pagina): () -> Unit {
-    val selector = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) libreta.importarPdf(uri, pagina)
-    }
-    libreta.importacion.paso?.let { paso ->
+    AvancePdf("Importando PDF", libreta.importacion)
+    return selectorPdf(libreta) { libreta.importarPdf(it, pagina) }
+}
+
+@Composable
+internal fun AvancePdf(titulo: String, importacion: ImportacionPdf) {
+    importacion.paso?.let { paso ->
         AlertDialog(
             onDismissRequest = {}, // solo se cancela a propósito
-            title = { Text("Importando PDF") },
+            title = { Text(titulo) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(paso)
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
-            confirmButton = { TextButton(libreta.importacion::cancelar) { Text("Cancelar") } },
+            confirmButton = { TextButton(importacion::cancelar) { Text("Cancelar") } },
         )
     }
+}
+
+/** El selector de archivos de Android: no hace falta permiso de almacenamiento. */
+@Composable
+internal fun selectorPdf(libreta: Libreta, alElegir: (Uri) -> Unit): () -> Unit {
+    val selector = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) alElegir(uri) }
     return {
         try {
             selector.launch(arrayOf("application/pdf"))

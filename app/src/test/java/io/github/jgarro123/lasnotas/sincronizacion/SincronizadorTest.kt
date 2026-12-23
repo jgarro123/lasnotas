@@ -369,6 +369,25 @@ class SincronizadorTest {
     }
 
     @Test
+    fun `la imagen elegida para una carpeta o un cuaderno se sube una vez y llega a otra tableta`() {
+        val carpeta = a.almacen.crearCarpeta("Viajes").id
+        val cuaderno = a.almacen.crearCuaderno("Diario", carpeta).id
+        a.almacen.cambiarImagen(carpeta, a.almacen.recibirImagen(foto().inputStream()).archivo)
+        a.sincronizar()
+        assertEquals(listOf(Rutas.BIBLIOTECA, gato), remoto.subidas)
+        remoto.subidas.clear()
+        a.almacen.cambiarImagen(cuaderno, a.almacen.recibirImagen(foto().inputStream()).archivo)
+        a.sincronizar()
+        assertEquals(listOf(Rutas.BIBLIOTECA), remoto.subidas)
+
+        val b = Tableta("b")
+        assertEquals(Resultado.Recuperado(0, 0, emptyList()), b.sincronizador().recuperar())
+        assertEquals(a.almacen.biblioteca.carpetas, b.almacen.biblioteca.carpetas)
+        assertEquals(a.almacen.biblioteca.cuadernos, b.almacen.biblioteca.cuadernos)
+        assertEquals(huella(foto()), huella(b.almacen.imagen(nombreDe(foto()))!!))
+    }
+
+    @Test
     fun `una imagen alterada en Drive no se acepta, y al reponerla se rehace el dibujo`() {
         val p = a.paginaCon("x")
         a.insertar(p, "i")

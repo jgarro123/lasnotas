@@ -47,6 +47,8 @@ data class Carpeta(
     override val actualizadoEn: String = creadoEn,
     override val version: Int = 1,
     override val borradoEn: String? = null,
+    /** La que se eligió para ella, como en [PaginaGuardada.imagenes]. Null: la de siempre. */
+    val imagen: String? = null,
 ) : Ficha
 
 data class Cuaderno(
@@ -59,6 +61,8 @@ data class Cuaderno(
     override val borradoEn: String? = null,
     /** El de todas sus páginas, salvo las que lleven otro. Null: blanca. */
     val papel: Papel? = null,
+    /** La que se eligió para él. Null: su primera página. */
+    val imagen: String? = null,
 ) : Ficha
 
 /** Lo que hay debajo de lo escrito: una página de un PDF importado. */
@@ -127,6 +131,12 @@ data class Biblioteca(
         .filter { it.cuadernoId == cuadernoId && it.borradoEn == null }.sortedWith(compareBy({ it.orden }, { it.id }))
 
     fun papelDe(pagina: PaginaGuardada): Papel = pagina.papel ?: cuadernos[pagina.cuadernoId]?.papel ?: Papel.BLANCA
+
+    /** Todas las que usa algo, también desde la papelera: ninguna de estas sobra. */
+    val imagenes: Set<String>
+        get() = paginas.values.flatMapTo(HashSet()) { it.imagenes }
+            .also { todas -> carpetas.values.mapNotNullTo(todas) { it.imagen } }
+            .also { todas -> cuadernos.values.mapNotNullTo(todas) { it.imagen } }
 
     /** Lo que se borró directamente, de lo más reciente a lo más antiguo. */
     val papelera: List<Ficha>

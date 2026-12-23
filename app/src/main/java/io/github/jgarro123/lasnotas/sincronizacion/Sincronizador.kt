@@ -255,9 +255,9 @@ class Sincronizador(
         } + imagenesDe(biblioteca) + originalesDe(biblioteca) + pdfDe(biblioteca)
     }
 
-    /** Las imágenes insertadas, sin modificar y una vez cada una, como los PDF importados. */
+    /** Las imágenes insertadas y las elegidas para carpetas y cuadernos, sin modificar y una vez cada una, como los PDF importados. */
     private fun imagenesDe(biblioteca: Biblioteca): List<Subida> =
-        biblioteca.paginas.values.flatMap { it.imagenes }.toSortedSet().mapNotNull { nombre ->
+        biblioteca.imagenes.toSortedSet().mapNotNull { nombre ->
             val archivo = almacen.imagen(nombre) ?: return@mapNotNull null
             Subida(Rutas.imagen(nombre), ORIGINAL) {
                 if (huella(archivo) != nombre.substringBefore('.')) throw ArchivoDanado("Una imagen")

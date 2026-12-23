@@ -24,6 +24,7 @@ enum class Util(val nombre: String, val grupo: Int) : Favorito {
     LAZO("Lazo", 1),
     IMAGEN("Imagen", 1),
     TEXTO("Texto", 1),
+    INSERTAR_PDF("Insertar PDF", 1),
     COLOR("Color", 2),
     GROSOR("Grosor", 2),
     HOJA("Fondo de la página", 3),

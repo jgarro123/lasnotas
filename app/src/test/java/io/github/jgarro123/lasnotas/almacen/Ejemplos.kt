@@ -43,13 +43,21 @@ const val VERTICAL = "595x842"
 const val HORIZONTAL = "842x595"
 
 object LectorFalso : LectorPdf {
-    override fun medidas(archivo: File, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf> {
+    override fun cuantas(archivo: File) = paginas(archivo).size
+
+    override fun medidas(archivo: File, cuales: List<Int>?, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf> {
+        val todas = paginas(archivo)
+        val numeros = cuales ?: todas.indices.toList()
+        return numeros.mapIndexed { i, numero ->
+            alMedir(i, numeros.size)
+            todas[numero].split('x').let { MedidaPdf(it[0].toInt(), it[1].toInt()) }
+        }
+    }
+
+    private fun paginas(archivo: File): List<String> {
         val partes = archivo.readText().split(' ')
         if (partes[0] == "clave") throw PdfRechazado(PdfRechazado.Motivo.CON_CLAVE)
         if (partes[0] != "pdf") throw PdfRechazado(PdfRechazado.Motivo.DANADO)
-        return partes.drop(1).mapIndexed { i, medida ->
-            alMedir(i, partes.size - 1)
-            medida.split('x').let { MedidaPdf(it[0].toInt(), it[1].toInt()) }
-        }
+        return partes.drop(1)
     }
 }
