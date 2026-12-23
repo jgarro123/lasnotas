@@ -43,6 +43,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     val importacion = ImportacionPdf(app)
     val insercion = InsercionImagen(app)
+    val eleccion = EleccionImagen(app)
 
     /** Para el cuaderno abierto. Aparte de [importacion]: cada una muestra su avance en su pantalla. */
     val insercionPdf = ImportacionPdf(app)

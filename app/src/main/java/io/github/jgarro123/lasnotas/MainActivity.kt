@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
             addView(zona, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         // Los cuadernos tapan el editor en vez de reemplazarlo: así el lápiz ya está listo al abrir una hoja.
-        val cuadernos = compose { PantallaCuadernos(libreta, pagina, exportacion, actualizador) }.apply { isClickable = true }
+        val cuadernos = compose(R.id.zona_cuadernos) { PantallaCuadernos(libreta, pagina, exportacion, actualizador) }.apply { isClickable = true }
         setContentView(
             FrameLayout(this).apply {
                 addView(editor, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

@@ -5,5 +5,6 @@
     <item name="zona_avisos" type="id" />
     <item name="zona_panel" type="id" />
     <item name="zona_nube" type="id" />
+    <item name="zona_cuadernos" type="id" />
     <item name="zona_opciones" type="id" />
 </resources>

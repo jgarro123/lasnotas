@@ -344,6 +344,7 @@ La hoja con que empiezan los cuadernos nuevos es un ajuste de la tablet (`Ajuste
 - `imagen` es el nombre del archivo en `imagenes/`: su SHA-256 y el formato que indican sus primeros bytes. Es el mismo nombre en Drive.
 - **Se conserva el JSON original de cada objeto.** Moverlo solo cambia esos campos. Uno desconocido o dañado no se dibuja o se ve como un recuadro, vuelve a guardarse tal cual y no afecta al resto de la página.
 - La ficha de la página lleva `objetos` (cuántos) e `imagenes` (cuáles). Así se sabe qué originales hacen falta sin abrir todas las páginas.
+- La ficha de una carpeta o de un cuaderno puede llevar `imagen`, la que se eligió para mostrarla. Es un recorte reducido, va en la misma carpeta y no sube el formato: ver [imagenes-propias.md](diseno/imagenes-propias.md).
 
 ### Orden de dibujo
 

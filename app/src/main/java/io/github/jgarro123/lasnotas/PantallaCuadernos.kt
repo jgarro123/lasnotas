@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -96,6 +98,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
         if (escribiendo) {
             actualizador.alEscribir()
             Arranque.terminar()
+            libreta.eleccion.cancelar()
         }
     }
     if (escribiendo) return
@@ -125,6 +128,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
         }
         if (entrada != null) EntradaInicio(entrada, if (isSystemInDarkTheme()) Color.Black else Color.White)
     }
+    DialogoEncuadre(libreta)
     Avisos(libreta)
     ProcesoActualizacion(actualizador, libreta, pagina)
 }
@@ -161,6 +165,7 @@ private fun Contenido(
     val obras = remember(biblioteca) { obrasDe(biblioteca) }
     val detalles = remember(biblioteca) { detalleCarpetas(biblioteca) }
     val importar = importadorPdf(libreta, pagina)
+    val elegirImagen = selectorDeImagen(libreta)
     val nuevoCuaderno = { dialogo = Dialogo.NuevoCuaderno }
     val nuevaCarpeta = { dialogo = Dialogo.NuevaCarpeta }
 
@@ -184,7 +189,10 @@ private fun Contenido(
                         }
                     } else {
                         val madre = biblioteca.carpetas[aqui.carpetaId]
-                        CabeceraCarpeta(aqui.id, aqui.nombre, detalles[aqui.id].orEmpty(), obras.getValue(aqui.id), madre?.nombre ?: "Inicio", medidas, { libreta.carpeta = madre?.id }) {
+                        CabeceraCarpeta(
+                            aqui, biblioteca, detalles[aqui.id].orEmpty(), obras.getValue(aqui.id), madre?.nombre ?: "Inicio", medidas,
+                            { libreta.carpeta = madre?.id }, opcionesDeImagen(aqui.id, aqui.imagen, libreta, elegirImagen),
+                        ) {
                             TextButton(importar) { Text("Importar PDF") }
                             TextButton(nuevaCarpeta) { Text("Nueva carpeta") }
                         }
@@ -193,13 +201,17 @@ private fun Contenido(
                 items(carpetas, { it.id }, { GridItemSpan(medidas.carpeta) }) { carpeta ->
                     val detalle = detalles[carpeta.id].orEmpty()
                     Pieza(
-                        carpeta.nombre, detalle, "Abrir la carpeta ${carpeta.nombre}. $detalle", 4 / 3f, { libreta.carpeta = carpeta.id },
-                        listOf(
-                            "Cambiar nombre" to { dialogo = Dialogo.Renombrar(carpeta) },
+                        carpeta.nombre, detalle, "Abrir la carpeta ${carpeta.nombre}. $detalle", FORMA_CARPETA, { libreta.carpeta = carpeta.id },
+                        listOf("Cambiar nombre" to { dialogo = Dialogo.Renombrar(carpeta) }) +
+                            opcionesDeImagen(carpeta.id, carpeta.imagen, libreta, elegirImagen) + listOf(
                             "Mover" to { dialogo = Dialogo.Mover(carpeta) },
                             "Mandar a la papelera" to { libreta.cambiar { it.borrarCarpeta(carpeta.id) } },
                         ),
-                    ) { ImagenCarpeta(carpeta.id, obras.getValue(carpeta.id), Modifier.fillMaxSize()) }
+                    ) {
+                        ImagenPropia(carpeta.imagen, biblioteca, Modifier.fillMaxSize()) {
+                            ImagenCarpeta(carpeta.id, obras.getValue(carpeta.id), Modifier.fillMaxSize())
+                        }
+                    }
                 }
                 if (carpetas.isNotEmpty() && cuadernos.isNotEmpty()) ancho("separacion") {
                     Text(
@@ -212,14 +224,18 @@ private fun Contenido(
                     val suyas = paginas[cuaderno.id].orEmpty()
                     val detalle = paginasEnLetras(suyas.size)
                     Pieza(
-                        cuaderno.nombre, detalle, "Abrir ${cuaderno.nombre}. $detalle", 4 / 5f, { libreta.abrirCuaderno(cuaderno.id, pagina) },
-                        listOf(
-                            "Cambiar nombre" to { dialogo = Dialogo.Renombrar(cuaderno) },
+                        cuaderno.nombre, detalle, "Abrir ${cuaderno.nombre}. $detalle", FORMA_CUADERNO, { libreta.abrirCuaderno(cuaderno.id, pagina) },
+                        listOf("Cambiar nombre" to { dialogo = Dialogo.Renombrar(cuaderno) }) +
+                            opcionesDeImagen(cuaderno.id, cuaderno.imagen, libreta, elegirImagen) + listOf(
                             "Mover" to { dialogo = Dialogo.Mover(cuaderno) },
                             "Exportar a PDF" to { exportacion.elegir(biblioteca, cuaderno.id) },
                             "Mandar a la papelera" to { libreta.cambiar { it.borrarCuaderno(cuaderno.id) } },
                         ),
-                    ) { Portada(suyas.minWithOrNull(compareBy({ it.orden }, { it.id }))?.id, biblioteca) }
+                    ) {
+                        ImagenPropia(cuaderno.imagen, biblioteca, Modifier.fillMaxSize()) {
+                            Portada(suyas.minWithOrNull(compareBy({ it.orden }, { it.id }))?.id, biblioteca)
+                        }
+                    }
                 }
                 // En el inicio basta con el botón de arriba, salvo que no haya nada.
                 if (aqui != null || carpetas.isEmpty() && cuadernos.isEmpty()) {
@@ -300,13 +316,14 @@ private fun CabeceraInicio(
 
 @Composable
 private fun CabeceraCarpeta(
-    id: String,
-    titulo: String,
+    carpeta: Carpeta,
+    biblioteca: Biblioteca,
     detalle: String,
     obra: Obra,
     volverA: String,
     medidas: Medidas,
     volver: () -> Unit,
+    imagen: List<Pair<String, () -> Unit>>,
     acciones: @Composable () -> Unit,
 ) = Column {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -314,10 +331,17 @@ private fun CabeceraCarpeta(
         acciones()
     }
     Row(Modifier.padding(top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(if (medidas.estrecha) 20.dp else 32.dp), Alignment.Bottom) {
-        ImagenCarpeta(id, obra, Modifier.size(if (medidas.estrecha) 112.dp else 180.dp))
+        val alto = if (medidas.estrecha) 112.dp else 180.dp
+        // La elegida se ve con el mismo encuadre que en la lista.
+        ImagenPropia(carpeta.imagen, biblioteca, Modifier.height(alto).aspectRatio(FORMA_CARPETA)) {
+            ImagenCarpeta(carpeta.id, obra, Modifier.size(alto))
+        }
         Column(Modifier.weight(1f)) {
-            Text(titulo, Modifier.semantics { heading() }, style = medidas.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(carpeta.nombre, Modifier.semantics { heading() }, style = medidas.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(detalle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = nombre)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                imagen.forEach { (texto, accion) -> TextButton(accion, contentPadding = PaddingValues(0.dp)) { Text(texto) } }
+            }
         }
     }
 }
@@ -333,6 +357,11 @@ private fun Volver(a: String, alTocar: () -> Unit) = Row(
 
 @Composable
 private fun Pildora(texto: String, alTocar: () -> Unit) = OutlinedButton(alTocar, border = BorderStroke(1.dp, LocalContentColor.current)) { Text(texto) }
+
+private fun opcionesDeImagen(id: String, actual: String?, libreta: Libreta, elegir: (String) -> Unit): List<Pair<String, () -> Unit>> = buildList {
+    add("Cambiar imagen" to { elegir(id) })
+    if (actual != null) add("Volver a la de siempre" to { libreta.cambiar { it.cambiarImagen(id, null) } })
+}
 
 /** Una carpeta o un cuaderno: su imagen y, debajo, su nombre y sus opciones. */
 @Composable

@@ -443,8 +443,22 @@ class AlmacenNotas(
     /** El original, solo para leer, o null si no está en esta tableta. */
     fun imagen(archivo: String): File? = if (Imagen.esNombre(archivo)) imagenes.archivo(archivo) else null
 
-    /** Las que usa alguna página, también desde la papelera. */
-    fun imagenesEnUso(): Set<String> = biblioteca.paginas.values.flatMapTo(HashSet()) { it.imagenes }
+    /** Las que usa alguna página, carpeta o cuaderno, también desde la papelera. */
+    fun imagenesEnUso(): Set<String> = biblioteca.imagenes
+
+    /** Elige la imagen de una carpeta o de un cuaderno, ya recibida, o vuelve a la de siempre con null. */
+    @Synchronized
+    fun cambiarImagen(id: String, archivo: String?) {
+        require(archivo == null || imagen(archivo) != null) { "La imagen no está en la tablet." }
+        try {
+            if (id in biblioteca.carpetas) cambiarCarpeta(id) { it.copy(imagen = archivo) }
+            else cambiarCuaderno(id) { it.copy(imagen = archivo) }
+        } catch (e: Exception) {
+            if (archivo != null && archivo !in imagenesEnUso()) descartarImagen(archivo)
+            throw e
+        }
+        archivo?.let(imagenes::confirmar)
+    }
 
     /** Como [incorporarDocumento], para una imagen. */
     fun incorporarImagen(archivo: String, descargar: (File) -> Unit) {
