@@ -181,7 +181,8 @@ class CapaHoja(
         grupos.forEachIndexed { i, grupo ->
             when {
                 i >= bloques.size -> bloques.add(Bloque(grupo))
-                bloques[i].trazos != grupo -> bloques[i] = Bloque(grupo)
+                // Android puede vaciar lo grabado mientras la hoja no se ve: dibujarlo así no pinta nada y faltaría tinta.
+                bloques[i].trazos != grupo || !bloques[i].nodo.hasDisplayList() -> bloques[i] = Bloque(grupo)
             }
         }
         while (bloques.size > grupos.size) bloques.removeAt(bloques.lastIndex)

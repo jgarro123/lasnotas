@@ -46,7 +46,8 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         fun dibujar(canvas: Canvas) {
             canvas.save()
             canvas.concat(matriz)
-            if (canvas.isHardwareAccelerated) canvas.drawRenderNode(nodo) else pintar(canvas)
+            // Android puede vaciar un nodo que lleva tiempo sin dibujarse.
+            if (canvas.isHardwareAccelerated && nodo.hasDisplayList()) canvas.drawRenderNode(nodo) else pintar(canvas)
             canvas.restore()
         }
 
