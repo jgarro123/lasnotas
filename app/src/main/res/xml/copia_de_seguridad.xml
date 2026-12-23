@@ -5,5 +5,6 @@
     <cloud-backup>
         <exclude domain="file" path="notas/documentos" />
         <exclude domain="file" path="notas/imagenes" />
+        <exclude domain="file" path="notas/importacion" />
     </cloud-backup>
 </data-extraction-rules>

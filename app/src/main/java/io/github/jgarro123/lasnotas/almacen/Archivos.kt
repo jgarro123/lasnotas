@@ -42,3 +42,9 @@ internal fun asegurarCarpeta(carpeta: File) {
     } catch (_: IOException) {
     }
 }
+
+/** Cambia un archivo de sitio de un golpe. Quien llama asegura la carpeta al terminar. */
+internal fun mover(de: File, a: File) {
+    Files.createDirectories(a.parentFile!!.toPath())
+    Files.move(de.toPath(), a.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+}

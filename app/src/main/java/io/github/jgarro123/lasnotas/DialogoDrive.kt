@@ -14,6 +14,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,9 @@ fun DialogoDrive(libreta: Libreta, cerrar: () -> Unit) {
     }
 
     val correo = Drive.correo
+    val retenidos = libreta.biblioteca?.intactos(Drive.retenidos).orEmpty()
+    var peso by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(retenidos) { peso = withContext(Dispatchers.IO) { Disco.abrir(contexto).peso(retenidos) } }
     AlertDialog(
         onDismissRequest = cerrar,
         title = { Text("Google Drive") },
@@ -127,6 +131,11 @@ fun DialogoDrive(libreta: Libreta, cerrar: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Solo con wifi", Modifier.weight(1f))
                         Switch(Drive.soloWifi, { Drive.usarSoloWifi(contexto, it) })
+                    }
+                    if (retenidos.isNotEmpty()) {
+                        val cuanto = peso?.let { " Ocupan unos ${maxOf(1, it / 1_000_000)} MB." }.orEmpty()
+                        Text("${retenidos.size} cuadernos importados no se han subido.$cuanto Los que cambies sí se copian.")
+                        Button({ Drive.subirRetenidos(contexto) }) { Text("Subir los importados") }
                     }
                     if (Drive.pideRecuperar) {
                         Button({ confirmando = true }, enabled = !libreta.ocupada) { Text("Traer las notas de Drive") }

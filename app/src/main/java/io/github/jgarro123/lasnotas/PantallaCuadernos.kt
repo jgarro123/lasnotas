@@ -131,6 +131,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     DialogoEncuadre(libreta)
     Avisos(libreta)
     ProcesoActualizacion(actualizador, libreta, pagina)
+    ResultadoImportacion(libreta.paquete, biblioteca)
 }
 
 /** Cuántas columnas de doce ocupa cada cosa, y los márgenes, según el ancho. */
@@ -165,6 +166,7 @@ private fun Contenido(
     val obras = remember(biblioteca) { obrasDe(biblioteca) }
     val detalles = remember(biblioteca) { detalleCarpetas(biblioteca) }
     val importar = importadorPdf(libreta, pagina)
+    val importarNotas = selectorDeNotas(libreta)
     val elegirImagen = selectorDeImagen(libreta)
     val nuevoCuaderno = { dialogo = Dialogo.NuevoCuaderno }
     val nuevaCarpeta = { dialogo = Dialogo.NuevaCarpeta }
@@ -182,10 +184,11 @@ private fun Contenido(
                 fun ancho(clave: String, contenido: @Composable () -> Unit) = item(clave, { GridItemSpan(maxLineSpan) }) { contenido() }
                 ancho("cabecera") {
                     if (aqui == null) {
-                        CabeceraInicio(biblioteca, medidas, actualizador, entrada, { verDrive = true }, { libreta.enPapelera = true }) {
+                        CabeceraInicio(biblioteca, medidas, actualizador, libreta.paquete, entrada, { verDrive = true }, { libreta.enPapelera = true }) {
                             Pildora("Nueva carpeta", nuevaCarpeta)
                             Pildora("Nuevo cuaderno", nuevoCuaderno)
                             Pildora("Importar PDF", importar)
+                            if (libreta.paquete.marcha == null) Pildora("Importar notas", importarNotas)
                         }
                     } else {
                         val madre = biblioteca.carpetas[aqui.carpetaId]
@@ -273,6 +276,7 @@ private fun CabeceraInicio(
     biblioteca: Biblioteca,
     medidas: Medidas,
     actualizador: Actualizador,
+    paquete: ImportacionNotas,
     entrada: Entrada?,
     verDrive: () -> Unit,
     verPapelera: () -> Unit,
@@ -284,6 +288,7 @@ private fun CabeceraInicio(
         TextButton(verPapelera) { Text("Papelera") }
     }
     AvisoActualizacion(actualizador)
+    AvisoImportacion(paquete)
     if (hayFranja()) {
         FranjaInicio(entrada)
         FlowRow(

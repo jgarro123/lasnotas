@@ -44,6 +44,12 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     var salidaPendiente by mutableStateOf<(() -> Unit)?>(null)
 
     val importacion = ImportacionPdf(app)
+
+    /** No ocupa la libreta: se puede escribir mientras tanto. */
+    val paquete = ImportacionNotas(app) {
+        recibir(it)
+        abierta?.alLevantar(::rehacerTira)
+    }
     val insercion = InsercionImagen(app)
     val eleccion = EleccionImagen(app)
 

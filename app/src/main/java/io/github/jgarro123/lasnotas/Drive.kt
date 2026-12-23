@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas
 
 import android.accounts.Account
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Process
@@ -75,6 +76,13 @@ object Drive {
     var pideRecuperar by mutableStateOf(false)
         private set
 
+    /**
+     * Cuadernos importados que esperan permiso para subir: pueden ser más de un giga. En cuanto se cambia algo en
+     * uno, ese ya se copia: lo que se escribe aquí nunca se queda sin copia.
+     */
+    var retenidos by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     @Synchronized
     fun iniciar(contexto: Context) {
         if (::preferencias.isInitialized) return
@@ -84,6 +92,24 @@ object Drive {
         // Un «Sincronizando…» guardado es de una vez que Android cerró la app a mitad.
         estado = preferencias.getString("estado", "").orEmpty().takeUnless { it.endsWith("…") }.orEmpty()
         pideRecuperar = preferencias.getBoolean("pideRecuperar", false)
+        retenidos = preferencias.getStringSet(RETENIDOS, null).orEmpty().toSet()
+    }
+
+    /** Se llama antes de que existan: queda en el disco antes de volver. */
+    fun retener(cuadernos: Set<String>) = synchronized(permiso) { guardarRetenidos(retenidos + cuadernos) }
+
+    fun subirRetenidos(contexto: Context) {
+        synchronized(permiso) { guardarRetenidos(emptySet()) }
+        programar(contexto)
+    }
+
+    /** Aparte del cerrojo de [sincronizar], que puede durar lo que dure una subida. */
+    private val permiso = Any()
+
+    @SuppressLint("ApplySharedPref") // hay que saber que ya está escrito
+    private fun guardarRetenidos(cuadernos: Set<String>) {
+        preferencias.edit().putStringSet(RETENIDOS, cuadernos).commit()
+        retenidos = cuadernos
     }
 
     fun conectar(contexto: Context, correo: String) {
@@ -147,6 +173,7 @@ object Drive {
         pdf = { crearPdf(it, ContornoTinta) },
         letras = LetrasAndroid,
         reducidas = { archivo -> almacen.imagen(archivo)?.let(::reducirImagen) },
+        retenidos = { retenidos },
     )
 
     private fun anotar(r: Resultado) {
@@ -192,6 +219,7 @@ object Drive {
     }
 
     private const val TAREA = "drive"
+    private const val RETENIDOS = "retenidos"
 }
 
 /** Pide a Google un permiso de una hora. No muestra nada: si hace falta el usuario, avisa. */

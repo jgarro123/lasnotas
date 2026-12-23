@@ -71,6 +71,8 @@ class Sincronizador(
     private val pdf: ((Sequence<ContenidoPagina>) -> ByteArray)? = null,
     private val letras: Letras = LetrasSimples,
     private val reducidas: Reducidas = Reducidas { null },
+    /** Cuadernos que esperan permiso para subir. Mientras sigan intactos, para Drive no existen. */
+    private val retenidos: () -> Set<String> = { emptySet() },
 ) {
     private val estado = EstadoSync(archivoEstado)
 
@@ -93,9 +95,10 @@ class Sincronizador(
         if (hayQueRecuperar(existentes)) return@proteger Resultado.RequiereRecuperar
 
         // Los cambios que lleguen durante la subida quedan para el siguiente ciclo.
-        val biblioteca = almacen.biblioteca
+        val completa = almacen.biblioteca
+        val biblioteca = completa.sinIntactos(retenidos())
         val porId = existentes.associateBy { it.id }
-        val pendientes = subidasDe(biblioteca).filter { s ->
+        val pendientes = subidasDe(biblioteca, completa.cuadernos.size - biblioteca.cuadernos.size).filter { s ->
             val e = estado.entradas[s.ruta]
             e?.marca != s.marca || porId[e.id]?.huella != e.huella
         }
@@ -230,7 +233,7 @@ class Sincronizador(
     }
 
     /** Primero las páginas y al final la biblioteca, para que no anuncie algo que aún no está. */
-    private fun subidasDe(biblioteca: Biblioteca): List<Subida> {
+    private fun subidasDe(biblioteca: Biblioteca, sinSubir: Int): List<Subida> {
         val paginas = biblioteca.paginas.values.filter { it.versionContenido > 0 }.sortedBy { it.id }.flatMap { p ->
             listOf(
                 Subida(Rutas.trazos(p.id), marca(p.versionContenido)) {
@@ -249,7 +252,8 @@ class Sincronizador(
                 },
             )
         }
-        val marca = "r${biblioteca.revision}"
+        // Dar el permiso no cambia la revisión, pero sí lo que hay que contar.
+        val marca = "r${biblioteca.revision}" + if (sinSubir == 0) "" else "-sin$sinSubir"
         return paginas + Subida(Rutas.BIBLIOTECA, marca) {
             Preparada(marca, Formato.comprimir(Formato.biblioteca(biblioteca, almacen.dispositivoId)))
         } + imagenesDe(biblioteca) + originalesDe(biblioteca) + pdfDe(biblioteca)
