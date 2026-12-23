@@ -230,4 +230,21 @@ class HojasSeguidasTest {
         assertEquals(setOf(ids[1]), pagina.ilegibles)
         assertNotNull(pagina.cargadas[ids[2]])
     }
+
+    @Test fun aUnaImportadaSinContenidoSeLeDiceQueHacerYVuelveAlImportar() {
+        var llego = false
+        val otra = CargaHojas(pagina, disco::addLast, { it() }) { id ->
+            if (id == ids[1] && !llego) null.also { pagina.faltaSuContenido(id) } else if (id == ids[2]) null else leer(id)
+        }
+        otra.ver(listOf(ids[1], ids[2]))
+        avanzar()
+        assertTrue("paquete" in pagina.porQueNoSeLee(ids[1]))
+        assertTrue("sigue guardado" in pagina.porQueNoSeLee(ids[2]))
+        llego = true
+        pagina.volverAMirar()
+        otra.ver(listOf(ids[1], ids[2]))
+        avanzar()
+        assertNotNull(pagina.cargadas[ids[1]])
+        assertEquals(setOf(ids[2]), pagina.ilegibles)
+    }
 }

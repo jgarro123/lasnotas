@@ -1,6 +1,8 @@
 package io.github.jgarro123.lasnotas
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.hiloDeGuardado
 import io.github.jgarro123.lasnotas.almacen.leerOCrearDispositivoId
@@ -16,10 +18,16 @@ object Disco {
 
     /** Siempre desde un hilo de fondo. Si falla, se reintenta la próxima vez. */
     @Synchronized
-    fun abrir(contexto: Context): AlmacenNotas = almacen ?: AlmacenNotas(
-        File(contexto.filesDir, "notas"),
-        leerOCrearDispositivoId(File(contexto.noBackupFilesDir, "dispositivo")),
-        lectorPdf = LectorPdfAndroid,
-        lectorImagen = LectorImagenAndroid,
-    ).also { almacen = it }
+    fun abrir(contexto: Context): AlmacenNotas = almacen ?: run {
+        val desde = SystemClock.elapsedRealtime()
+        AlmacenNotas(
+            File(contexto.filesDir, "notas"),
+            leerOCrearDispositivoId(File(contexto.noBackupFilesDir, "dispositivo")),
+            lectorPdf = LectorPdfAndroid,
+            lectorImagen = LectorImagenAndroid,
+        ).also {
+            almacen = it
+            Log.i("Disco", "Notas abiertas en ${SystemClock.elapsedRealtime() - desde} ms; ${it.biblioteca.paginas.size} hojas")
+        }
+    }
 }

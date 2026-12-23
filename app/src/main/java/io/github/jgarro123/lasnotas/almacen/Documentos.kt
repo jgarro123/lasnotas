@@ -111,6 +111,11 @@ internal class Documentos(
 
     fun archivo(id: String): File? = listOf(definitivo(id), pendiente(id)).firstOrNull { it.exists() }
 
+    /** Los que están, con una sola lectura de la carpeta: preguntar de uno en uno por miles se nota al abrir la app. */
+    fun presentes(): Set<String> = carpeta.list().orEmpty().mapNotNullTo(HashSet()) { n ->
+        if (n.endsWith(PENDIENTE)) n.removeSuffix(PENDIENTE) else n.takeIf { it.endsWith(extension) }?.removeSuffix(extension)
+    }
+
     fun ids(): List<String> = carpeta.list().orEmpty().filter { it.endsWith(PDF) }.map { it.removeSuffix(PDF) }
         .filter(Formato::esDocumentoId).sorted()
 

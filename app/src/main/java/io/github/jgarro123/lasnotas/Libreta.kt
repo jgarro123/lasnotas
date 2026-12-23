@@ -20,6 +20,7 @@ import io.github.jgarro123.lasnotas.almacen.NotaPedida
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
+import io.github.jgarro123.lasnotas.almacen.SinContenido
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -51,7 +52,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     private val casaPaquete = object : ImportacionNotas.Casa {
         override fun recibir(biblioteca: Biblioteca) {
             this@Libreta.recibir(biblioteca)
-            abierta?.alLevantar(::rehacerTira)
+            abierta?.let {
+                it.alLevantar(::rehacerTira)
+                it.alLevantar(it::volverAMirar)
+            }
         }
 
         override fun abierto() = abierta?.let(::cuadernoAbierto)
@@ -383,6 +387,9 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val (hoja, sinDibujar) = leerHoja(Disco.abrir(getApplication()), id)
         if (sinDibujar > 0) principal.post { avisarSinDibujar(id, sinDibujar) }
         hoja
+    } catch (_: SinContenido) {
+        principal.post { abierta?.faltaSuContenido(id) } // llega antes que el aviso de que no se leyó
+        null
     } catch (e: Exception) {
         Log.e("Libreta", "No se pudo abrir una hoja vecina", e)
         null
