@@ -310,4 +310,72 @@ class ImportadorPaqueteTest {
         assertTrue(importar(paquete(a, b)).completo)
         assertTrue(almacenDePrueba(raiz).documento(huella(pdf(VERTICAL)))!!.exists())
     }
+
+    @Test
+    fun `si el disco falla al guardar una tanda, no queda nada de ella y despues se puede repetir`() {
+        importar(paquete(a))
+        val antes = almacen.biblioteca
+        val estorbo = File(raiz, "biblioteca.json.tmp").apply { mkdirs() }
+        val r = importar(paquete(Nota("a", listOf(Hoja("a1", listOf("otro"), version = 9), Hoja("a2"))), b))
+        assertTrue(r.interrumpido!!, "guardar" in r.interrumpido)
+        assertEquals(antes, almacen.biblioteca)
+        assertEquals(listOf("x", "y"), ids("a1"))
+        assertEquals(listOf("a1.json.gz"), File(raiz, "paginas").list()!!.toList())
+        assertEquals(0, File(raiz, "documentos").list()!!.size)
+        estorbo.delete()
+        assertEquals(emptyList<String>(), almacenDePrueba(raiz).avisos)
+        val fin = importar(paquete(Nota("a", listOf(Hoja("a1", listOf("otro"), version = 9), Hoja("a2"))), b))
+        assertTrue(fin.completo)
+        assertEquals(listOf("otro"), ids("a1"))
+    }
+
+    @Test
+    fun `una hoja que no cabria en la memoria no entra`() {
+        val enorme = ByteArrayOutputStream().also { s -> java.util.zip.GZIPOutputStream(s).use { g -> repeat(130) { g.write(ByteArray(1 shl 20)) } } }.toByteArray()
+        val r = importar(paquete(a, b) { it["paginas/a1.json.gz"] = enorme })
+        assertEquals(1, r.completos)
+        assertTrue("Nota a" in r.fallidos.single())
+    }
+
+    @Test
+    fun `se apague donde se apague, al abrir no falta ni sobra nada y se puede repetir`() {
+        importar(paquete(a))
+        val completo = paquete(
+            Nota("a", listOf(Hoja("a1", listOf("x", "y", "nuevo"), version = 7), Hoja("a2"))), b,
+            Nota("c", listOf(Hoja("c1", listOf("q"), pdf = pdf(HORIZONTAL)), Hoja("c2", listOf("r")))),
+        )
+        val momentos = ArrayList<File>()
+        // La copia del disco en ese instante es justo lo que se encontraría al volver a encender.
+        almacen.alDarPaso = { momentos += File(temporal.root, "momento${momentos.size}").also { raiz.copyRecursively(it) } }
+        assertTrue(importar(completo).completo)
+        assertEquals("anotar, 3 originales, 4 hojas, biblioteca, borrar la nota y 3 nombres definitivos", 13, momentos.size)
+        for ((n, disco) in momentos.withIndex()) {
+            val otro = almacenDePrueba(disco)
+            assertEquals("paso $n", emptyList<String>(), otro.avisos)
+            val b = otro.biblioteca
+            assertTrue("paso $n: ${b.cuadernos.keys}", b.cuadernos.keys == setOf("importado-a") || b.cuadernos.size == 3)
+            assertEquals("paso $n", b.paginas.values.filter { it.versionContenido > 0 }.map { "${it.id}.json.gz" }.toSet(), File(disco, "paginas").list()!!.toSet())
+            for (p in b.paginas.values) {
+                otro.leerPagina(p.id)
+                p.fondo?.let { assertTrue("paso $n", otro.documento(it.documentoId)!!.exists()) }
+                p.imagenes.forEach { assertTrue("paso $n", otro.imagen(it)!!.exists()) }
+            }
+            assertTrue("paso $n", otro.leerTrazos("a1").size in 2..3)
+            val r = importar(completo, en = otro)
+            assertTrue("paso $n: $r", r.completo)
+            assertEquals("paso $n", 7, otro.biblioteca.paginas.getValue("a1").versionContenido)
+            assertEquals("paso $n", 5, otro.biblioteca.paginas.size)
+            assertEquals("paso $n", 3, otro.leerTrazos("a1").size)
+            assertEquals("paso $n", emptyList<String>(), almacenDePrueba(disco).avisos)
+        }
+    }
+
+    @Test
+    fun `una tanda se cierra al juntar muchas hojas`() {
+        almacen
+        val antes = almacen.biblioteca.revision
+        val notas = (1..3).map { n -> Nota("n$n", (1..250).map { Hoja("p$n-$it") }) }.toTypedArray()
+        assertTrue(importar(paquete(*notas)).completo)
+        assertEquals("dos tandas y la carpeta vacía", antes + 3, almacen.biblioteca.revision)
+    }
 }

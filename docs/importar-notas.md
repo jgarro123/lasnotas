@@ -45,13 +45,13 @@ paginas/{id}.json.gz
 
 ## Cómo no se pierde nada
 
-Las hojas esperan en `importacion/`, no en `paginas/`: tras un corte, no parecen hojas perdidas. Los cuadernos completos se guardan por tandas de 20, o de unos 40 MB. En cada tanda, con el almacén detenido un instante:
+Las hojas esperan en `importacion/`, no en `paginas/`: tras un corte, no parecen hojas perdidas. Los cuadernos completos se guardan por tandas: hasta 20 cuadernos, unas 400 hojas o unos 40 MB, siempre con cuadernos enteros. En cada tanda, con el almacén detenido un instante:
 
 1. Se vuelve a comparar cada hoja que ya existía, por si se escribió en ella mientras tanto.
 2. Se anota qué hojas se van a poner (`importacion/en-curso`) y se colocan.
 3. **Se guarda la biblioteca, una vez. Este paso confirma la tanda.**
 
-Si se corta entre 2 y 3, al abrir se quitan las hojas anotadas que la biblioteca no menciona. Siguen en el paquete.
+Si se corta entre 2 y 3, al abrir se quitan las hojas anotadas que la biblioteca no menciona. Siguen en el paquete. Una prueba copia el disco después de cada paso, abre esa copia y repite la importación.
 
 Cada hoja se abre con `Formato.leerPagina` antes de aceptarla, y sus trazos se cuentan. Cada original se comprueba con su huella.
 
