@@ -242,7 +242,7 @@ class HojasSeguidasTest {
         assertTrue("sigue guardado" in pagina.porQueNoSeLee(ids[2]))
         llego = true
         pagina.volverAMirar()
-        otra.ver(listOf(ids[1], ids[2]))
+        otra.seguir() // sin otro ver: el lienzo mira las mismas hojas y no avisa
         avanzar()
         assertNotNull(pagina.cargadas[ids[1]])
         assertEquals(setOf(ids[2]), pagina.ilegibles)

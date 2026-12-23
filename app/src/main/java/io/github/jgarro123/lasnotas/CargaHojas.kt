@@ -31,7 +31,8 @@ class CargaHojas(
         seguir()
     }
 
-    private fun seguir() {
+    /** Pide lo que falte de lo último que se quiso ver. El lienzo no lo repite si mira las mismas hojas. */
+    fun seguir() {
         if (leyendo || deseadas.none(::falta)) return
         leyendo = true
         pagina.alLevantar {
