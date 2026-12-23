@@ -427,4 +427,6 @@ Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo 
 - Está en la ficha de la página: cambiar un cuaderno entero es una sola escritura y no abre sus páginas. Manda la biblioteca.
 - El archivo de la página lleva una copia. Se pone al día **antes de anotar lo primero** que se escribe tras ampliar: si se pierde la biblioteca, lo escrito en la extensión sigue dentro de la hoja.
 - Tope: cada lado, una vez el original; en total, 6.000.000 de unidades cuadradas (unas 4,2 hojas A4).
+- **Achicar nunca esconde nada:** cada página se queda, como poco, con lo que haga falta para lo escrito. En un cuaderno entero se abren antes solo las que pueden tener algo; una que no se puede leer no cambia.
+- Cambiar el tamaño de una página entra en su «Deshacer». El de todo el cuaderno se deshace desde su panel, mientras siga abierto.
 - Un visor debe poner la página del PDF en 0,0 con su tamaño original, y la hoja desde `-izquierda, -arriba`.

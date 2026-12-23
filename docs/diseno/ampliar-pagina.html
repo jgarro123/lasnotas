@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Las notas: ampliar la página</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ececec;color:#000;font:16px/1.5 system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid #048464;outline-offset:2px}
+h1{font-weight:400;font-size:28px;margin:0 0 4px}
+main{max-width:1180px;margin:0 auto;padding:24px}
+#app{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;margin-top:20px}
+#panel{background:#fff;border-radius:22px;padding:16px;box-shadow:0 3px 16px #0002;align-self:start}
+#panel h2{font-size:17px;font-weight:600;margin:4px 0 10px}
+#panel h2+p{margin:0 0 8px;font-size:14px;color:#444}
+.fila{display:flex;gap:8px;flex-wrap:wrap}
+.ficha{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #bbb}
+.ficha[aria-pressed=true]{background:#d8efe8;border-color:#048464;font-weight:600}
+hr{border:0;border-top:1px solid #ddd;margin:16px 0}
+.mini{flex:1;min-width:60px;text-align:center;font-size:12px}
+.mini i{display:block;height:64px;border:1px solid #ccc;border-radius:8px;margin-bottom:4px;background-color:#fff}
+.mini[aria-pressed=true]{font-weight:700}.mini[aria-pressed=true] i{border:3px solid #048464}
+#esq{position:relative;width:228px;height:324px;margin:4px auto 10px}
+#esq .pdf{position:absolute;left:76px;top:108px;width:76px;height:108px;display:grid;place-items:center;background:#fff;border:1.5px solid #555;font-size:13px;text-align:center;z-index:1}
+#esq button{position:absolute;touch-action:none;color:#036049;font-weight:600;font-size:14px;border-radius:8px;border:1.5px dashed #9bc9bb;cursor:grab}
+#esq button:disabled{border-color:#ccc;color:#999;cursor:default}
+#lleno{position:absolute;background:#d8efe8;border:2px solid #048464;border-radius:3px}
+#tope{text-align:center;font-size:14px;min-height:21px;margin:-6px 0 6px}
+#libre{display:flex;justify-content:center;align-items:center;gap:8px;margin-bottom:10px}#libre[hidden]{display:none}
+#libre button{width:48px;height:48px;border:1px solid #bbb;border-radius:10px;font-size:22px}#libre span{min-width:120px;text-align:center}
+#mesa{background:#dcdcdc;border-radius:14px;overflow:hidden;height:680px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px 0;position:relative}
+.hoja{position:relative;flex:none;background:#fff;box-shadow:0 1px 4px #0003;transition:all .25s}
+.orig{position:absolute;background:#fff;overflow:hidden;transition:all .25s;outline:1px solid #0001}
+.orig svg{display:block;width:100%;height:100%}
+.nota{position:absolute;pointer-events:none;color:#1e66d0;font:600 15px/1.3 "Segoe Print","Comic Sans MS",cursive}
+#aviso{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#222;color:#fff;border-radius:12px;padding:12px 18px;display:none;gap:16px;align-items:center;max-width:90%}
+#aviso button{color:#8fe0c8;font-weight:600;min-height:44px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:800px){#app{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Ampliar la página</h1>
+<div>Toca un lado para añadirle espacio: media página, una entera o nada. Para otra medida, arrastra desde ese lado, o usa − y +. El PDF y lo escrito no se mueven.</div>
+<div id="app">
+<section id="panel" aria-label="Panel de la página">
+<h2>Ampliar</h2>
+<div id="esq"><div id="lleno"></div><div class="pdf">Tu página</div><button data-l="arriba" style="left:76px;top:0;width:76px;height:106px"></button><button data-l="izquierda" style="left:0;top:108px;width:74px;height:108px"></button><button data-l="derecha" style="left:154px;top:108px;width:74px;height:108px"></button><button data-l="abajo" style="left:76px;top:218px;width:76px;height:106px"></button></div><div id="tope" role="status"></div>
+<div id="libre" hidden><button data-m="-.05" aria-label="Menos espacio">−</button><span aria-live="polite"></span><button data-m=".05" aria-label="Más espacio">+</button></div>
+<div class="fila"><button class="ficha" data-t="0">Esta página</button><button class="ficha" data-t="1">Todo el cuaderno</button></div>
+<hr><h2>Fondo del espacio nuevo</h2>
+<div class="fila" id="fondos"></div>
+</section>
+<section id="mesa" aria-label="Las hojas"><div id="aviso" role="status"><span></span><button>Deshacer</button></div></section>
+</div></main>
+<script>
+const LADOS=['izquierda','arriba','derecha','abajo'],PASOS=[0,.5,1],W=1000,H=1414
+const FONDOS={Blanca:'',Líneas:'linear-gradient(#aeb7c2 1px,#0000 1px)',Cuadrícula:'linear-gradient(#c3cad3 1px,#0000 1px),linear-gradient(90deg,#c3cad3 1px,#0000 1px)',Puntos:'radial-gradient(circle,#98a2ae 1.3px,#0000 1.6px)'}
+const cabe=m=>(1+m.izquierda+m.derecha)*(1+m.arriba+m.abajo)<=4.2401
+const siguiente=(m,l)=>PASOS.find(v=>v>m[l]&&cabe({...m,[l]:v}))??0
+const vacio=()=>({izquierda:0,arriba:0,derecha:0,abajo:0})
+const MAX=4.24,OPUESTO={izquierda:'derecha',derecha:'izquierda',arriba:'abajo',abajo:'arriba'}
+const tope=(m,l)=>{const h=l=='izquierda'||l=='derecha',otro=h?1+m.arriba+m.abajo:1+m.izquierda+m.derecha;return Math.max(0,Math.min(1,MAX/otro-1-m[OPUESTO[l]]))}
+const nombre=v=>v==1?'Entera':v==.5?'Media':Math.round(v*100)+' %'
+let lado=null
+let hojas=[vacio(),vacio()],todas=false,fondo='Cuadrícula',antes=null
+const $=s=>document.querySelector(s),mesa=$('#mesa')
+const texto=n=>`<svg viewBox="0 0 1000 1414" aria-hidden="true"><rect x="110" y="110" width="520" height="38" fill="#333"/>${Array.from({length:26},(_,i)=>`<rect x="110" y="${210+i*42}" width="${i%6==5?460:780}" height="13" fill="#b5b5b5"/>`).join('')}<path d="M110 ${n?700:460} H650" stroke="#ffd600" stroke-width="34" opacity=".5"/><text x="880" y="1370" font-size="26" fill="#777">${n+1}</text></svg>`
+mesa.insertAdjacentHTML('afterbegin',[0,1].map(n=>`<div class="hoja"><div class="orig">${texto(n)}</div><div class="nota"></div></div>`).join(''))
+$('#fondos').innerHTML=Object.keys(FONDOS).map(f=>`<button class="mini" data-f="${f}"><i></i>${f}</button>`).join('')
+const css=(el,f,p)=>{el.style.backgroundImage=FONDOS[f];el.style.backgroundSize=`${p}px ${p}px`}
+function pintar(){
+  const izq=Math.max(...hojas.map(m=>m.izquierda)),ancho=1+izq+Math.max(...hojas.map(m=>m.derecha)),e=Math.min(400,(mesa.clientWidth-32)/ancho)/W
+  document.querySelectorAll('.hoja').forEach((h,n)=>{
+    const m=hojas[n],o=h.firstChild,t=h.lastChild
+    h.style.width=(1+m.izquierda+m.derecha)*W*e+'px';h.style.height=(1+m.arriba+m.abajo)*H*e+'px'
+    h.style.left=(mesa.clientWidth-ancho*W*e)/2+(izq-m.izquierda)*W*e+'px'
+    css(h,fondo,34*e*1.4)
+    Object.assign(o.style,{left:m.izquierda*W*e+'px',top:m.arriba*H*e+'px',width:W*e+'px',height:H*e+'px'})
+    const l=['derecha','izquierda','abajo','arriba'].find(l=>m[l])
+    t.textContent=l?'Aquí sigo mis apuntes, al lado del texto':''
+    Object.assign(t.style,{left:(l=='derecha'?m.izquierda+1.05:.05+(l=='izquierda'?0:m.izquierda))*W*e+'px',top:(l=='abajo'?m.arriba+1.04:l=='arriba'?.04:m.arriba+.2)*H*e+'px',width:(l=='derecha'||l=='izquierda'?Math.max(.1,m[l]-.08):.6)*W*e+'px',visibility:l&&m[l]>=.2?'visible':'hidden'})
+  })
+  document.querySelectorAll('#esq button').forEach(b=>{const v=hojas[0][b.dataset.l];b.className=v?'si':'';b.disabled=!v&&!siguiente(hojas[0],b.dataset.l);b.title=b.disabled?'La página ya no puede crecer más':'';b.textContent=v?nombre(v):'+';b.setAttribute('aria-label',`Ampliar ${b.dataset.l}: ${v?nombre(v):'nada'}`)})
+  esquema(hojas[0])
+  $('#libre').hidden=!lado;if(lado)$('#libre span').textContent=`${lado[0].toUpperCase()+lado.slice(1)}: ${hojas[0][lado]?nombre(hojas[0][lado]):'nada'}`
+  document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t==+todas))
+  document.querySelectorAll('[data-f]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.f==fondo);css(b.firstChild,b.dataset.f,14)})
+}
+const poner=(l,v)=>{antes=JSON.stringify(hojas);lado=l;hojas.forEach((m,n)=>{if(todas||!n)m[l]=v})
+  avisar(todas?(v?'Se ampliaron las 128 páginas.':'Se quitó de las 128 páginas.'):(v?'Página ampliada.':'Se quitó el espacio.'));pintar()}
+const esquema=m=>Object.assign($('#lleno').style,{left:76*(1-m.izquierda)+'px',top:108*(1-m.arriba)+'px',width:76*(1+m.izquierda+m.derecha)+'px',height:108*(1+m.arriba+m.abajo)+'px'})
+let arrastro=false
+document.querySelectorAll('#esq button').forEach(a=>a.addEventListener('pointerdown',ev=>{
+  const l=a.dataset.l,h=l=='izquierda'||l=='derecha',signo=l=='derecha'||l=='abajo'?1:-1,x0=h?ev.clientX:ev.clientY,m=hojas[0],antes0=m[l],max=tope(m,l)
+  let v=antes0;arrastro=false;try{a.setPointerCapture(ev.pointerId)}catch{}
+  const mover=e=>{
+    const d=(h?e.clientX:e.clientY)-x0;if(!arrastro&&Math.abs(d)<6)return
+    arrastro=true;const quiere=antes0+signo*d/(h?76:108);v=Math.min(max,Math.max(0,quiere))
+    for(const p of[0,.5,1])if(p<=max&&Math.abs(v-p)<.05)v=p
+    v=Math.floor(v*100+1e-6)/100;esquema({...m,[l]:v});$('#tope').textContent=(v?nombre(v):'Nada')+(quiere>max+.02?' · es lo más que cabe':'')}
+  const fin=e=>{for(const t of['pointermove','pointerup','pointercancel'])a.removeEventListener(t,t=='pointermove'?mover:fin)
+    $('#tope').textContent='';if(arrastro&&e.type=='pointerup'&&v!=antes0)poner(l,v);else esquema(hojas[0])}
+  a.addEventListener('pointermove',mover);a.addEventListener('pointerup',fin);a.addEventListener('pointercancel',fin)}))
+const avisar=t=>{$('#aviso span').textContent=t;$('#aviso').style.display=t?'flex':'none'}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return
+  if(b.dataset.l){
+    if(arrastro){arrastro=false;return}
+    poner(b.dataset.l,siguiente(hojas[0],b.dataset.l))
+  }else if(b.dataset.m)poner(lado,Math.round(Math.min(tope(hojas[0],lado),Math.max(0,hojas[0][lado]+ +b.dataset.m))*100)/100)
+  else if(b.dataset.t)todas=b.dataset.t=='1'
+  else if(b.dataset.f)fondo=b.dataset.f
+  else if(antes){hojas=JSON.parse(antes);antes=null;avisar('')}
+  pintar()
+})
+addEventListener('resize',pintar);pintar()
+</script></body></html>

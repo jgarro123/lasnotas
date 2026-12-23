@@ -214,6 +214,14 @@ fun AvisosHoja(mando: Mando) {
 @Composable
 fun Avisos(libreta: Libreta) {
     libreta.pregunta?.let { PreguntaLector(it, libreta) }
+    libreta.revision?.let { revision ->
+        AlertDialog(
+            onDismissRequest = { revision.cancelada = true },
+            title = { Text("Mirando qué hay escrito") },
+            text = { Text("Página ${minOf(revision.hechas + 1, revision.total)} de ${revision.total}. Así, al achicar no queda nada fuera.") },
+            confirmButton = { TextButton({ revision.cancelada = true }) { Text("Cancelar") } },
+        )
+    }
     libreta.aviso?.let { texto ->
         AlertDialog(
             onDismissRequest = { libreta.aviso = null },

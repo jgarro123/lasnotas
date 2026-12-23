@@ -10,6 +10,8 @@ import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.lifecycle.ViewModel
+import io.github.jgarro123.lasnotas.almacen.Lado
+import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.Texto
@@ -230,6 +232,9 @@ class Pagina : ViewModel() {
     /** El lienzo se suscribe aquí: hay otras hojas cargadas, o en otro orden. */
     var alCambiarTira: (() -> Unit)? = null
 
+    /** El lienzo se suscribe aquí: la hoja activa creció por ese lado y conviene que se vea. */
+    var alAmpliar: ((Lado) -> Unit)? = null
+
     /** La libreta se suscribe aquí para recordar por dónde se iba. */
     var alVerHoja: ((id: String) -> Unit)? = null
 
@@ -313,6 +318,7 @@ class Pagina : ViewModel() {
 
     /** Cambia cada trazo por los de su lista, en su lugar y en un solo paso de deshacer. */
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }
+    fun anotarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { anotarMargen(antes, despues) }
     fun deshacer() = cambiar { deshacer() }
     fun rehacer() = cambiar { rehacer() }
 

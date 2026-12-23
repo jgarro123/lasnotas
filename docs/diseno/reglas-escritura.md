@@ -20,6 +20,7 @@ Cómo están hechas la barra, la nube y sus paneles, y qué respetar al añadir 
 - Escribir en la hoja cierra el panel. El toque del lápiz solo lo esconde; lo demás se hace al levantarlo.
 - La nube admite pinceles (con su color y grosor; se puede repetir el tipo), colores y herramientas. En un borde lateral queda de pie y en medio, acostada. Tocar el asa la pliega.
 - El fondo (blanca, líneas, cuadrícula o puntos) se cambia de un toque en su panel, en la barra o en «Más opciones». El color y las medidas siguen en su ventana. En una página de PDF el panel explica por qué no cambia.
+- Ampliar la página se hace en el esquema de su panel (`PanelAmpliar.kt`), no sobre la hoja: ahí la página llena el ancho y no hay sitio para tirar del borde. Un toque pone media, entera o nada; arrastrar o − y + dan otra medida. La hoja cambia una vez, al soltar. Achicar nunca esconde lo escrito. La muestra aprobada es [ampliar-pagina.html](ampliar-pagina.html).
 - Un color se aplica al tocarlo, sin «Aceptar». Al mezclar, al levantar el dedo.
 - Con menos de 600 dp de ancho, las páginas y «Mi nube» pasan al menú.
 

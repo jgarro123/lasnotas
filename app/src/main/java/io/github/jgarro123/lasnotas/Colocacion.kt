@@ -1,5 +1,7 @@
 package io.github.jgarro123.lasnotas
 
+import io.github.jgarro123.lasnotas.almacen.Lado
+
 /**
  * Dónde cae cada hoja en la pantalla. Son solo cuentas, sin Android, para poder probar que el trazo queda
  * justo donde se apoya el lápiz.
@@ -106,6 +108,18 @@ class Colocacion {
      * pero al bajar con el dedo un poco torcido sería un estorbo.
      */
     val cabeALoAncho get() = indice >= 0 && izquierdaDe(indice) >= -1f && derechaDe(indice) <= ancho + 1f
+
+    /** Deja a la vista lo que se acaba de añadir en ese lado, alejando solo si hace falta y se permite. */
+    fun mostrar(lado: Lado, conservarAumento: Boolean) {
+        if (!conservarAumento && aumento > aumentoCompleta) mover(0f, margenArriba, 0f, margenArriba, aumentoCompleta / aumento)
+        when (lado) {
+            Lado.IZQUIERDA -> origenX += maxOf(0f, -izquierdaDe(indice))
+            Lado.DERECHA -> origenX -= maxOf(0f, derechaDe(indice) - ancho)
+            Lado.ARRIBA -> subir()
+            Lado.ABAJO -> Unit // está más abajo, donde ya se va a buscar
+        }
+        limitar()
+    }
 
     /** Lo que estaba en (xAntes, yAntes) pasa a (x, y), [factor] veces más grande. */
     fun mover(xAntes: Float, yAntes: Float, x: Float, y: Float, factor: Float) {

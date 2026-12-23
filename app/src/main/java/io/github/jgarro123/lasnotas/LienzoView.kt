@@ -25,6 +25,7 @@ import androidx.ink.authoring.latency.LatencyData
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
+import io.github.jgarro123.lasnotas.almacen.Lado
 import io.github.jgarro123.lasnotas.almacen.Papel
 import kotlin.math.abs
 
@@ -190,6 +191,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         pagina.alDejarHoja = { utensilioVisible?.guardar() } // al escribir no hay ninguna
         pagina.alActivar = ::cambiarActiva
         pagina.alCambiarTira = ::revisarCapas
+        pagina.alAmpliar = ::mostrarLado
         sitio.poner(pagina.tira, pagina.hoja?.paginaId)
         if (width > 0) {
             actualizarMatrices()
@@ -203,6 +205,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         pagina.alDejarHoja = null
         pagina.alActivar = null
         pagina.alCambiarTira = null
+        pagina.alAmpliar = null
         pagina.levantado()
         detener()
         removeCallbacks(nitidez)
@@ -375,6 +378,15 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
         sitio.encuadrar(conservarAumento)
         recienEncuadrada = true
+        actualizarMatrices()
+        alQuedarQuieto()
+    }
+
+    private fun mostrarLado(lado: Lado) {
+        if (puntero != NINGUNO || width == 0 || sitio.indice < 0) return
+        detener()
+        sitio.mostrar(lado, conservarAumento = pagina.ajustes.zoomFijo)
+        recienEncuadrada = false
         actualizarMatrices()
         alQuedarQuieto()
     }

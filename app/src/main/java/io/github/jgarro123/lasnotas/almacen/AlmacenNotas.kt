@@ -246,6 +246,10 @@ class AlmacenNotas(
         if (cambian.isNotEmpty()) guardar(biblioteca.copy(paginas = biblioteca.paginas + cambian))
     }
 
+    /** Falso solo si es seguro que no hay nada: así no se abre una página de un PDF en la que nunca se escribió. */
+    @Synchronized
+    fun puedeTenerAlgo(paginaId: String) = archivoPagina(paginaId).exists() || archivoDiario(paginaId).exists()
+
     // --- PDF importados ---
 
     /**
