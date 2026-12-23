@@ -10,12 +10,15 @@ interface AvancePaquete {
     /** Se llama a menudo: aquí se espera mientras alguien escribe. True para dejarlo donde va. */
     fun cancelar(): Boolean = false
 
-    /** Ya se sabe qué trae y que cabe; todavía no ha cambiado nada. [nuevos]: los cuadernos que no estaban. */
+    /** Ya se sabe qué trae y que cabe; todavía no ha cambiado nada. [nuevos]: los cuadernos que no estaban o están incompletos. */
     fun alEmpezar(nuevos: Set<String>) = Unit
     fun alAvanzar(bytes: Long, total: Long, cuadernos: Int) = Unit
 
     /** La biblioteca tiene cuadernos nuevos, ya completos. */
-    fun alGuardar(biblioteca: Biblioteca) = Unit
+    fun alGuardar(biblioteca: Biblioteca, milisegundos: Long) = Unit
+
+    /** Si ese cuaderno está abierto: sus hojas no se cambian por otras debajo de quien las mira. */
+    fun enUso(cuadernoId: String): Boolean = false
 }
 
 /** El resultado, contado sobre lo que de verdad hay en la tableta al terminar. */
@@ -28,7 +31,7 @@ data class ResumenPaquete(
     val trazosPresentes: Long,
     /** Cuadernos que no estaban antes. */
     val nuevos: Int,
-    /** Hojas que ya se habían importado y ahora traían algo más nuevo. */
+    /** Hojas que ya se habían importado y ahora traían algo más nuevo, o a las que les faltaba el contenido. */
     val renovadas: Int,
     /** Hojas distintas en el paquete que no se tocaron porque aquí se cambiaron. Por cuaderno. */
     val editados: List<String>,
@@ -56,6 +59,7 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
 
     private val fallidos = LinkedHashMap<String, String>()
     private val editados = LinkedHashSet<String>()
+    private val abiertos = LinkedHashSet<String>()
     private val avisos = LinkedHashSet<String>()
     private var renovadas = 0
 
@@ -70,7 +74,7 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
             throw PaqueteRechazado("Falta espacio en la tablet: hacen falta ${faltan / 1_000_000 + 100} MB libres, además del paquete. No se ha cambiado nada.")
         }
         val nuevos = paquete.cuadernos.map { it.cuaderno.id }.filterTo(HashSet()) { it !in antes.cuadernos && it !in enPapelera }
-        avance.alEmpezar(nuevos)
+        avance.alEmpezar(nuevos + almacen.incompletos())
         val interrumpido = try {
             recorrer(zip, paquete, enPapelera)
             null
@@ -93,18 +97,22 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
         val fichas = paquete.cuadernos.flatMap { it.paginas }.associateBy { it.id }
         val total = paquete.archivos.values.sum()
         val trazos = HashMap<String, Int>()
+        val sinContar = HashSet<String>() // alguna de sus hojas ya estaba, y no se ha vuelto a abrir
         val vistos = HashSet<String>()
         var siguiente = 0
         var hechos = 0L
-        val tanda = Tanda()
+        val tanda = Tanda(avance::enUso)
         try {
             fun cerrarLosCompletos() {
                 while (siguiente < paquete.cuadernos.size && vistos.containsAll(paquete.cuadernos[siguiente].archivos)) {
                     val c = paquete.cuadernos[siguiente++]
                     val id = c.cuaderno.id
-                    if (id !in fallidos && id !in enPapelera && (trazos[id] ?: 0) != c.trazos) fallidos[id] = "trae menos trazos de los que dice su lista"
+                    if (id !in fallidos && id !in enPapelera && id !in sinContar && (trazos[id] ?: 0) != c.trazos) fallidos[id] = "trae menos trazos de los que dice su lista"
                     if (id in fallidos || id in enPapelera) tanda.quitar(c) else tanda.cuadernos += c
-                    if (tanda.cuadernos.size >= CUADERNOS_POR_TANDA || tanda.bytes >= BYTES_POR_TANDA || tanda.hojas >= HOJAS_POR_TANDA) guardar(tanda, paquete)
+                    if (tanda.cuadernos.size >= CUADERNOS_POR_TANDA || tanda.bytes >= BYTES_POR_TANDA || tanda.hojas >= HOJAS_POR_TANDA) {
+                        if (avance.cancelar()) throw Cancelada() // aquí se espera al lápiz: se va a escribir la biblioteca
+                        guardar(tanda, paquete)
+                    }
                 }
             }
             cerrarLosCompletos()
@@ -116,10 +124,11 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
                 try {
                     val pagina = PAGINA.matchEntire(entrada.name)?.groupValues?.get(1)
                     if (pagina != null) {
-                        val datos = zip.leerTodo(MAXIMO_PAGINA)
+                        val ficha = fichas.getValue(pagina)
                         if (sirve) {
-                            val ficha = fichas.getValue(pagina)
-                            trazos.merge(ficha.cuadernoId, recibirPagina(ficha, datos, tanda), Int::plus)
+                            val datos = zip.leerTodo(MAXIMO_PAGINA)
+                            if (datos == null) fallidos.putIfAbsent(ficha.cuadernoId, NO_CABE)
+                            else recibirPagina(ficha, datos, tanda).let { if (it == null) sinContar += ficha.cuadernoId else trazos.merge(ficha.cuadernoId, it, Int::plus) }
                         }
                     } else if (sirve && !almacen.tiene(entrada.name) && entrada.name !in tanda.originales) {
                         val copia = almacen.recibirOriginal(entrada.name, zip, Vigila())
@@ -130,6 +139,12 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
                             if (!almacen.seAbre(copia, entrada.name)) duenos.forEach { avisos += "${it.cuaderno.nombre.trim()}: su PDF no se puede mostrar. Lo escrito sí." }
                         }
                     }
+                } catch (e: PdfRechazado) {
+                    // Sin sitio o sin poder leer no tiene sentido seguir; un archivo que nunca va a entrar no debe parar a los demás.
+                    if (e.motivo != PdfRechazado.Motivo.ENORME && e.motivo != PdfRechazado.Motivo.DANADO) throw e
+                    duenos.forEach { fallidos.putIfAbsent(it.cuaderno.id, if (e.motivo == PdfRechazado.Motivo.ENORME) NO_CABE else "uno de sus archivos está dañado") }
+                } catch (_: OutOfMemoryError) {
+                    duenos.forEach { fallidos.putIfAbsent(it.cuaderno.id, NO_CABE) }
                 } catch (e: ArchivoDanado) {
                     duenos.forEach { fallidos.putIfAbsent(it.cuaderno.id, "una de sus hojas está dañada") }
                 } catch (e: VersionMasNueva) {
@@ -150,34 +165,45 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
             }
         }
         almacen.incorporarCarpetas(paquete.carpetas.values)
-        avance.alGuardar(almacen.biblioteca)
+        avance.alGuardar(almacen.biblioteca, 0)
     }
 
-    /** Comprueba la hoja, la deja preparada si hace falta y dice cuántos trazos trae. */
-    private fun recibirPagina(ficha: PaginaGuardada, datos: ByteArray, tanda: Tanda): Int {
+    /** Comprueba la hoja, la deja preparada y dice cuántos trazos trae. Null si no hace falta: no se abre. */
+    private fun recibirPagina(ficha: PaginaGuardada, datos: ByteArray, tanda: Tanda): Int? {
+        // Antes que nada: al seguir o repetir, casi todas están ya y se comprobaron al entrar.
+        when (almacen.compararImportada(ficha, datos)) {
+            ComoEsta.IGUAL -> return null
+            ComoEsta.EDITADA -> {
+                editados += ficha.cuadernoId
+                return null
+            }
+            ComoEsta.RENOVAR -> if (tanda.enUso(ficha.cuadernoId)) {
+                abiertos += ficha.cuadernoId
+                return null
+            }
+            ComoEsta.NUEVA, ComoEsta.REPONER -> Unit
+        }
         // Comprimido puede parecer pequeño y no caber en la memoria.
         val cabe = try {
             GZIPInputStream(datos.inputStream()).use { it.cabeEn(MAXIMO_PAGINA_ABIERTA) }
         } catch (e: IOException) {
             throw ArchivoDanado("Una página", e)
         }
-        if (!cabe) throw ArchivoDanado("Una página")
+        if (!cabe) {
+            fallidos.putIfAbsent(ficha.cuadernoId, NO_CABE)
+            return null
+        }
         val leida = Formato.leerPagina(datos)
         if (leida.paginaId != ficha.id || leida.cuadernoId != ficha.cuadernoId) throw ArchivoDanado("Una página")
-        when (almacen.compararImportada(ficha, datos)) {
-            ComoEsta.IGUAL -> Unit
-            ComoEsta.EDITADA -> editados += ficha.cuadernoId
-            ComoEsta.NUEVA, ComoEsta.RENOVAR -> {
-                almacen.prepararPagina(ficha.id, datos)
-                tanda.paginas += ficha.id
-                tanda.bytes += datos.size
-            }
-        }
+        almacen.prepararPagina(ficha.id, datos)
+        tanda.paginas += ficha.id
+        tanda.bytes += datos.size
         return leida.trazos.size
     }
 
     private fun guardar(tanda: Tanda, paquete: Paquete) {
         if (tanda.cuadernos.isEmpty()) return
+        val desde = System.nanoTime()
         try {
             renovadas += almacen.incorporarTanda(tanda, paquete.carpetas)
         } catch (e: IOException) {
@@ -185,7 +211,7 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
         } finally {
             tanda.vaciar() // si falló, no se intenta otra vez: esas hojas vuelven a salir del paquete
         }
-        avance.alGuardar(almacen.biblioteca)
+        avance.alGuardar(almacen.biblioteca, (System.nanoTime() - desde) / 1_000_000)
     }
 
     private inner class Vigila : AvanceImportacion() {
@@ -207,12 +233,12 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
             paquete.cuadernos.sumOf { it.trazos.toLong() }, completos.sumOf { it.trazos.toLong() },
             nuevos, renovadas, nombres(editados), nombres(enPapelera),
             paquete.cuadernos.mapNotNull { c -> fallidos[c.cuaderno.id]?.let { "${c.cuaderno.nombre.trim()}: $it" } },
-            avisos.toList(), interrumpido,
+            avisos.toList() + nombres(abiertos).map { "$it: estaba abierto y no se puso al día. Ciérralo e importa otra vez." }, interrumpido,
         )
     }
 
     /** Lo que se va a guardar de una vez. */
-    internal class Tanda {
+    internal class Tanda(val enUso: (String) -> Boolean = { false }) {
         val cuadernos = ArrayList<CuadernoDelPaquete>()
 
         /** Hojas ya preparadas en el disco. */
@@ -234,8 +260,10 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
 
     private companion object {
         val PAGINA = Regex("paginas/([A-Za-z0-9_-]{1,100})\\.json\\.gz")
-        const val MAXIMO_PAGINA = 64 shl 20
-        const val MAXIMO_PAGINA_ABIERTA = 128L shl 20
+        // Abrirla ocupa varias veces eso en la memoria.
+        const val MAXIMO_PAGINA = 48 shl 20
+        const val MAXIMO_PAGINA_ABIERTA = 48L shl 20
+        const val NO_CABE = "uno de sus archivos es demasiado grande para esta tablet"
 
         // La biblioteca se escribe entera en cada tanda: con una por cuaderno serían cientos de escrituras.
         const val CUADERNOS_POR_TANDA = 20
@@ -244,5 +272,5 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
     }
 }
 
-/** Una hoja del paquete frente a la de aquí. */
-enum class ComoEsta { NUEVA, IGUAL, RENOVAR, EDITADA }
+/** Una hoja del paquete frente a la de aquí. REPONER: aquí está su ficha, pero falta su contenido. */
+enum class ComoEsta { NUEVA, IGUAL, RENOVAR, REPONER, EDITADA }
