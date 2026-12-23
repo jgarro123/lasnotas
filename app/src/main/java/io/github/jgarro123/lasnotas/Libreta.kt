@@ -78,10 +78,12 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     }
 
     /** El tipo de hoja de una página o, con [todas], el de su cuaderno entero. */
-    fun cambiarPapel(paginaId: String, papel: Papel, todas: Boolean, pagina: Pagina) = enDisco({
+    fun cambiarPapel(paginaId: String, papel: Papel, todas: Boolean) = enDisco({
         if (todas) it.cambiarPapelDelCuaderno(it.biblioteca.paginas.getValue(paginaId).cuadernoId, papel)
         else it.cambiarPapel(paginaId, papel)
     }) {}
+
+    fun cambiarPapelDelCuaderno(cuadernoId: String, papel: Papel) = cambiar { it.cambiarPapelDelCuaderno(cuadernoId, papel) }
 
     /** Abre el cuaderno por su última página o, si es de un PDF, por donde se dejó. */
     fun abrirCuaderno(id: String, pagina: Pagina) = abrir(pagina) {
