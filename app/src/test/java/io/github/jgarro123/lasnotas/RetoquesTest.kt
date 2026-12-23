@@ -106,4 +106,31 @@ class RetoquesTest {
         assertEquals(500f, n.alto, 0.01f)
         assertEquals(500f, n.centroX, 0.01f)
     }
+
+    @Test
+    fun `la letra fina traida de otra app no engorda al copiarla, pintarla o cambiar su tamano`() {
+        val fino = trazo("""{"tipo":"BOLIGRAFO","color":"#FF1B2440","grosor":0.35,"fino":true}""")
+        val r = Recuadro(50f, 50f, 100f, 100f)
+        fun a(lado: Float) = Transformacion(r, r.copy(ancho = lado, alto = lado))
+        assertEquals(0.35f, fino.pincel.ajuste.grosor, 0f)
+        assertEquals(0.35f, fino.conColor(0xFFD32F2F.toInt()).pincel.ajuste.grosor, 0f)
+        assertEquals(0.35f, fino.conCambios().pincel.ajuste.grosor, 0f)
+        assertEquals(0.7f, fino.transformado(a(200f)).pincel.ajuste.grosor, 0.001f)
+        assertEquals(0.175f, fino.transformado(a(50f)).pincel.ajuste.grosor, 0.001f)
+        assertEquals("nunca desaparece", 0.05f, fino.transformado(a(1f)).pincel.ajuste.grosor, 0f)
+        assertEquals("sin la marca, como siempre", 1f, trazo("""{"tipo":"BOLIGRAFO","color":"#FF1B2440","grosor":0.35}""").pincel.ajuste.grosor, 0f)
+    }
+
+    @Test
+    fun `el ajuste fino se conserva al escribirlo y el de la barra no cambia`() {
+        val fino = AjustePincel(TipoPincel.BOLIGRAFO, grosor = 0.35f)
+        assertEquals(fino, AjustePincel.deJson(fino.aJson()))
+        assertFalse(AjustePincel(TipoPincel.BOLIGRAFO).aJson().has("fino"))
+    }
+
+    @Test
+    fun `el detalle de la tinta solo cambia por debajo de una unidad`() {
+        for (grosor in listOf(1f, 3.5f, 60f)) assertEquals(0.05f, detalle(grosor), 0f)
+        assertEquals(0.0175f, detalle(0.35f), 0.0001f)
+    }
 }

@@ -32,7 +32,13 @@ fun AjustePincel.aBrush(): Brush = conFamilia(Familias.de(tipo, rasgos))
 fun AjustePincel.aBrushDePrueba(): Brush = conFamilia(Familias.crear(tipo, rasgos))
 
 private fun AjustePincel.conFamilia(familia: BrushFamily) =
-    Brush.createWithColorIntArgb(family = familia, colorIntArgb = colorTinta, size = grosor, epsilon = 0.05f)
+    Brush.createWithColorIntArgb(family = familia, colorIntArgb = colorTinta, size = grosor, epsilon = detalle(grosor))
+
+/**
+ * Lo que androidx.ink puede apartarse de la forma exacta. Desde 1 unidad de grosor, lo de siempre; en la letra más
+ * fina, una parte de ella: con 0,05 fijo, un trazo de 0,1 saldría con esquinas.
+ */
+internal fun detalle(grosor: Float) = minOf(0.05f, grosor / 20)
 
 /** Los mismos trazos hechos con otro pincel. */
 fun List<Trazo>.con(ajuste: AjustePincel): List<Trazo> {

@@ -139,8 +139,16 @@ data class AjustePincel(
         .put("color", "#%08X".format(color))
         .put("grosor", grosor.toDouble())
         .also { if (!tipo.deLaBiblioteca || rasgos != tipo.rasgos) it.put("rasgos", rasgos.aJson()) }
+        .also { if (grosor < tipo.grosores.start) it.put(FINO, true) }
 
     companion object {
+        /**
+         * Marca los trazos traídos de otra app con letra más fina que la que ofrece la barra. Sin ella manda el
+         * mínimo de siempre: lo que ya se había achicado aquí con el lazo no debe cambiar de aspecto.
+         */
+        private const val FINO = "fino"
+        private const val MINIMO_FINO = 0.05f
+
         /** Devuelve null si el pincel no se entiende, por ejemplo si lo creó una versión posterior. */
         fun deJson(json: JSONObject): AjustePincel? {
             val tipo = TipoPincel.entries.find { it.name == json.optString("tipo") } ?: return null
@@ -148,7 +156,8 @@ data class AjustePincel(
             val grosor = json.optDouble("grosor").toFloat()
             if (grosor.isNaN()) return null
             val rasgos = json.optJSONObject("rasgos")?.let { Rasgos.deJson(it, tipo) } ?: tipo.rasgos
-            return AjustePincel(tipo, color, grosor.coerceIn(tipo.grosores), rasgos)
+            val minimo = if (json.optBoolean(FINO)) MINIMO_FINO else tipo.grosores.start
+            return AjustePincel(tipo, color, grosor.coerceIn(minimo, tipo.grosores.endInclusive), rasgos)
         }
     }
 }
