@@ -76,6 +76,7 @@ Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuc
 
 - **Nunca se pierde un trazo por su pincel.** Se guarda el JSON original y se devuelve sin cambios, incluidos los campos o valores que esta versión no entienda. Un tipo desconocido se dibuja como una pluma de ese color y grosor, y al actualizar la app se verá bien.
 - **`color` es `#AARRGGBB`**, como en Android. No sirve tal cual en una página web, donde el alfa va al final.
+- **`"fino": true`** acompaña a un grosor menor que el mínimo antiguo del pincel. Sin esa marca, el trazo se dibuja con ese mínimo ([por qué](pinceles.md#letra-fina)).
 - **Rasgos:** los pinceles nuevos o personalizados añaden todos sus parámetros. Si faltan en `PLUMA`, `MARCADOR`, `RESALTADOR` o `DISCONTINUA`, es el pincel original. Al leer, un valor fuera de rango se corrige y uno ausente toma el habitual del tipo; el JSON guardado no se toca.
 
   ```json

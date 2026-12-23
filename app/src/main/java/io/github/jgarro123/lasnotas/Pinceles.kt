@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.UUID
+import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -73,6 +75,7 @@ data class Rasgos(
 /** Los grosores están en unidades de página: 1000 equivalen al ancho de la hoja. */
 enum class TipoPincel(
     val nombre: String,
+    /** Los que se pueden elegir. */
     val grosores: ClosedFloatingPointRange<Float>,
     val inicial: Float,
     val color: Int,
@@ -83,23 +86,46 @@ enum class TipoPincel(
     val deLaBiblioteca: Boolean = false,
 ) {
     // Los rasgos de estos cuatro describen el pincel de androidx.ink; no lo sustituyen.
-    PLUMA("Pluma", 1f..15f, 3.5f, 0xFF1B2440.toInt(), Rasgos(presion = 0.5f), deLaBiblioteca = true),
-    MARCADOR("Marcador", 1f..30f, 6f, 0xFF1B2440.toInt(), Rasgos(), admiteTextura = true, deLaBiblioteca = true),
+    PLUMA("Pluma", 0.5f..15f, 3.5f, 0xFF1B2440.toInt(), Rasgos(presion = 0.5f), deLaBiblioteca = true),
+    MARCADOR("Marcador", 0.5f..30f, 6f, 0xFF1B2440.toInt(), Rasgos(), admiteTextura = true, deLaBiblioteca = true),
     RESALTADOR(
         "Resaltador", 8f..60f, 24f, 0xFFFFD600.toInt(),
         Rasgos(aplanado = 0.75f, redondez = 0.3f, angulo = 120f, opacidad = 0.45f), deLaBiblioteca = true,
     ),
     /** Los guiones giran con el trazo: la forma y el ángulo no se pueden elegir. */
-    DISCONTINUA("Discontinua", 1f..15f, 4f, 0xFF1B2440.toInt(), Rasgos(), admiteForma = false, deLaBiblioteca = true),
+    DISCONTINUA("Discontinua", 0.5f..15f, 4f, 0xFF1B2440.toInt(), Rasgos(), admiteForma = false, deLaBiblioteca = true),
     CALIGRAFICA(
-        "Caligráfica", 2f..40f, 10f, 0xFF1B2440.toInt(),
+        "Caligráfica", 1f..40f, 10f, 0xFF1B2440.toInt(),
         Rasgos(presion = 0.2f, aplanado = 0.85f, redondez = 0.3f, angulo = 45f, suavizado = 0.4f), admiteTextura = true,
     ),
-    BOLIGRAFO("Bolígrafo", 1f..8f, 2.2f, 0xFF1B2440.toInt(), Rasgos(presion = 0.15f)),
+    BOLIGRAFO("Bolígrafo", 0.5f..8f, 2.2f, 0xFF1B2440.toInt(), Rasgos(presion = 0.15f)),
     GRAFITO(
-        "Grafito", 1f..30f, 4f, 0xFF3A3A3C.toInt(),
+        "Grafito", 0.5f..30f, 4f, 0xFF3A3A3C.toInt(),
         Rasgos(presion = 0.6f, opacidad = 0.9f, textura = 0.6f), admiteTextura = true,
     ),
+    ;
+
+    /**
+     * El menor grosor que se dibuja sin la marca de letra fina: el mínimo que ofrecía la barra hasta la 0.19.0.
+     * No se cambia aunque cambien [grosores], o cambiaría lo que ya se achicó con el lazo.
+     */
+    val minimoSinMarca get() = when (this) {
+        RESALTADOR -> 8f
+        CALIGRAFICA -> 2f
+        else -> 1f
+    }
+
+    // El deslizador avanza por proporción: de 0,5 a 1 recorre lo mismo que de 5 a 10.
+
+    /** El grosor que toca en esa parte del deslizador, de 0 a 1, en décimas. */
+    fun grosorEn(parte: Float) = enDecimas(grosores.start * (grosores.endInclusive / grosores.start).pow(parte))
+
+    fun parteDe(grosor: Float) = ln(grosor.coerceIn(grosores) / grosores.start) / ln(grosores.endInclusive / grosores.start)
+
+    /** Una décima más o menos. */
+    fun grosorVecino(grosor: Float, mas: Boolean) = enDecimas(if (mas) grosor + 0.1f else grosor - 0.1f)
+
+    private fun enDecimas(grosor: Float) = ((grosor * 10).roundToInt() / 10f).coerceIn(grosores)
 }
 
 /**
@@ -139,12 +165,12 @@ data class AjustePincel(
         .put("color", "#%08X".format(color))
         .put("grosor", grosor.toDouble())
         .also { if (!tipo.deLaBiblioteca || rasgos != tipo.rasgos) it.put("rasgos", rasgos.aJson()) }
-        .also { if (grosor < tipo.grosores.start) it.put(FINO, true) }
+        .also { if (grosor < tipo.minimoSinMarca) it.put(FINO, true) }
 
     companion object {
         /**
-         * Marca los trazos traídos de otra app con letra más fina que la que ofrece la barra. Sin ella manda el
-         * mínimo de siempre: lo que ya se había achicado aquí con el lazo no debe cambiar de aspecto.
+         * Marca la letra fina, elegida en la barra o traída de otra app. Sin ella manda [TipoPincel.minimoSinMarca]:
+         * lo que ya se había achicado aquí con el lazo no debe cambiar de aspecto.
          */
         private const val FINO = "fino"
         private const val MINIMO_FINO = 0.05f
@@ -156,7 +182,7 @@ data class AjustePincel(
             val grosor = json.optDouble("grosor").toFloat()
             if (grosor.isNaN()) return null
             val rasgos = json.optJSONObject("rasgos")?.let { Rasgos.deJson(it, tipo) } ?: tipo.rasgos
-            val minimo = if (json.optBoolean(FINO)) MINIMO_FINO else tipo.grosores.start
+            val minimo = if (json.optBoolean(FINO)) MINIMO_FINO else tipo.minimoSinMarca
             return AjustePincel(tipo, color, grosor.coerceIn(minimo, tipo.grosores.endInclusive), rasgos)
         }
     }

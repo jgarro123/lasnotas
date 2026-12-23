@@ -166,7 +166,7 @@ private fun Controles(
             TextButton({ eligiendoColor = true }) { Text("Otro color") }
         }
 
-        Ajuste("Grosor", "%.1f".format(ajuste.grosor), ajuste.grosor, tipo.grosores) { alCambiar(ajuste.copy(grosor = it)) }
+        ElegirGrosor(ajuste) { alCambiar(ajuste.copy(grosor = it)) }
         Porcentaje("Sensibilidad a la presión", rasgos.presion, Rasgos.UNIDAD) { cambiar(rasgos.copy(presion = it)) }
         if (tipo.admiteForma) {
             Porcentaje("Punta plana", rasgos.aplanado, Rasgos.APLANADO) { cambiar(rasgos.copy(aplanado = it)) }

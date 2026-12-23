@@ -42,6 +42,16 @@ class FamiliasPincelTest {
         }
     }
 
+    @Test fun conElGrosorMinimoSaleEnteroYSinEngordar() {
+        for (tipo in TipoPincel.entries - TipoPincel.DISCONTINUA) {
+            val minimo = AjustePincel(tipo, grosor = tipo.grosores.start, rasgos = tipo.rasgos.copy(textura = 0f))
+            val forma = Stroke(minimo.aBrush(), puntos).shape
+            assertEquals(tipo.name, 1, forma.getOutlineCount(0))
+            // Los puntos ocupan 95 de ancho: a cada lado sobra, como mucho, un grosor.
+            assertEquals(tipo.name, 95f, forma.computeBoundingBox()!!.width, 2 * minimo.grosor)
+        }
+    }
+
     @Test fun laFamiliaSeReutiliza() {
         val pincel = AjustePincel(TipoPincel.CALIGRAFICA)
         val otro = pincel.copy(color = 0xFFFF0000.toInt(), grosor = 20f, rasgos = pincel.rasgos.copy(opacidad = 0.5f))

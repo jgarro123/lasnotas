@@ -86,7 +86,7 @@ fun PanelBarra(mando: Mando, abrirAjustes: () -> Unit) {
                     Panel.GROSOR -> {
                         Titulo("Grosor")
                         Ejemplo(pagina.estuche.actual)
-                        Grosor(pagina)
+                        ElegirGrosor(pagina.estuche.actual, conNombre = false) { pagina.estuche = pagina.estuche.retocar(grosor = it) }
                     }
                     Panel.FONDO -> PanelFondo(mando)
                     Panel.AMPLIAR -> PanelAmpliar(mando)
@@ -136,7 +136,7 @@ private fun PanelPincel(mando: Mando) {
 
     Titulo(propio?.nombre ?: actual.tipo.nombre) { EstrellaNube(mando, actual) }
     Ejemplo(actual)
-    Grosor(pagina)
+    ElegirGrosor(actual) { pagina.estuche = pagina.estuche.retocar(grosor = it) }
     Row(Modifier.fillMaxWidth()) {
         // Los de siempre, en su sitio. Si se usa otro, ocupa el último.
         val base = coloresPincel.map { it.second }.take(5)
@@ -170,21 +170,28 @@ private fun BotonRueda(alTocar: () -> Unit) = Box(
     Box(Modifier.size(26.dp).background(ruedaDeColores, CircleShape))
 }
 
+/** El grosor, con décimas a un toque y un deslizador con más recorrido en lo fino. También en el editor de pinceles. */
 @Composable
-private fun Grosor(pagina: Pagina) {
-    val actual = pagina.estuche.actual
-    val lectura = medidaDe(actual.grosor)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Slider(
-            actual.grosor, { pagina.estuche = pagina.estuche.retocar(grosor = it) },
-            Modifier.weight(1f).semantics {
-                contentDescription = "Grosor"
-                stateDescription = lectura
-            },
-            valueRange = actual.tipo.grosores,
-        )
-        Text(lectura, Modifier.padding(start = 12.dp).width(40.dp), textAlign = TextAlign.End)
+internal fun ElegirGrosor(ajuste: AjustePincel, conNombre: Boolean = true, elegir: (Float) -> Unit) = Column {
+    val tipo = ajuste.tipo
+    val grosor = ajuste.grosor
+    val lectura = medidaDe(grosor)
+    fun cambiar(nuevo: Float) {
+        if (nuevo != grosor) elegir(nuevo)
     }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (conNombre) "Grosor" else "", Modifier.weight(1f))
+        BotonIcono(Iconos.Menos, "Más fino", grosor > tipo.grosores.start) { cambiar(tipo.grosorVecino(grosor, mas = false)) }
+        Text(lectura, Modifier.width(48.dp), textAlign = TextAlign.Center)
+        BotonIcono(Iconos.Agregar, "Más grueso", grosor < tipo.grosores.endInclusive) { cambiar(tipo.grosorVecino(grosor, mas = true)) }
+    }
+    Slider(
+        tipo.parteDe(grosor), { cambiar(tipo.grosorEn(it)) },
+        Modifier.semantics {
+            contentDescription = "Grosor"
+            stateDescription = lectura
+        },
+    )
 }
 
 /** Un trazo de verdad, hecho con el pincel, sobre papel blanco: así se ve igual que en la hoja. */

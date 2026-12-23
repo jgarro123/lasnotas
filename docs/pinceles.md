@@ -63,11 +63,25 @@ Se calcula en `Grano.kt`: ruido suave en dos tamaños más ruido fino, siempre i
 
 La presión y la inclinación del grafito cambian la opacidad punto a punto solo en Android 14 o posterior. En versiones anteriores, `androidx.ink` lo dibuja con opacidad uniforme; el grano sí se ve.
 
-## Letra más fina que la de la barra
+## Letra fina
 
-Los trazos traídos de otra app pueden ser más finos que el mínimo de su pincel. Llevan `"fino": true` junto al grosor, y entonces se aceptan desde 0,05. La marca va dentro del pincel guardado: copiar, cambiar de color o de tamaño la conservan. Sin ella manda el mínimo de siempre, porque lo que ya se achicó con el lazo no debe cambiar de aspecto.
+Se puede elegir desde 0,5 (una décima de milímetro en un A4) en pluma, marcador, discontinua, bolígrafo y grafito. La caligráfica baja hasta 1, porque su perfil más delgado mide solo el 15 % del grosor. El resaltador sigue en 8.
 
-En ellos la tinta se calcula con más detalle (`detalle`): 1/20 del grosor en lugar de 0,05. Desde 1 unidad no cambia nada. **Falta verlo en la tablet** y medir una hoja llena: más detalle son más triángulos.
+**La marca `fino`.** Hasta la 0.19.0 el mínimo era 1 (2 en la caligráfica), y lo que el lazo achicaba más se seguía dibujando de 1. Para que eso no cambie de aspecto, el mínimo antiguo sigue mandando (`minimoSinMarca`) salvo si junto al grosor va `"fino": true`:
+
+- La llevan los trazos escritos con un grosor menor que ese mínimo y los traídos de otra app, que se aceptan desde 0,05.
+- Va dentro del pincel guardado: copiar, cambiar de color o de tamaño la conservan.
+- La 0.19.0 ya la entiende y dibuja el 0,5 igual. **Una versión anterior lo dibuja de 1** (la caligráfica, de 2), sin perder nada: al actualizar se ve bien.
+
+**Elegirla.** El deslizador avanza por proporción, no por milímetros: de 0,5 a 1 recorre lo mismo que de 5 a 10. Los botones − y + cambian una décima. Es el mismo control (`ElegirGrosor`) en los paneles y en el editor.
+
+**Cómo se ve:**
+
+- Por debajo de 1, la tinta se calcula con más detalle (`detalle`): 1/20 del grosor en lugar de 0,05. Con el motor real en un PC, un trazo de 0,5 sale entero, tiene la mitad más de triángulos que uno de 1 y cuesta lo mismo por punto. En la discontinua son el doble, porque los guiones son más cortos.
+- Al alejar no desaparece: cuando mide menos de un píxel, `androidx.ink` lo dibuja de un píxel y más claro.
+- En las portadas, y en cualquier imagen donde mida menos de 0,48 píxeles, se ensancha hasta ahí (`refuerzo`). Lo traído de otra app con menos de 0,5 no se toca. El PDF y el SVG llevan la forma exacta.
+
+**Falta verlo en la tablet** y medir una hoja llena de letra de 0,5.
 
 ## SVG y PDF
 

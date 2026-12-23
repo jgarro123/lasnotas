@@ -69,6 +69,64 @@ class PincelesTest {
         assertEquals(0x737CB342, verde.colorVisible)
     }
 
+    // --- Letra fina ---
+
+    private val deEscribir = TipoPincel.entries - TipoPincel.RESALTADOR - TipoPincel.CALIGRAFICA
+
+    @Test fun sePuedeEscribirConMedioPunto() {
+        for (tipo in deEscribir) {
+            assertEquals(tipo.name, 0.5f, tipo.grosores.start)
+            val fino = AjustePincel(tipo, grosor = 0.5f)
+            assertTrue(fino.aJson().getBoolean("fino"))
+            assertEquals(fino, AjustePincel.deJson(fino.aJson()))
+            val estuche = Estuche().usar(fino).alternarFavorito().guardarPropio(PincelPropio("a", "Fino", fino))
+            assertEquals(estuche, Estuche.deTexto(estuche.aTexto()))
+            assertEquals(0.5f, estuche.actual.grosor)
+        }
+    }
+
+    /** Lo que el lazo achicó antes de poder elegir 0,5 no lleva la marca: se sigue viendo con el mínimo de entonces. */
+    @Test fun loAchicadoAntesNoCambiaDeAspecto() {
+        for (tipo in TipoPincel.entries) {
+            val antes = when (tipo) {
+                TipoPincel.RESALTADOR -> 8f
+                TipoPincel.CALIGRAFICA -> 2f
+                else -> 1f
+            }
+            val leido = AjustePincel.deJson(JSONObject("""{"tipo":"$tipo","color":"#FF000000","grosor":0.6}"""))!!
+            assertEquals(tipo.name, antes, leido.grosor)
+            assertFalse(leido.aJson().has("fino"))
+        }
+    }
+
+    @Test fun elDeslizadorVaYVuelveYDaDecimas() {
+        for (tipo in TipoPincel.entries) {
+            assertEquals(tipo.name, tipo.grosores.start, tipo.grosorEn(0f))
+            assertEquals(tipo.name, tipo.grosores.endInclusive, tipo.grosorEn(1f))
+            assertEquals(tipo.name, 1f, tipo.parteDe(tipo.grosores.endInclusive), 0.0001f)
+            var g = tipo.grosores.start
+            while (g < tipo.grosores.endInclusive) {
+                assertEquals(tipo.name, g, tipo.grosorEn(tipo.parteDe(g)))
+                val siguiente = tipo.grosorVecino(g, mas = true)
+                assertTrue(tipo.name, siguiente > g)
+                assertEquals(tipo.name, g, tipo.grosorVecino(siguiente, mas = false))
+                g = siguiente
+            }
+            assertEquals(g, tipo.grosorVecino(g, mas = true))
+            assertEquals(tipo.grosores.start, tipo.grosorVecino(tipo.grosores.start, mas = false))
+        }
+        assertTrue("lo fino tiene sitio", TipoPincel.PLUMA.parteDe(1f) > 0.2f)
+        assertEquals("un grosor antiguo sin redondear", 3.6f, TipoPincel.PLUMA.grosorVecino(3.47f, mas = true))
+    }
+
+    @Test fun enUnaPortadaLoFinoSeRefuerza() {
+        val portada = 0.48f
+        assertEquals(0.5f, refuerzo(AjustePincel(TipoPincel.GRAFITO, grosor = 0.5f), portada), 0.001f)
+        assertEquals(0f, refuerzo(AjustePincel(TipoPincel.PLUMA, grosor = 1f), portada), 0.001f)
+        assertEquals("a tamaño de lectura, nada", 0f, refuerzo(AjustePincel(TipoPincel.PLUMA, grosor = 0.5f), 1.6f), 0f)
+        assertEquals("lo importado no se toca", 0f, refuerzo(AjustePincel(TipoPincel.BOLIGRAFO, grosor = 0.35f), portada), 0f)
+    }
+
     // --- Rasgos ---
 
     private val rara = AjustePincel(

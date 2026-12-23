@@ -51,7 +51,8 @@ fun dibujarPagina(almacen: AlmacenNotas, pagina: ContenidoPagina, ancho: Int, co
         val (debajo, encima) = pagina.trazos.partition { it.pincel.ajuste.tipo == TipoPincel.RESALTADOR }
         for (trazo in debajo + encima) {
             comprobar()
-            lienzo.rellenar(ContornoTinta.de(trazo), trazo.pincel.ajuste.colorVisible)
+            val ajuste = trazo.pincel.ajuste
+            lienzo.rellenar(ContornoTinta.de(trazo), ajuste.colorVisible, refuerzo(ajuste, escala))
         }
         return mapa
     } catch (e: Throwable) {
@@ -105,8 +106,18 @@ private fun Canvas.dibujar(pieza: Pieza, almacen: AlmacenNotas, escala: Float) {
     }
 }
 
+/**
+ * Lo que se ensancha un trazo, en unidades de página, para que en una imagen pequeña no se pierda: 0,5 en una portada
+ * sería un cuarto de píxel, casi transparente. Lo más fino que la barra, traído de otra app, no se toca.
+ */
+internal fun refuerzo(ajuste: AjustePincel, escala: Float) =
+    if (ajuste.grosor < ajuste.tipo.grosores.start) 0f else (GROSOR_VISIBLE / escala - ajuste.grosor).coerceAtLeast(0f)
+
+/** En píxeles: lo que mide un trazo de 1 en una portada. */
+private const val GROSOR_VISIBLE = 0.48f
+
 /** Todos los contornos juntos, con la regla «distinto de cero»: donde un trazo se cruza no se oscurece. */
-private fun Canvas.rellenar(contornos: List<FloatArray>, argb: Int) {
+private fun Canvas.rellenar(contornos: List<FloatArray>, argb: Int, refuerzo: Float = 0f) {
     val camino = Path()
     for (c in contornos) {
         if (c.size < 6) continue
@@ -114,5 +125,13 @@ private fun Canvas.rellenar(contornos: List<FloatArray>, argb: Int) {
         for (i in 2 until c.size - 1 step 2) camino.lineTo(c[i], c[i + 1])
         camino.close()
     }
-    drawPath(camino, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb })
+    val pintura = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = argb
+        if (refuerzo > 0) {
+            style = Paint.Style.FILL_AND_STROKE
+            strokeWidth = refuerzo
+            strokeJoin = Paint.Join.ROUND
+        }
+    }
+    drawPath(camino, pintura)
 }
