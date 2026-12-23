@@ -238,7 +238,7 @@ internal fun enPalabras(r: ResumenPaquete): List<String> = buildList {
     r.interrumpido?.let(::add)
     add("Cuadernos: ${r.completos} de ${r.cuadernos}.\nHojas: ${r.hojasPresentes} de ${r.hojas}.\nTrazos: ${r.trazosPresentes} de ${r.trazos}.")
     if (r.nuevos < r.completos) add("Nuevos: ${r.nuevos}. Los demás ya estaban y no se duplicaron.")
-    if (r.renovadas > 0) add(if (r.renovadas == 1) "1 hoja se puso al día." else "${r.renovadas} hojas se pusieron al día.")
+    if (r.renovadas > 0) add(if (r.renovadas == 1) "1 hoja se puso al día o se repuso." else "${r.renovadas} hojas se pusieron al día o se repusieron.")
     fun lista(titulo: String, nombres: List<String>) {
         if (nombres.isEmpty()) return
         val mas = nombres.size - EN_LISTA

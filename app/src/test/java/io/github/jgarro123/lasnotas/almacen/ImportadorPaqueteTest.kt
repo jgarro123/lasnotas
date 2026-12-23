@@ -156,7 +156,7 @@ class ImportadorPaqueteTest {
         assertEquals(7, almacen.biblioteca.paginas.getValue("a1").versionContenido)
         assertTrue(r.completo)
         assertEquals(2, r.renovadas)
-        assertEquals(1, File(raiz, "conflictos").list()!!.size)
+        assertEquals(1, File(raiz, "importadas/anteriores").list()!!.size)
         assertTrue("y se puede volver a poner al día", importar(paquete(Nota("a", listOf(Hoja("a1", listOf("otro"), version = 9))))).renovadas == 1)
     }
 
@@ -207,7 +207,7 @@ class ImportadorPaqueteTest {
     fun `si la tablet se apaga a mitad de una tanda no aparecen hojas sueltas`() {
         importar(paquete(a))
         // Como quedaría el disco: hojas en su sitio, la lista de la tanda, y la biblioteca sin ellas.
-        val hoja = File(raiz, "paginas/b1.json.gz").apply { writeBytes(File(raiz, "paginas/a1.json.gz").readBytes()) }
+        val hoja = File(raiz, "importadas/b1.json.gz").apply { writeBytes(File(raiz, "importadas/a1.json.gz").readBytes()) }
         File(raiz, "importacion").mkdirs()
         File(raiz, "importacion/en-curso").writeText("b1\na1")
         File(raiz, "importacion/b2.json.gz").writeText("a medias")
@@ -278,10 +278,9 @@ class ImportadorPaqueteTest {
     @Test
     fun `la marca de intacta se pierde al escribir`() {
         importar(paquete(a))
-        val archivo = File(raiz, "paginas/a1.json.gz")
-        assertTrue(Formato.sinTocar(archivo.readBytes()))
+        assertTrue(Formato.sinTocar(File(raiz, "importadas/a1.json.gz").readBytes()))
         escribir("a1", "mio")
-        assertFalse(Formato.sinTocar(archivo.readBytes()))
+        assertFalse(Formato.sinTocar(File(raiz, "paginas/a1.json.gz").readBytes()))
     }
 
     @Test
@@ -298,7 +297,7 @@ class ImportadorPaqueteTest {
     @Test
     fun `el peso cuenta una vez cada original compartido`() {
         importar(paquete(b, Nota("c", listOf(Hoja("c1", listOf("q"), pdf = pdf(VERTICAL))))))
-        fun pagina(id: String) = File(raiz, "paginas/$id.json.gz").length()
+        fun pagina(id: String) = File(raiz, "importadas/$id.json.gz").length()
         assertEquals(pagina("b1") + pagina("c1") + pdf(VERTICAL).size + foto().size, almacen.peso(setOf("importado-b", "importado-c")))
         assertEquals(0, almacen.peso(emptySet()))
     }
@@ -320,7 +319,7 @@ class ImportadorPaqueteTest {
         assertTrue(r.interrumpido!!, "guardar" in r.interrumpido)
         assertEquals(antes, almacen.biblioteca)
         assertEquals(listOf("x", "y"), ids("a1"))
-        assertEquals(listOf("a1.json.gz"), File(raiz, "paginas").list()!!.toList())
+        assertEquals(listOf("a1.json.gz"), hojas(raiz))
         assertEquals(0, File(raiz, "documentos").list()!!.size)
         estorbo.delete()
         assertEquals(emptyList<String>(), almacenDePrueba(raiz).avisos)
@@ -354,7 +353,7 @@ class ImportadorPaqueteTest {
             assertEquals("paso $n", emptyList<String>(), otro.avisos)
             val b = otro.biblioteca
             assertTrue("paso $n: ${b.cuadernos.keys}", b.cuadernos.keys == setOf("importado-a") || b.cuadernos.size == 3)
-            assertEquals("paso $n", b.paginas.values.filter { it.versionContenido > 0 }.map { "${it.id}.json.gz" }.toSet(), File(disco, "paginas").list()!!.toSet())
+            assertEquals("paso $n", b.paginas.values.filter { it.versionContenido > 0 }.map { "${it.id}.json.gz" }.sorted(), hojas(disco))
             for (p in b.paginas.values) {
                 otro.leerPagina(p.id)
                 p.fondo?.let { assertTrue("paso $n", otro.documento(it.documentoId)!!.exists()) }
@@ -377,5 +376,132 @@ class ImportadorPaqueteTest {
         val notas = (1..3).map { n -> Nota("n$n", (1..250).map { Hoja("p$n-$it") }) }.toTypedArray()
         assertTrue(importar(paquete(*notas)).completo)
         assertEquals("dos tandas y la carpeta vacía", antes + 3, almacen.biblioteca.revision)
+    }
+
+    /** Los archivos de hojas en las dos carpetas. Repetida una, saldría dos veces. */
+    private fun hojas(disco: File) = listOf("paginas", "importadas").flatMap { File(disco, it).list().orEmpty().filter { n -> n.endsWith(".json.gz") } }.sorted()
+
+    /** Lo que Android deja al restaurar su copia: todo menos lo que dicen sus reglas. */
+    private fun restaurada(reglas: String): File {
+        val fuera = Regex("path=\"notas/([a-z]+)\"").findAll(File("src/main/res/xml/$reglas.xml").readText()).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("documentos", "imagenes", "importacion", "importadas"), fuera)
+        return File(temporal.root, reglas).also { raiz.copyRecursively(it); fuera.forEach { f -> File(it, f).deleteRecursively() } }
+    }
+
+    @Test
+    fun `lo importado queda fuera de la copia de Android hasta que se cambia`() {
+        importar(paquete(a, b))
+        assertEquals(emptyList<String>(), File(raiz, "paginas").list().orEmpty().toList())
+        assertEquals(setOf("a1.json.gz", "b1.json.gz"), File(raiz, "importadas").list()!!.toSet())
+        escribir("a1", "mio")
+        assertEquals(listOf("a1.json.gz"), File(raiz, "paginas").list()!!.toList())
+        assertEquals(listOf("a1.json.gz", "b1.json.gz"), hojas(raiz))
+        assertEquals(listOf("x", "y", "mio"), almacenDePrueba(raiz).leerTrazos("a1").map { it.id })
+    }
+
+    @Test
+    fun `se apague donde se apague al escribir en una importada, hay una sola hoja y esta completa`() {
+        importar(paquete(a, b))
+        val momentos = ArrayList<File>()
+        almacen.alDarPaso = { momentos += File(temporal.root, "al-escribir${momentos.size}").also { raiz.copyRecursively(it) } }
+        escribir("a1", "mio")
+        assertEquals("cambiar de carpeta, anotar, escribir la hoja y guardar la biblioteca", 4, momentos.size)
+        for ((n, disco) in momentos.withIndex()) {
+            val otro = almacenDePrueba(disco)
+            assertEquals("paso $n", emptyList<String>(), otro.avisos)
+            assertEquals("paso $n", listOf("x", "y") + if (n == 0) emptyList() else listOf("mio"), otro.leerTrazos("a1").map { it.id })
+            assertEquals("paso $n", listOf("a1.json.gz", "b1.json.gz"), hojas(disco))
+            assertEquals("paso $n", 3, otro.biblioteca.paginas.size)
+        }
+    }
+
+    @Test
+    fun `si quedaran dos, manda la que se cambio aqui`() {
+        importar(paquete(a))
+        val vieja = File(raiz, "importadas/a1.json.gz").readBytes()
+        escribir("a1", "mio")
+        File(raiz, "importadas/a1.json.gz").writeBytes(vieja)
+        val otro = almacenDePrueba(raiz)
+        assertEquals(3, otro.leerTrazos("a1").size)
+        importar(paquete(a), en = otro)
+        assertEquals(3, almacenDePrueba(raiz).leerTrazos("a1").size)
+    }
+
+    @Test
+    fun `restaurada en otra tablet, dice lo que falta y el paquete lo repone sin duplicar`() {
+        for (reglas in listOf("copia_de_seguridad", "copia_de_seguridad_antigua")) {
+            raiz.deleteRecursively()
+            val aqui = almacenDePrueba(raiz)
+            val notas = arrayOf(a, b, Nota("c", listOf(Hoja("c1", listOf("q")), Hoja("c2", listOf("r")))))
+            importar(paquete(*notas), en = aqui)
+            aqui.anotar("a1", agregar(trazo("mio", 99)))
+            aqui.consolidar("a1")
+            aqui.cambiarPapel("c1", Papel(TipoPapel.LINEAS)) // cambia la ficha, no el contenido
+            aqui.renombrarCuaderno("importado-b", "Otro nombre")
+
+            val otra = almacenDePrueba(restaurada(reglas))
+            assertEquals(1, otra.avisos.size)
+            assertTrue(otra.avisos.single(), "A 2 cuadernos importados les falta" in otra.avisos.single())
+            assertEquals("lo cambiado sí vuelve", 3, otra.leerTrazos("a1").size)
+            for (id in listOf("b1", "c1", "c2")) {
+                assertThrows(SinContenido::class.java) { otra.leerPagina(id) }
+                assertThrows(SinContenido::class.java) { otra.anotar(id, agregar(trazo("encima", 1))) }
+                assertTrue("al achicar no puede contar como vacía", otra.puedeTenerAlgo(id))
+            }
+            assertThrows(SinContenido::class.java) { otra.moverPagina("c2", "importado-a") }
+
+            var esperan = emptySet<String>()
+            val r = importar(paquete(*notas), object : AvancePaquete { override fun alEmpezar(nuevos: Set<String>) { esperan = nuevos } }, otra)
+            assertTrue(r.toString(), r.completo)
+            assertEquals(listOf(0, 3), listOf(r.nuevos, r.renovadas))
+            assertEquals("Drive no debe subirlos sin permiso", setOf("importado-b", "importado-c"), esperan)
+            val fin = almacenDePrueba(File(temporal.root, reglas))
+            assertEquals(emptyList<String>(), fin.avisos)
+            assertEquals(aqui.biblioteca.paginas.keys, fin.biblioteca.paginas.keys)
+            assertEquals("Otro nombre", fin.biblioteca.cuadernos.getValue("importado-b").nombre)
+            assertEquals("lineas", fin.biblioteca.paginas.getValue("c1").papel?.clave)
+            for (p in aqui.biblioteca.paginas.keys) assertEquals(aqui.leerTrazos(p).map { it.id }, fin.leerTrazos(p).map { it.id })
+        }
+    }
+
+    @Test
+    fun `si se pierde la biblioteca, las importadas vuelven a su cuaderno y el paquete las ordena`() {
+        val notas = arrayOf(Nota("a", listOf(Hoja("a9", listOf("x")), Hoja("a1", listOf("y")), Hoja("a5"))), b)
+        importar(paquete(*notas))
+        val antes = almacen.biblioteca
+        escribir("a1", "mio")
+        File(raiz, "biblioteca.json").delete()
+        File(raiz, "biblioteca.anterior.json").delete()
+        File(raiz, "documentos").deleteRecursively() // para mirar solo las hojas
+        val otro = almacenDePrueba(raiz)
+        assertEquals(setOf("importado-a", "importado-b"), otro.biblioteca.cuadernos.keys)
+        assertEquals(listOf("y", "mio"), otro.leerTrazos("a1").map { it.id })
+        val r = importar(paquete(*notas), en = otro)
+        assertTrue(r.toString(), r.completo)
+        val fin = almacenDePrueba(raiz)
+        assertEquals(emptyList<String>(), fin.avisos)
+        assertEquals(antes.cuadernos, fin.biblioteca.cuadernos)
+        assertEquals(antes.carpetas, fin.biblioteca.carpetas)
+        assertEquals(listOf("a9", "a1", "a5"), fin.biblioteca.paginasDe("importado-a").map { it.id })
+        assertEquals(listOf("y", "mio"), fin.leerTrazos("a1").map { it.id })
+        assertEquals("lo cambiado se sigue copiando a Drive", setOf("importado-b"), fin.biblioteca.intactos(setOf("importado-a", "importado-b")))
+    }
+
+    @Test
+    fun `una importada intacta que vuelve de Drive tampoco va en la copia de Android`() {
+        importar(paquete(a))
+        val datos = File(raiz, "importadas/a1.json.gz").readBytes()
+        val otro = almacenDePrueba(File(temporal.root, "otra"))
+        otro.incorporarBiblioteca(almacen.biblioteca, mapOf("a1" to otro.incorporarPagina("a1", datos)))
+        assertTrue(File(temporal.root, "otra/importadas/a1.json.gz").exists())
+        assertEquals(2, otro.leerTrazos("a1").size)
+    }
+
+    @Test
+    fun `una hoja importada que se mueve a un cuaderno propio va con las propias`() {
+        importar(paquete(a))
+        almacen.moverPagina("a1", almacen.crearCuaderno("Mío").id)
+        assertTrue(File(raiz, "paginas/a1.json.gz").exists())
+        assertEquals(listOf("x", "y"), almacenDePrueba(raiz).leerTrazos("a1").map { it.id })
     }
 }

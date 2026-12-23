@@ -4,4 +4,5 @@
     <exclude domain="file" path="notas/documentos" />
     <exclude domain="file" path="notas/imagenes" />
     <exclude domain="file" path="notas/importacion" />
+    <exclude domain="file" path="notas/importadas" />
 </full-backup-content>

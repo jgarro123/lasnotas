@@ -13,7 +13,7 @@
 |---|---|
 | Se cancela, se cierra la app o el archivo está cortado | Quedan los cuadernos que ya entraron, enteros. El inicio ofrece «Seguir», que salta lo que ya está |
 | Se importa otra vez, o un paquete mayor con los mismos cuadernos | No se duplica nada |
-| El paquete trae una versión más nueva de una hoja que aquí no se tocó | Se cambia. La anterior queda en `conflictos/` |
+| El paquete trae una versión más nueva de una hoja que aquí no se tocó | Se cambia. La anterior queda en `importadas/anteriores/` |
 | Esa hoja se cambió aquí, aunque solo sea su papel o su lugar | No se toca, y se dice |
 | El cuaderno, o su carpeta, está en la papelera | No vuelve, y se dice |
 | Una hoja, una imagen o un PDF está dañado | Ese cuaderno no entra; los demás sí |
@@ -45,7 +45,7 @@ paginas/{id}.json.gz
 
 ## Cómo no se pierde nada
 
-Las hojas esperan en `importacion/`, no en `paginas/`: tras un corte, no parecen hojas perdidas. Los cuadernos completos se guardan por tandas: hasta 20 cuadernos, unas 400 hojas o unos 40 MB, siempre con cuadernos enteros. En cada tanda, con el almacén detenido un instante:
+Las hojas esperan en `importacion/`, no con las demás: tras un corte, no parecen hojas perdidas. Los cuadernos completos se guardan por tandas: hasta 20 cuadernos, unas 400 hojas o unos 40 MB, siempre con cuadernos enteros. En cada tanda, con el almacén detenido un instante:
 
 1. Se vuelve a comparar cada hoja que ya existía, por si se escribió en ella mientras tanto.
 2. Se anota qué hojas se van a poner (`importacion/en-curso`) y se colocan.
@@ -55,13 +55,25 @@ Si se corta entre 2 y 3, al abrir se quitan las hojas anotadas que la biblioteca
 
 Cada hoja se abre con `Formato.leerPagina` antes de aceptarla, y sus trazos se cuentan. Cada original se comprueba con su huella.
 
+## La copia automática de Android
+
+Admite 25 MB en total, y pasarse deja sin copia también las notas propias. Por eso las hojas importadas viven aparte:
+
+- **`importadas/`** guarda las que siguen igual que en el paquete. No va en la copia, como tampoco los PDF, las imágenes y `importacion/`.
+- **Al escribir en una, su archivo pasa antes a `paginas/`,** con un solo cambio de nombre. Nunca hay dos, ni un momento sin ninguna; si las hubiera, manda la de `paginas/`. Lo mismo al moverla a otro cuaderno.
+- Todo lo que lee una hoja pregunta a `AlmacenNotas`, que mira en las dos carpetas.
+
+**Al restaurar en otra tablet** vuelve la lista de cuadernos, con lo cambiado, pero no el contenido de las importadas intactas. No se muestran vacías: al abrir la app se dice cuántos cuadernos están incompletos, y abrir, exportar o mover una de esas hojas explica qué hacer (`SinContenido`). Tampoco se puede escribir en ella. Importar otra vez el paquete repone lo que falta, sin duplicar y sin tocar nombres, papel ni hojas cambiadas.
+
+**Si se pierde la biblioteca**, las hojas importadas vuelven a su mismo cuaderno, aunque sin su nombre. El paquete les devuelve el nombre, la carpeta y el orden.
+
 ## Drive
 
 Un paquete puede pasar de un giga. Lo importado **no se sube hasta tocar «Subir los importados»** en Drive, que dice cuánto ocupa. Mientras tanto, para Drive esos cuadernos no existen: tampoco los menciona la biblioteca que se sube. En cuanto se cambia algo en uno, ese cuaderno se copia entero.
 
 ## Lo que queda por resolver
 
-- **La copia automática de Android** admite 25 MB en total e incluye `notas/paginas`. Con el archivo completo (unos 210 MB en hojas) dejaría de hacerse, también para las notas propias. Arreglarlo pide guardar las hojas importadas en otra carpeta.
+- **La copia de Android, con el tiempo:** cada hoja importada que se cambia pasa a contar en ella. Son pocas a la vez, pero no hay aviso si se llega a 25 MB.
 - **Drive en otra tablet:** lo que siga sin subir no se recupera desde allí. El paquete debe conservarse.
 
 ## Probar en la tablet

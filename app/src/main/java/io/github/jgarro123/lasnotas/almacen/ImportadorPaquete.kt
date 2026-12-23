@@ -10,7 +10,7 @@ interface AvancePaquete {
     /** Se llama a menudo: aquí se espera mientras alguien escribe. True para dejarlo donde va. */
     fun cancelar(): Boolean = false
 
-    /** Ya se sabe qué trae y que cabe; todavía no ha cambiado nada. [nuevos]: los cuadernos que no estaban. */
+    /** Ya se sabe qué trae y que cabe; todavía no ha cambiado nada. [nuevos]: los cuadernos que no estaban o están incompletos. */
     fun alEmpezar(nuevos: Set<String>) = Unit
     fun alAvanzar(bytes: Long, total: Long, cuadernos: Int) = Unit
 
@@ -28,7 +28,7 @@ data class ResumenPaquete(
     val trazosPresentes: Long,
     /** Cuadernos que no estaban antes. */
     val nuevos: Int,
-    /** Hojas que ya se habían importado y ahora traían algo más nuevo. */
+    /** Hojas que ya se habían importado y ahora traían algo más nuevo, o a las que les faltaba el contenido. */
     val renovadas: Int,
     /** Hojas distintas en el paquete que no se tocaron porque aquí se cambiaron. Por cuaderno. */
     val editados: List<String>,
@@ -70,7 +70,7 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
             throw PaqueteRechazado("Falta espacio en la tablet: hacen falta ${faltan / 1_000_000 + 100} MB libres, además del paquete. No se ha cambiado nada.")
         }
         val nuevos = paquete.cuadernos.map { it.cuaderno.id }.filterTo(HashSet()) { it !in antes.cuadernos && it !in enPapelera }
-        avance.alEmpezar(nuevos)
+        avance.alEmpezar(nuevos + almacen.incompletos())
         val interrumpido = try {
             recorrer(zip, paquete, enPapelera)
             null
@@ -167,7 +167,7 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
         when (almacen.compararImportada(ficha, datos)) {
             ComoEsta.IGUAL -> Unit
             ComoEsta.EDITADA -> editados += ficha.cuadernoId
-            ComoEsta.NUEVA, ComoEsta.RENOVAR -> {
+            ComoEsta.NUEVA, ComoEsta.RENOVAR, ComoEsta.REPONER -> {
                 almacen.prepararPagina(ficha.id, datos)
                 tanda.paginas += ficha.id
                 tanda.bytes += datos.size
@@ -244,5 +244,5 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
     }
 }
 
-/** Una hoja del paquete frente a la de aquí. */
-enum class ComoEsta { NUEVA, IGUAL, RENOVAR, EDITADA }
+/** Una hoja del paquete frente a la de aquí. REPONER: aquí está su ficha, pero falta su contenido. */
+enum class ComoEsta { NUEVA, IGUAL, RENOVAR, REPONER, EDITADA }

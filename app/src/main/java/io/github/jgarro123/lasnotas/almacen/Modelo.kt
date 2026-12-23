@@ -26,6 +26,9 @@ internal const val FORMATO_SIN_FONDO = 1
 /** Lo escribió una versión más nueva de la app: se deja intacto, nunca se sobrescribe. */
 class VersionMasNueva(que: String) : Exception("$que es de una versión más nueva de Las notas. Actualiza la app.")
 
+/** Una hoja importada que no vino con la copia de Android. No es un daño: está en el paquete. */
+class SinContenido : Exception("Falta el contenido de esta hoja importada. Toca «Importar notas» en el inicio y elige otra vez el paquete: vuelve sin duplicarse.")
+
 class ArchivoDanado(que: String, causa: Throwable? = null) : Exception("$que está dañado.", causa)
 
 /**

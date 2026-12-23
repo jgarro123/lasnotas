@@ -38,7 +38,8 @@ notas/
   documentos/{sha256}.pdf    los PDF importados, tal como llegaron
   imagenes/{sha256}.jpg      las imágenes insertadas, tal como llegaron (o .png, .webp, .heic…)
   conflictos/                versiones que perdieron al combinar dos copias
-  importacion/               hojas de un paquete aún sin cuaderno: importar-notas.md
+  importadas/{id}.json.gz    hojas de un paquete que nadie ha cambiado: importar-notas.md
+  importacion/               hojas de un paquete aún sin cuaderno
 ```
 
 - **Escritura atómica:** se escribe un archivo al lado y se reemplaza de un golpe. Un apagón deja el archivo anterior o el nuevo, nunca uno a medias.
@@ -300,7 +301,7 @@ Se usa `PdfRenderer`, incluido en Android: no aumenta el tamaño de la app, Andr
 
 - **Drive:** los originales se suben y bajan sin cargarlos en la memoria. Al bajar se comprueba la huella. Solo está probado contra un Drive simulado.
 - **PDF por cuaderno en Drive:** los cuadernos con fondo se omiten hasta que ese PDF sepa dibujarlo (`Sincronizador.pdfDe`).
-- **Copia automática de Android:** admite 25 MB en total, y pasarse dejaría sin copia también las notas. Por eso excluye `notas/documentos`. Al pasar los datos directamente de una tablet a otra con Android 12 o posterior sí van.
+- **Copia automática de Android:** admite 25 MB en total, y pasarse dejaría sin copia también las notas. Por eso excluye `notas/documentos`, `notas/imagenes` y las [hojas importadas sin cambios](importar-notas.md#la-copia-automática-de-android). Al pasar los datos directamente de una tablet a otra con Android 12 o posterior sí van.
 
 ## 12. Tipo de hoja
 

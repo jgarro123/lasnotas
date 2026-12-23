@@ -14,6 +14,7 @@ import java.util.UUID
  * raiz/biblioteca.anterior.json   el guardado previo, por si el actual se daña
  * raiz/paginas/{id}.json.gz       los trazos de una página
  * raiz/paginas/{id}.diario        cambios aún sin pasar al archivo anterior
+ * raiz/importadas/{id}.json.gz    las que llegaron en un paquete y siguen igual; no van en la copia de Android
  * raiz/documentos/{sha256}.pdf    los PDF importados, sin modificar (ver [Documentos])
  * raiz/imagenes/{sha256}.jpg      las imágenes insertadas, sin modificar (o .png, .webp…)
  * raiz/conflictos/                contenidos que perdieron al combinar copias; nunca se borran
@@ -37,11 +38,15 @@ class AlmacenNotas(
     private val archivoBiblioteca = File(raiz, "biblioteca.json")
     private val archivoAnterior = File(raiz, "biblioteca.anterior.json")
     private val carpetaPaginas = File(raiz, "paginas")
+    private val carpetaImportadas = File(raiz, "importadas")
     private val carpetaImportacion = File(raiz, "importacion")
     private val tandaEnCurso = File(carpetaImportacion, "en-curso")
     private val documentos = Documentos(File(raiz, "documentos"), espacioLibre)
 
     private val imagenes = Documentos(File(raiz, "imagenes"), espacioLibre, extension = "", maximo = MAXIMO_IMAGEN)
+
+    /** Para las pruebas: se llama después de cada paso de [incorporarTanda] y de guardar una hoja, donde se podría apagar la tableta. */
+    internal var alDarPaso: () -> Unit = {}
 
     /** Páginas cuyo archivo ya avisa de que tienen objetos: ver [anotar]. */
     private val marcadas = HashSet<String>()
@@ -63,12 +68,13 @@ class AlmacenNotas(
         Formato.identificador(dispositivoId)
         avisos = buildList {
             biblioteca = cargarBiblioteca(this)
-            listOf(raiz, carpetaPaginas).flatMap { it.listFiles().orEmpty().toList() }
+            listOf(raiz, carpetaPaginas, carpetaImportadas).flatMap { it.listFiles().orEmpty().toList() }
                 .filter { it.name.endsWith(TEMPORAL) }.forEach { it.delete() }
             deshacerTanda()
             documentos.ordenar(documentosEnUso(), conservarTodo = bibliotecaDanada)
             addAll(rescatarHuerfanas())
             addAll(revisarDocumentos())
+            avisarSinContenido()?.let(::add)
             terminarPendientes(this)
             // Al final: una imagen recién insertada puede estar mencionada solo en un diario.
             imagenes.ordenar(imagenesEnUso(), conservarTodo = bibliotecaDanada || hayDiariosSinLeer())
@@ -196,6 +202,8 @@ class AlmacenNotas(
         exigirCuaderno(cuadernoId)
         val actual = pagina(id)
         // Conserva su aspecto aunque el cuaderno nuevo tenga otro tipo de hoja.
+        exigirContenido(actual)
+        traer(id) // fuera de su cuaderno ya no se sabría que se puede reponer
         val movida = tocar(actual).copy(cuadernoId = cuadernoId, papel = excepcion(biblioteca.papelDe(actual), cuadernoId))
         guardar(biblioteca.copy(paginas = biblioteca.paginas + colocar(movida, posicion)))
     }
@@ -252,7 +260,9 @@ class AlmacenNotas(
 
     /** Falso solo si es seguro que no hay nada: así no se abre una página de un PDF en la que nunca se escribió. */
     @Synchronized
-    fun puedeTenerAlgo(paginaId: String) = archivoPagina(paginaId).exists() || archivoDiario(paginaId).exists()
+    fun puedeTenerAlgo(paginaId: String) = estaEnDisco(paginaId) || biblioteca.paginas[paginaId]?.let(::sinContenido) == true
+
+    private fun estaEnDisco(paginaId: String) = archivoPagina(paginaId).exists() || archivoDiario(paginaId).exists()
 
     // --- PDF importados ---
 
@@ -339,6 +349,8 @@ class AlmacenNotas(
     } catch (_: ArchivoDanado) {
         false
     } catch (_: VersionMasNueva) {
+        false
+    } catch (_: SinContenido) {
         false
     }
 
@@ -516,6 +528,7 @@ class AlmacenNotas(
     fun compararImportada(nueva: PaginaGuardada, datos: ByteArray): ComoEsta {
         val actual = biblioteca.paginas[nueva.id] ?: return ComoEsta.NUEVA
         val archivo = archivoPagina(nueva.id)
+        if (sinContenido(actual)) return ComoEsta.REPONER
         if (!archivo.exists() && !archivoDiario(nueva.id).exists()) return if (sinCambios(actual, nueva)) ComoEsta.RENOVAR else ComoEsta.EDITADA
         val guardados = archivo.takeIf { it.exists() }?.readBytes()
         if (guardados.contentEquals(datos) && !archivoDiario(nueva.id).exists()) {
@@ -525,8 +538,47 @@ class AlmacenNotas(
         return if (intacta) ComoEsta.RENOVAR else ComoEsta.EDITADA
     }
 
-    /** Toda ficha que se cambia aquí sube de versión, y las de un paquete llegan con la 1. */
-    private fun sinCambios(actual: PaginaGuardada, nueva: PaginaGuardada) = actual.version == 1 && actual.cuadernoId == nueva.cuadernoId
+    /** Toda ficha que se cambia aquí sube de versión. Las de un paquete llegan con la 1 y las rescatadas, con la 0. */
+    private fun sinCambios(actual: PaginaGuardada, nueva: PaginaGuardada) = actual.version <= 1 && actual.cuadernoId == nueva.cuadernoId
+
+    /** La biblioteca dice que tiene algo y no está. Pasa al restaurar la copia de Android, que no lleva las importadas. */
+    private fun sinContenido(p: PaginaGuardada) = p.versionContenido > 0 && p.cuadernoId.startsWith(IMPORTADO) && !estaEnDisco(p.id)
+
+    /** Verla vacía haría creer que se perdió, y escribir en ella impediría reponerla. */
+    private fun exigirContenido(p: PaginaGuardada) {
+        if (sinContenido(p)) throw SinContenido()
+    }
+
+    /** Los cuadernos importados a los que les falta alguna hoja o algún original. */
+    @Synchronized
+    fun incompletos(): Set<String> {
+        val importadas = biblioteca.paginas.values.filter { it.cuadernoId.startsWith(IMPORTADO) }
+        // Cada original se busca una vez, aunque lo usen cientos de hojas.
+        val sinPdf = importadas.mapNotNullTo(HashSet()) { it.fondo?.documentoId }.filterTo(HashSet()) { documento(it) == null }
+        val sinImagen = importadas.flatMapTo(HashSet()) { it.imagenes }.filterTo(HashSet()) { imagen(it) == null }
+        return importadas.filter { p -> sinContenido(p) || p.fondo?.documentoId in sinPdf || p.imagenes.any { it in sinImagen } }
+            .mapTo(HashSet()) { it.cuadernoId }
+    }
+
+    private fun avisarSinContenido(): String? {
+        val cuantos = incompletos().size
+        if (cuantos == 0) return null
+        return (if (cuantos == 1) "A 1 cuaderno importado le falta" else "A $cuantos cuadernos importados les falta") +
+            " su contenido: no va en la copia automática de Android. No está dañado. Toca «Importar notas» y elige otra vez el paquete: vuelve sin duplicarse. " +
+            "Lo que hayas cambiado en ellos sigue aquí."
+    }
+
+    /**
+     * Una hoja importada pasa con las demás antes de escribir en ella, para que entre en la copia de Android. Es un solo
+     * cambio de nombre: nunca hay dos, ni un momento sin ninguna. Si las hubiera, manda la de `paginas/`.
+     */
+    private fun traer(id: String) {
+        if (archivoPropio(id).exists() || !archivoImportada(id).exists()) return
+        mover(archivoImportada(id), archivoPropio(id))
+        alDarPaso()
+        asegurarCarpeta(carpetaPaginas)
+        asegurarCarpeta(carpetaImportadas)
+    }
 
     /** Copia un original del paquete, aún sin nombre definitivo. Null si no es lo que dice ser. */
     internal fun recibirOriginal(ruta: String, entrada: InputStream, avance: AvanceImportacion): Documentos.Copia? {
@@ -550,15 +602,13 @@ class AlmacenNotas(
     /** Todavía no es de ningún cuaderno. La carpeta aparte evita que, tras un corte, parezca una hoja perdida. */
     fun prepararPagina(id: String, datos: ByteArray) = escribirAtomico(preparada(id), datos)
 
-    /** Para las pruebas: se llama después de cada paso de [incorporarTanda], donde se podría apagar la tableta. */
-    internal var alDarPaso: () -> Unit = {}
-
     private fun preparada(id: String) = File(carpetaImportacion, "${Formato.identificador(id)}$PAGINA")
 
     /**
      * Pone en la biblioteca una tanda de cuadernos completos, con una sola escritura, o no pone nada.
      *
-     * @return cuántas hojas que ya estaban se cambiaron por las nuevas. Las anteriores quedan en conflictos/.
+     * @return cuántas hojas que ya estaban se pusieron al día o se repusieron. Las anteriores quedan en
+     * importadas/anteriores: no son de nadie más que del paquete, y no deben llenar la copia de Android.
      */
     @Synchronized
     internal fun incorporarTanda(tanda: ImportadorPaquete.Tanda, carpetas: Map<String, Carpeta>): Int {
@@ -569,26 +619,36 @@ class AlmacenNotas(
         for (c in listas) {
             for (p in c.paginas) {
                 val actual = b.paginas[p.id]
-                val conContenido = p.versionContenido > 0
                 // Se vuelve a mirar: entre que se preparó y ahora se pudo escribir en ella.
-                val cambia = when {
-                    actual == null -> true
-                    conContenido -> p.id in tanda.paginas && compararImportada(p, preparada(p.id).readBytes()) == ComoEsta.RENOVAR
-                    else -> sinCambios(actual, p) && actual.versionContenido == 0 && !puedeTenerAlgo(p.id)
+                val como = if (p.id in tanda.paginas) compararImportada(p, preparada(p.id).readBytes()) else null
+                when {
+                    actual == null -> {
+                        fichas[p.id] = p
+                        if (p.versionContenido > 0) poner += p.id
+                    }
+                    como == ComoEsta.RENOVAR || como == ComoEsta.REPONER -> {
+                        poner += p.id
+                        // Si aquí se cambió su lugar o su papel, eso se queda.
+                        fichas[p.id] = if (sinCambios(actual, p)) p else actual.copy(
+                            versionContenido = maxOf(actual.versionContenido, p.versionContenido), objetos = p.objetos, imagenes = p.imagenes,
+                        )
+                    }
+                    actual.version == 0 && actual.cuadernoId == p.cuadernoId -> fichas[p.id] = p.conLoDe(actual)
+                    p.versionContenido == 0 && sinCambios(actual, p) && actual.versionContenido == 0 && !puedeTenerAlgo(p.id) -> fichas[p.id] = p
                 }
-                if (!cambia) continue
-                if (conContenido) poner += p.id
-                if (p != actual) fichas[p.id] = p
+                if (fichas[p.id] == actual) fichas -= p.id
             }
             fichas += alFinal(c, fichas)
         }
-        val nuevos = listas.map { it.cuaderno }.filter { it.id !in b.cuadernos }
+        val nuevos = listas.map { it.cuaderno }.filter { (b.cuadernos[it.id]?.version ?: 0) == 0 }
         val ruta = nuevos.flatMap { rutaNueva(it.carpetaId, carpetas) }.associateBy { it.id }
         val originales = tanda.originales.filterKeys { nombre -> listas.any { nombre in it.archivos } }
         if (fichas.isEmpty() && poner.isEmpty() && nuevos.isEmpty() && originales.isEmpty()) return 0
 
-        val anteriores = poner.associateWith { id -> archivoPagina(id).takeIf { it.exists() }?.readBytes() }
-        for ((id, datos) in anteriores) if (datos != null) escribirAtomico(File(raiz, "conflictos/$id-${huella(datos).take(12)}.json.gz"), datos)
+        // Casi siempre en importadas/. Una intacta que ya estuviera en paginas/ se cambia allí: es la que manda.
+        val destinos = poner.associateWith { id -> archivoPropio(id).takeIf { it.exists() } ?: archivoImportada(id) }
+        val anteriores = destinos.mapValues { (_, archivo) -> archivo.takeIf { it.exists() }?.readBytes() }
+        for ((id, datos) in anteriores) if (datos != null) escribirAtomico(File(carpetaImportadas, "anteriores/$id-${huella(datos).take(12)}$PAGINA"), datos)
         escribirAtomico(tandaEnCurso, poner.joinToString("\n").toByteArray())
         alDarPaso()
         val estrenados = ArrayList<Pair<Documentos, String>>()
@@ -598,11 +658,12 @@ class AlmacenNotas(
                 if (sitio.archivo(copia.id) == null && sitio.preparar(copia)) estrenados += sitio to copia.id
                 alDarPaso()
             }
-            for (id in poner) {
-                mover(preparada(id), archivoPagina(id))
+            for ((id, destino) in destinos) {
+                mover(preparada(id), destino)
                 alDarPaso()
             }
             asegurarCarpeta(carpetaPaginas)
+            asegurarCarpeta(carpetaImportadas)
             guardar(
                 b.copy(
                     carpetas = b.carpetas + ruta,
@@ -611,7 +672,7 @@ class AlmacenNotas(
                 ),
             )
         } catch (e: Exception) {
-            for ((id, datos) in anteriores) if (datos != null) escribirAtomico(archivoPagina(id), datos) else archivoPagina(id).delete()
+            for ((id, datos) in anteriores) destinos.getValue(id).let { if (datos != null) escribirAtomico(it, datos) else it.delete() }
             estrenados.forEach { (sitio, id) -> sitio.deshacer(id) }
             tandaEnCurso.delete()
             throw e
@@ -630,6 +691,15 @@ class AlmacenNotas(
         conSuMargen -= poner
         marcadas -= poner
         return poner.count { it in b.paginas }
+    }
+
+    /** La ficha del paquete para una hoja que se rescató al perderse la biblioteca, con el contenido que tenga aquí. */
+    private fun PaginaGuardada.conLoDe(rescatada: PaginaGuardada): PaginaGuardada {
+        val intacta = !archivoPropio(id).exists() || Formato.sinTocar(archivoPropio(id).readBytes()) && !archivoDiario(id).exists()
+        return copy(
+            version = if (intacta) 1 else 2, versionContenido = maxOf(rescatada.versionContenido, versionContenido),
+            objetos = rescatada.objetos, imagenes = rescatada.imagenes, papel = rescatada.papel ?: papel, margen = rescatada.margen,
+        )
     }
 
     /** Las hojas que se añadieron aquí a un cuaderno importado van detrás de las que trae el paquete. */
@@ -662,7 +732,7 @@ class AlmacenNotas(
     private fun deshacerTanda() {
         if (tandaEnCurso.exists() && !bibliotecaDanada) {
             tandaEnCurso.readText().split('\n').filter { Formato.esIdentificador(it) && it !in biblioteca.paginas && !archivoDiario(it).exists() }
-                .forEach { archivoPagina(it).delete() }
+                .forEach { archivoImportada(it).delete() }
         }
         carpetaImportacion.deleteRecursively()
     }
@@ -684,6 +754,7 @@ class AlmacenNotas(
     @Synchronized
     fun leerPagina(paginaId: String): ContenidoPagina {
         val ficha = pagina(paginaId)
+        exigirContenido(ficha)
         val guardada = leerContenido(paginaId)
         val operaciones = diario(paginaId).leer().operaciones
         return ContenidoPagina(
@@ -707,6 +778,8 @@ class AlmacenNotas(
     @Synchronized
     fun anotar(paginaId: String, operaciones: List<Operacion>) {
         val ficha = pagina(paginaId)
+        exigirContenido(ficha)
+        if (operaciones.isNotEmpty()) traer(paginaId)
         // El diario no dice sobre qué se escribe. Con el archivo ya creado, si se perdiera la
         // biblioteca antes de consolidar, lo escrito volvería a aparecer encima de su PDF o en su nota.
         if ((ficha.fondo != null || ficha.otroTamano || esEnlazado(ficha.cuadernoId)) && operaciones.isNotEmpty() && !archivoPagina(paginaId).exists()) {
@@ -716,6 +789,7 @@ class AlmacenNotas(
         if (objetos.isNotEmpty() && paginaId !in marcadas) marcar(ficha)
         if (operaciones.isNotEmpty() && !ficha.margen.esNada && conSuMargen[paginaId] != ficha.margen) apuntarMargen(ficha)
         diario(paginaId).anotar(operaciones)
+        alDarPaso()
         objetos.mapNotNull { it.imagen }.distinct().forEach(imagenes::confirmar)
     }
 
@@ -760,6 +834,7 @@ class AlmacenNotas(
         val lectura = diario.leer()
         val anterior = leerContenido(paginaId)
         if (lectura.operaciones.isNotEmpty()) {
+            traer(paginaId)
             val version = maxOf(ficha.versionContenido, anterior?.version ?: 0) + 1
             val trazos = Diario.aplicar(anterior?.trazos.orEmpty(), lectura.operaciones)
             val objetos = Diario.aplicarObjetos(anterior?.objetos.orEmpty(), lectura.operaciones)
@@ -767,8 +842,10 @@ class AlmacenNotas(
                 archivoPagina(paginaId),
                 Formato.pagina(contenido(ficha, version, trazos, objetos)),
             )
+            alDarPaso()
             if (objetos.isEmpty()) marcadas -= paginaId
             cambiarPagina(paginaId) { it.con(objetos).copy(versionContenido = version) }
+            alDarPaso()
         }
         // El diario se quita al final: si algo falla antes, al abrir la app se repite sin daño.
         val archivo = archivoDiario(paginaId)
@@ -811,7 +888,8 @@ class AlmacenNotas(
     fun incorporarPagina(paginaId: String, datos: ByteArray): PaginaCombinada {
         val remota = Formato.leerPagina(datos)
         if (remota.paginaId != paginaId) throw ArchivoDanado("Una página de Drive")
-        val archivo = archivoPagina(paginaId)
+        // Una importada intacta también vuelve de Drive a su carpeta.
+        val archivo = if (Formato.sinTocar(datos)) archivoPagina(paginaId, siNoEsta = archivoImportada(paginaId)) else archivoPropio(paginaId).also { traer(paginaId) }
         val actuales = if (archivo.exists()) archivo.readBytes() else null
         val soloRemota = PaginaCombinada(remota.version, ganoRemota = true, hayConflicto = false, remota.objetos)
         if (actuales == null) {
@@ -866,7 +944,13 @@ class AlmacenNotas(
 
     // --- Interior ---
 
-    private fun archivoPagina(id: String) = File(carpetaPaginas, "${Formato.identificador(id)}$PAGINA")
+    private fun archivoPropio(id: String) = File(carpetaPaginas, "${Formato.identificador(id)}$PAGINA")
+    private fun archivoImportada(id: String) = File(carpetaImportadas, "${Formato.identificador(id)}$PAGINA")
+
+    /** Dónde está una página, en cualquiera de las dos carpetas. Para escribir en ella hay que [traer]la antes. */
+    private fun archivoPagina(id: String, siNoEsta: File = archivoPropio(id)): File =
+        listOf(archivoPropio(id), archivoImportada(id)).firstOrNull { it.exists() } ?: siNoEsta
+
     private fun archivoDiario(id: String) = File(carpetaPaginas, "${Formato.identificador(id)}$DIARIO")
     private fun diario(id: String) = Diario(archivoDiario(id))
     private fun ahora() = reloj().toString()
@@ -895,11 +979,12 @@ class AlmacenNotas(
     /**
      * Páginas con trazos que no están en la biblioteca: van al cuaderno «Recuperadas» o, si se
      * escribieron sobre un PDF, a uno propio con las demás páginas de ese PDF. Las de MI lector
-     * vuelven al suyo, con el mismo id: así las sigue encontrando desde el libro. Sus fichas
-     * llevan versión 0 para que la original gane si aparece en Drive.
+     * vuelven al suyo, con el mismo id: así las sigue encontrando desde el libro. Las importadas, también: al
+     * importar otra vez el paquete recuperan su nombre, su carpeta y su orden. Sus fichas llevan versión 0 para que
+     * la original gane si aparece en Drive o en el paquete.
      */
     private fun rescatarHuerfanas(): List<String> {
-        val ids = carpetaPaginas.list().orEmpty()
+        val ids = listOf(carpetaPaginas, carpetaImportadas).flatMap { it.list().orEmpty().toList() }
             .mapNotNull { n -> listOf(PAGINA, DIARIO).firstOrNull(n::endsWith)?.let(n::removeSuffix) }
             .toSortedSet().filter { it !in biblioteca.paginas }
         if (ids.isEmpty()) return emptyList()
@@ -911,7 +996,7 @@ class AlmacenNotas(
             val version = leido.fold({ it?.version ?: 0 }, { 1 })
             val contenido = leido.getOrNull()
             val papel = contenido?.papel?.takeUnless { it.esBlanca }
-            val enlazado = contenido?.cuadernoId?.takeIf(::esEnlazado)
+            val enlazado = contenido?.cuadernoId?.takeIf(::conSitio)
             val margen = contenido?.margen ?: Margen.NADA
             val fondo = contenido?.fondo
             if (fondo == null) {
@@ -923,7 +1008,8 @@ class AlmacenNotas(
                     }
                     .con(contenido?.objetos.orEmpty())
             }
-            porCompletar += fondo.documentoId
+            // Las demás hojas del PDF de un cuaderno importado las trae su paquete.
+            if (enlazado?.startsWith(IMPORTADO) != true) porCompletar += fondo.documentoId
             PaginaGuardada(
                 id, enlazado ?: cuadernoRecuperado(fondo.documentoId), fondo.pagina, version, momento, version = 0,
                 ancho = contenido.ancho, alto = contenido.alto, fondo = fondo, papel = papel, margen = margen,
@@ -931,21 +1017,27 @@ class AlmacenNotas(
         }
         guardarRecuperadas(paginas, momento)
         val enlazadas = paginas.count { esEnlazado(it.cuadernoId) }
+        val importadas = paginas.count { it.cuadernoId.startsWith(IMPORTADO) }
+        val sueltas = ids.size - enlazadas - importadas
         return buildList {
-            if (enlazadas < ids.size) add("Se recuperaron ${ids.size - enlazadas} páginas sueltas en el cuaderno «Recuperadas».")
+            if (importadas > 0) add("Se recuperaron $importadas hojas de cuadernos importados. Importa otra vez el paquete y volverán a su carpeta, con su nombre y en orden.")
+            if (sueltas > 0) add("Se recuperaron $sueltas páginas sueltas en el cuaderno «Recuperadas».")
             if (enlazadas > 0) add("Se recuperaron $enlazadas páginas de notas de MI lector. Puedes abrirlas desde su libro.")
         }
     }
+
+    /** Su id dice de dónde es: no hace falta mandarla a «Recuperadas». */
+    private fun conSitio(cuadernoId: String) = esEnlazado(cuadernoId) || cuadernoId.startsWith(IMPORTADO)
 
     private fun cuadernoRecuperado(documentoId: String) = "recuperado-${documentoId.take(16)}"
 
     private fun guardarRecuperadas(paginas: List<PaginaGuardada>, momento: String) {
         val cuadernos = paginas.map { it.cuadernoId }.distinct().associateWith { id ->
             val actual = biblioteca.cuadernos[id]
-            if (actual != null && esEnlazado(id) && biblioteca.visible(actual)) return@associateWith actual
+            if (actual != null && conSitio(id) && biblioteca.visible(actual)) return@associateWith actual
             actual?.copy(borradoEn = null, carpetaId = null) ?: Cuaderno(
                 id,
-                if (id == RECUPERADAS) "Recuperadas" else if (esEnlazado(id)) "Nota de MI lector recuperada" else "PDF recuperado",
+                if (id == RECUPERADAS) "Recuperadas" else if (esEnlazado(id)) "Nota de MI lector recuperada" else if (conSitio(id)) "Cuaderno importado recuperado" else "PDF recuperado",
                 null, momento, version = 0,
             )
         }
