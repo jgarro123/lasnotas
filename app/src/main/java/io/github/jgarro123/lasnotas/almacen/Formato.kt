@@ -26,9 +26,9 @@ object Formato {
         .put("tipo", "biblioteca")
         .put("dispositivoId", dispositivoId)
         .put("revision", b.revision)
-        .put("carpetas", lista(b.carpetas.values) { ficha(it).put("nombre", it.nombre).putOpt("carpetaId", it.carpetaId) })
+        .put("carpetas", lista(b.carpetas.values) { ficha(it).put("nombre", it.nombre).putOpt("carpetaId", it.carpetaId).putOpt("imagen", it.imagen) })
         .put("cuadernos", lista(b.cuadernos.values) {
-            ficha(it).put("nombre", it.nombre).putOpt("carpetaId", it.carpetaId).putOpt("papel", it.papel?.let(::papel))
+            ficha(it).put("nombre", it.nombre).putOpt("carpetaId", it.carpetaId).putOpt("papel", it.papel?.let(::papel)).putOpt("imagen", it.imagen)
         })
         .put("paginas", lista(b.paginas.values) {
             ficha(it).put("cuadernoId", it.cuadernoId).put("orden", it.orden).put("versionContenido", it.versionContenido)
@@ -48,13 +48,13 @@ object Formato {
                 json.getJSONArray("carpetas").objetos {
                     Carpeta(
                         id(it), it.getString("nombre"), carpetaId(it), it.getString("creadoEn"),
-                        it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"),
+                        it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), leerImagen(it),
                     )
                 }.associateBy { it.id },
                 json.getJSONArray("cuadernos").objetos {
                     Cuaderno(
                         id(it), it.getString("nombre"), carpetaId(it), it.getString("creadoEn"),
-                        it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), leerPapel(it),
+                        it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), leerPapel(it), leerImagen(it),
                     )
                 }.associateBy { it.id },
                 json.getJSONArray("paginas").objetos {
@@ -215,6 +215,9 @@ object Formato {
         val lista = j.optJSONArray("objetos") ?: return emptyList()
         return (0 until lista.length()).mapNotNull { i -> lista.optJSONObject(i)?.let { Objeto(it.toString()) } }
     }
+
+    /** La elegida para una carpeta o un cuaderno. Es un adorno: si no se entiende, se ve la de siempre. */
+    private fun leerImagen(j: JSONObject): String? = j.optString("imagen").takeIf(Imagen::esNombre)
 
     private fun leerImagenes(j: JSONObject): List<String> {
         val lista = j.optJSONArray("imagenes") ?: return emptyList()

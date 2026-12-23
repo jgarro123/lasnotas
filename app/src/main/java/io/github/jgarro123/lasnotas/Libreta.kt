@@ -42,6 +42,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     val importacion = ImportacionPdf(app)
     val insercion = InsercionImagen(app)
+    val eleccion = EleccionImagen(app)
 
     // --- Notas de MI lector ---
 
