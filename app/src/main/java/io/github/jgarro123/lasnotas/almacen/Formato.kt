@@ -287,11 +287,14 @@ object Formato {
 
     /** El de una hoja sin PDF. Si falta o no se entiende, es la de siempre: nunca impide abrir la biblioteca. */
     private fun conTamano(ficha: PaginaGuardada, j: JSONObject): PaginaGuardada {
-        fun lado(clave: String) = j.optDouble(clave).toFloat().takeIf { it > 0 && it <= LADO_MAXIMO }
+        fun lado(clave: String) = j.optDouble(clave).toFloat().takeIf(::sirveDeLado)
         return ficha.copy(ancho = lado("ancho") ?: return ficha, alto = lado("alto") ?: return ficha)
     }
 
-    /** Cien hojas de largo. Más que eso es un archivo dañado, y llenaría la memoria de guías. */
+    /** Para una hoja sin PDF, venga de la biblioteca o de un archivo suelto. */
+    internal fun sirveDeLado(v: Float) = v > 0 && v <= LADO_MAXIMO
+
+    /** Cien hojas de largo. Más que eso es un archivo dañado. */
     private const val LADO_MAXIMO = 141_400f
 
     private fun medida(j: JSONObject, clave: String) =

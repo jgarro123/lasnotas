@@ -917,7 +917,10 @@ class AlmacenNotas(
             if (fondo == null) {
                 val cuaderno = enlazado ?: RECUPERADAS
                 return@mapIndexed PaginaGuardada(id, cuaderno, (desde[cuaderno] ?: 0) + i, version, momento, version = 0, papel = papel, margen = margen)
-                    .copy(ancho = contenido?.ancho ?: 1000f, alto = contenido?.alto ?: 1414f)
+                    .let { p ->
+                        val sirve = contenido != null && Formato.sirveDeLado(contenido.ancho) && Formato.sirveDeLado(contenido.alto)
+                        if (sirve) p.copy(ancho = contenido.ancho, alto = contenido.alto) else p
+                    }
                     .con(contenido?.objetos.orEmpty())
             }
             porCompletar += fondo.documentoId

@@ -108,7 +108,7 @@ private fun EscritorPdf.pagina(
         try {
             val comprimida = DeflaterOutputStream(salida, compresor)
             // En un PDF la altura crece hacia arriba: se voltea para usar las coordenadas de la página.
-            val escala = decimal(PUNTOS_POR_UNIDAD)
+            val escala = decimal(PUNTOS_POR_UNIDAD * reduccion(zona))
             comprimida.texto("$escala 0 0 -$escala 0 ${decimal(alto)} cm\n")
             // Si la hoja creció por la izquierda o por arriba, su 0,0 no está en la esquina del papel.
             if (zona.izquierda != 0f || zona.arriba != 0f) comprimida.texto("1 0 0 1 ${0f - zona.izquierda} ${0f - zona.arriba} cm\n")
@@ -194,10 +194,13 @@ private fun StringBuilder.color(argb: Int) = apply {
     for (canal in listOf(16, 8, 0)) append(decimal((argb ushr canal and 0xFF) / 255.0)).append(' ')
 }
 
+/** Muchos lectores no abren páginas de más de 14.400 puntos, unos cinco metros: una más larga sale entera, pero más pequeña. */
+private fun reduccion(zona: Limites) = minOf(1.0, 14_400 / (maxOf(zona.ancho, zona.alto) * PUNTOS_POR_UNIDAD))
+
 /** El tamaño en puntos. La página de 1000 x 1414 es un A4 al que le falta una décima de milímetro: se completa. */
 private fun medidas(pagina: ContenidoPagina): Pair<Double, Double> {
-    val ancho = pagina.zona.ancho * PUNTOS_POR_UNIDAD
-    val alto = pagina.zona.alto * PUNTOS_POR_UNIDAD
+    val ancho = pagina.zona.ancho * PUNTOS_POR_UNIDAD * reduccion(pagina.zona)
+    val alto = pagina.zona.alto * PUNTOS_POR_UNIDAD * reduccion(pagina.zona)
     fun es(a: Double, b: Double) = abs(ancho - a) < 0.5 && abs(alto - b) < 0.5
     return when {
         es(A4_CORTO, A4_LARGO) -> A4_CORTO to A4_LARGO
