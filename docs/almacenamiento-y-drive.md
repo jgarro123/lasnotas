@@ -38,6 +38,7 @@ notas/
   documentos/{sha256}.pdf    los PDF importados, tal como llegaron
   imagenes/{sha256}.jpg      las imágenes insertadas, tal como llegaron (o .png, .webp, .heic…)
   conflictos/                versiones que perdieron al combinar dos copias
+  importacion/               hojas de un paquete aún sin cuaderno: importar-notas.md
 ```
 
 - **Escritura atómica:** se escribe un archivo al lado y se reemplaza de un golpe. Un apagón deja el archivo anterior o el nuevo, nunca uno a medias.

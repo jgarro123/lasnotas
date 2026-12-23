@@ -112,6 +112,21 @@ object Formato {
         )
     }
 
+    /**
+     * La marca de una página que llegó en un paquete y sigue igual. Va al principio del archivo, y se pierde sola la
+     * primera vez que esta app lo vuelve a escribir: así se sabe si se puede cambiar por una más nueva.
+     */
+    fun sinTocar(datos: ByteArray): Boolean = try {
+        val inicio = ByteArray(200)
+        var n = 0
+        GZIPInputStream(datos.inputStream()).use {
+            while (n < inicio.size) n += it.read(inicio, n, inicio.size - n).takeIf { leidos -> leidos > 0 } ?: break
+        }
+        "\"importada\":true" in String(inicio, 0, n, Charsets.ISO_8859_1).substringBefore("\"trazos\"")
+    } catch (_: IOException) {
+        false
+    }
+
     fun trazo(t: TrazoGuardado): JSONObject = JSONObject()
         .put("id", t.id)
         .put("orden", t.orden)

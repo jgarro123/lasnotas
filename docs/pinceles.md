@@ -63,6 +63,12 @@ Se calcula en `Grano.kt`: ruido suave en dos tamaños más ruido fino, siempre i
 
 La presión y la inclinación del grafito cambian la opacidad punto a punto solo en Android 14 o posterior. En versiones anteriores, `androidx.ink` lo dibuja con opacidad uniforme; el grano sí se ve.
 
+## Letra más fina que la de la barra
+
+Los trazos traídos de otra app pueden ser más finos que el mínimo de su pincel. Llevan `"fino": true` junto al grosor, y entonces se aceptan desde 0,05. La marca va dentro del pincel guardado: copiar, cambiar de color o de tamaño la conservan. Sin ella manda el mínimo de siempre, porque lo que ya se achicó con el lazo no debe cambiar de aspecto.
+
+En ellos la tinta se calcula con más detalle (`detalle`): 1/20 del grosor en lugar de 0,05. Desde 1 unidad no cambia nada. **Falta verlo en la tablet** y medir una hoja llena: más detalle son más triángulos.
+
 ## SVG y PDF
 
 El contorno es el exacto; el relleno es liso:

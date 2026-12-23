@@ -138,6 +138,18 @@ data class Biblioteca(
     fun paginasDe(cuadernoId: String) = paginas.values
         .filter { it.cuadernoId == cuadernoId && it.borradoEn == null }.sortedWith(compareBy({ it.orden }, { it.id }))
 
+    /** Sin los de [cuadernos] que siguen tal como llegaron. Al cambiar algo en uno, su ficha o la de su hoja sube de versión. */
+    fun sinIntactos(cuadernos: Set<String>): Biblioteca {
+        val fuera = intactos(cuadernos)
+        return if (fuera.isEmpty()) this else copy(cuadernos = this.cuadernos - fuera, paginas = paginas.filterValues { it.cuadernoId !in fuera })
+    }
+
+    fun intactos(cuadernos: Set<String>): Set<String> {
+        if (cuadernos.isEmpty()) return cuadernos
+        val cambiados = paginas.values.filter { it.version > 1 }.mapTo(HashSet()) { it.cuadernoId }
+        return this.cuadernos.values.filter { it.id in cuadernos && it.version == 1 && it.id !in cambiados }.mapTo(HashSet()) { it.id }
+    }
+
     fun papelDe(pagina: PaginaGuardada): Papel = pagina.papel ?: cuadernos[pagina.cuadernoId]?.papel ?: Papel.BLANCA
 
     /** Todas las que usa algo, también desde la papelera: ninguna de estas sobra. */

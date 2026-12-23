@@ -106,7 +106,8 @@ internal class Documentos(
     /** Un PDF ya copiado y a salvo en el disco, todavía sin su nombre definitivo. */
     class Copia(val archivo: File, val id: String)
 
-    fun hayEspacio() = espacioLibre() >= RESERVA
+    /** Para [bytes] más, y que aún quede sitio para lo que se escriba. */
+    fun hayEspacio(bytes: Long = 0) = espacioLibre() - RESERVA >= bytes
 
     fun archivo(id: String): File? = listOf(definitivo(id), pendiente(id)).firstOrNull { it.exists() }
 

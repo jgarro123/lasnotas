@@ -1,9 +1,14 @@
 package io.github.jgarro123.lasnotas.sincronizacion
 
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
+import io.github.jgarro123.lasnotas.almacen.Biblioteca
+import io.github.jgarro123.lasnotas.almacen.ContenidoPagina
+import io.github.jgarro123.lasnotas.almacen.Cuaderno
+import io.github.jgarro123.lasnotas.almacen.FECHA
 import io.github.jgarro123.lasnotas.almacen.Formato
 import io.github.jgarro123.lasnotas.almacen.HORIZONTAL
 import io.github.jgarro123.lasnotas.almacen.Margen
+import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.TipoPapel
 import io.github.jgarro123.lasnotas.almacen.VERTICAL
@@ -34,10 +39,11 @@ class SincronizadorTest {
         val almacen: AlmacenNotas = almacenDePrueba(File(temporal.root, "$nombre/notas"), nombre, nombre)
         val archivoEstado = File(temporal.root, "$nombre/sync.json")
         var puedeSeguir = true
+        var retenidos = emptySet<String>()
 
         /** Cada ciclo abre todo de nuevo, como si la app se hubiera reiniciado. */
         fun sincronizador(dibujo: Int = 1) =
-            Sincronizador(almacen, remoto, archivoEstado, versionDibujo = dibujo, puedeSeguir = { puedeSeguir })
+            Sincronizador(almacen, remoto, archivoEstado, versionDibujo = dibujo, puedeSeguir = { puedeSeguir }, retenidos = { retenidos })
         fun sincronizar() = sincronizador().sincronizar()
 
         fun escribir(paginaId: String, vararg ids: String) {
@@ -63,6 +69,41 @@ class SincronizadorTest {
         assertEquals(listOf("x", "y"), trazosRemotos(p))
         assertEquals(a.almacen.biblioteca, remota().biblioteca)
         assertEquals(Resultado.Terminado(0, emptyList()), a.sincronizar())
+    }
+
+    @Test
+    fun `lo importado espera permiso, salvo que se cambie`() {
+        val mia = a.paginaCon("x")
+        val quieta = comoLlega("quieta")
+        val tocada = comoLlega("tocada")
+        fun cuaderno(p: String) = a.almacen.biblioteca.paginas.getValue(p).cuadernoId
+        a.retenidos = setOf(cuaderno(quieta), cuaderno(tocada))
+        a.sincronizar()
+        assertEquals(setOf(mia), remota().biblioteca.paginas.keys)
+        assertEquals(setOf(cuaderno(mia)), remota().biblioteca.cuadernos.keys)
+        assertTrue(remoto.subidas.none { quieta in it || tocada in it })
+
+        a.escribir(tocada, "nuevo")
+        a.sincronizar()
+        assertEquals(setOf(mia, tocada), remota().biblioteca.paginas.keys)
+        assertTrue(remoto.subidas.none { quieta in it })
+
+        a.retenidos = emptySet()
+        a.sincronizar()
+        assertEquals(a.almacen.biblioteca, remota().biblioteca)
+        assertEquals(listOf("t-quieta"), trazosRemotos(quieta))
+        assertEquals(Resultado.Terminado(0, emptyList()), a.sincronizar())
+    }
+
+    /** Un cuaderno con una hoja, tal como lo deja un paquete: con la versión 1. */
+    private fun comoLlega(p: String): String {
+        val datos = Formato.pagina(ContenidoPagina(p, "importado-$p", 1, FECHA, listOf(trazo("t-$p"))))
+        val contenido = mapOf(p to a.almacen.incorporarPagina(p, datos))
+        val cuaderno = Cuaderno("importado-$p", p, null, FECHA)
+        a.almacen.incorporarBiblioteca(
+            Biblioteca(cuadernos = mapOf(cuaderno.id to cuaderno), paginas = mapOf(p to PaginaGuardada(p, cuaderno.id, 0, 1, FECHA))), contenido,
+        )
+        return p
     }
 
     @Test
