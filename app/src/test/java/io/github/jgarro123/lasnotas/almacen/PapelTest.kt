@@ -299,4 +299,41 @@ class PapelTest {
         assertEquals(Papel.BLANCO, pagina.colorHoja)
         assertEquals(1, piezasDe(pagina).size)
     }
+
+    private fun Papel.guias(ancho: Float, alto: Float, m: Margen = Margen.NADA) = lineas(ancho, alto, m).size / 4 + puntos(ancho, alto, m).size / 2
+
+    @Test
+    fun `por grande que sea la hoja las guias tienen un tope`() {
+        val lado = 141_400f
+        val doble = Margen(2 * lado, 2 * lado, 2 * lado, 2 * lado)
+        for (tipo in listOf(TipoPapel.PUNTOS, TipoPapel.LINEAS, TipoPapel.CUADRICULA)) for (paso in listOf(10f, 24f, 34f)) {
+            val papel = Papel(tipo, paso)
+            for ((ancho, alto, m) in listOf(Triple(lado, lado, doble), Triple(1000f, lado, Margen.NADA), Triple(1000f, 1414f, Margen(2000f, 2828f, 2000f, 2828f)))) {
+                val n = papel.guias(ancho, alto, m)
+                assertTrue("$tipo cada $paso en $ancho x $alto: $n", n in 1..Papel.GUIAS)
+            }
+            assertEquals("solo cambia cómo se dibuja", paso, papel.separacion, 0f)
+        }
+    }
+
+    @Test
+    fun `en un A4 y en lo mas grande que se puede elegir salen todas`() {
+        val cada10 = Papel(TipoPapel.PUNTOS, 10f)
+        cada10.guias(1000f, 1414f).let { assertTrue("$it", it in 13_900..14_200) }
+        val tope = cada10.guias(1000f, 1414f, Margen(izquierda = 1000f, derecha = 1000f, abajo = 586f))
+        assertTrue("$tope", tope in 59_000..60_000)
+        val alTope = Papel(TipoPapel.CUADRICULA, 10f).lineas(1000f, 1414f, Margen(derecha = 1000f, abajo = 1414f)).toList().chunked(4)
+        assertEquals("ninguna se salta", 10f, alTope.map { it[1] }.distinct().sorted().filter { it > 0 }.zipWithNext { a, b -> b - a }.max(), 0.01f)
+    }
+
+    @Test
+    fun `las que quedan caen sobre las de verdad`() {
+        val largo = 60_000f
+        val puntos = Papel(TipoPapel.PUNTOS, 10f).puntos(1000f, largo).toList().chunked(2)
+        val xs = puntos.map { it[0] }.distinct().sorted()
+        val paso = xs[1] - xs[0]
+        assertTrue("$paso", paso > 10f && paso % 10f == 0f)
+        val deVerdad = Papel(TipoPapel.PUNTOS, 10f).puntos(1000f, 1414f).toList().chunked(2).map { it[0] }.toSet()
+        assertTrue(xs.all { x -> deVerdad.any { kotlin.math.abs(it - x) < 0.01f } })
+    }
 }

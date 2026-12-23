@@ -427,6 +427,8 @@ Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo 
 - Está en la ficha de la página: cambiar un cuaderno entero es una sola escritura y no abre sus páginas. Manda la biblioteca.
 - El archivo de la página lleva una copia. Se pone al día **antes de anotar lo primero** que se escribe tras ampliar: si se pierde la biblioteca, lo escrito en la extensión sigue dentro de la hoja.
 - Tope **al elegir**: cada lado, una vez el original; en total, 6.000.000 de unidades cuadradas (unas 4,2 hojas A4). **Al leer** se respeta lo que pase de ahí, hasta dos veces por lado: se ve entero, se puede achicar y nunca se recorta solo. Más que eso solo puede ser un archivo dañado, y lo guardado no se toca.
+- **Las guías tienen un tope de 60.000 por hoja.** En una enorme se dibuja una de cada dos, de cada tres… siempre sobre las de verdad. Es solo cómo se ve: `separacion` no cambia. En un A4 y en lo más grande que se puede elegir salen todas.
+- Al exportar a PDF, una hoja de más de 14.400 puntos de largo (unas 24.200 unidades) sale entera pero reducida: muchos lectores no abren páginas mayores.
 - La app aún no crea hojas sin PDF de otro tamaño, pero las lee, las guarda y las rescata. Un tamaño ilegible, o de más de 141.400 unidades, se toma como el de siempre.
 - **Achicar nunca esconde nada:** cada página se queda, como poco, con lo que haga falta para lo escrito. En un cuaderno entero se abren antes solo las que pueden tener algo; una que no se puede leer no cambia.
 - Cambiar el tamaño de una página entra en su «Deshacer». El de todo el cuaderno se deshace desde su panel, mientras siga abierto.

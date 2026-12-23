@@ -3,6 +3,7 @@ package io.github.jgarro123.lasnotas.almacen
 import io.github.jgarro123.lasnotas.contraste
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 enum class TipoPapel(val clave: String, val nombre: String) {
     BLANCA("blanca", "Blanca"),
@@ -66,6 +67,7 @@ data class Papel(
      */
     fun lineas(ancho: Float, alto: Float, margen: Margen = Margen.NADA, soloExtension: Boolean = false): FloatArray {
         val zona = margen.zona(ancho, alto)
+        val paso = aligerado((zona.ancho + zona.alto) / paso)
         val salida = ArrayList<Float>()
         fun horizontal(y: Float) {
             if (!soloExtension || y < 0 || y > alto) return Unit.also { salida += listOf(zona.izquierda, y, zona.derecha, y) }
@@ -79,11 +81,11 @@ data class Papel(
         }
         when (tipo) {
             // El margen de arriba deja sitio para un título, como en un cuaderno. Si se amplió por arriba, siguen hasta el borde.
-            TipoPapel.LINEAS -> generateSequence(if (margen.arriba > 0) primera(0f, zona.arriba) else paso * 2) { it + paso }
-                .takeWhile { it < zona.abajo - paso / 2 }.forEach(::horizontal)
+            TipoPapel.LINEAS -> generateSequence(if (margen.arriba > 0) primera(0f, zona.arriba, paso) else this.paso * 2) { it + paso }
+                .takeWhile { it < zona.abajo - this.paso / 2 }.forEach(::horizontal)
             TipoPapel.CUADRICULA -> {
-                posiciones(alto, zona.arriba, zona.abajo).forEach(::horizontal)
-                posiciones(ancho, zona.izquierda, zona.derecha).forEach(::vertical)
+                posiciones(alto, zona.arriba, zona.abajo, paso).forEach(::horizontal)
+                posiciones(ancho, zona.izquierda, zona.derecha, paso).forEach(::vertical)
             }
             TipoPapel.PUNTOS, TipoPapel.BLANCA -> Unit
         }
@@ -94,8 +96,11 @@ data class Papel(
     fun puntos(ancho: Float, alto: Float, margen: Margen = Margen.NADA, soloExtension: Boolean = false): FloatArray {
         if (tipo != TipoPapel.PUNTOS) return FloatArray(0)
         val zona = margen.zona(ancho, alto)
-        val columnas = posiciones(ancho, zona.izquierda, zona.derecha)
-        val filas = posiciones(alto, zona.arriba, zona.abajo)
+        // Al aligerar crece en las dos direcciones a la vez: por eso la raíz.
+        val veces = sqrt(zona.ancho.toDouble() / paso * zona.alto / paso / GUIAS)
+        val paso = paso * veces.enteroDeArriba()
+        val columnas = posiciones(ancho, zona.izquierda, zona.derecha, paso)
+        val filas = posiciones(alto, zona.arriba, zona.abajo, paso)
         // Pueden ser decenas de miles: sin una lista de por medio.
         val salida = FloatArray(filas.size * columnas.size * 2)
         var n = 0
@@ -111,13 +116,24 @@ data class Papel(
      * Repartidas con el mismo margen a ambos lados del original, que mide [largo], y sin tocar el borde de la
      * hoja, que va de [desde] a [hasta].
      */
-    private fun posiciones(largo: Float, desde: Float, hasta: Float): List<Float> =
-        generateSequence(primera((largo % paso) / 2, desde)) { it + paso }.takeWhile { it < hasta - 0.5f }.toList()
+    private fun posiciones(largo: Float, desde: Float, hasta: Float, paso: Float): List<Float> =
+        generateSequence(primera((largo % this.paso) / 2, desde, paso)) { it + paso }.takeWhile { it < hasta - 0.5f }.toList()
 
     /** La primera guía que no toca el borde, siguiendo el ritmo de [alguna]. */
-    private fun primera(alguna: Float, desde: Float): Float = alguna + paso * ceil((desde + 1 - alguna) / paso)
+    private fun primera(alguna: Float, desde: Float, paso: Float): Float = alguna + paso * ceil((desde + 1 - alguna) / paso)
+
+    /**
+     * Una hoja enorme con las guías muy juntas tendría millones, y llenaría la memoria. Entonces se dibuja una de cada
+     * dos, de cada tres… las que hagan falta, siempre sobre las de verdad. Es solo cómo se ve: [separacion] no cambia. En
+     * un A4, y en lo más grande que se puede elegir, salen todas.
+     */
+    private fun aligerado(cuantas: Float) = paso * (cuantas.toDouble() / GUIAS).enteroDeArriba()
+
+    private fun Double.enteroDeArriba() = ceil(this - 0.001).coerceAtLeast(1.0).toFloat()
 
     companion object {
+        /** Lo más que se dibuja en una hoja: los puntos cada 10 unidades de la más grande que se puede elegir. */
+        const val GUIAS = 60_000
         const val SEPARACION = 34f
         const val COLOR = 0xFFC5CBD3.toInt()
         const val BLANCO = -1

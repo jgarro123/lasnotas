@@ -196,4 +196,13 @@ class PdfCuadernoTest {
         pasos.map(dibujo::indexOf).also { assertTrue("$it", it.all { i -> i >= 0 } && it == it.sorted()) }
         assertFalse("sin ampliar no se añade nada", "1 0 0 1 " in dibujos(crearPdf(sequenceOf(pagina()), ContornoSimple)).single())
     }
+
+    @Test
+    fun `una hoja larguisima cabe en lo que admiten los lectores, sin deformarse`() {
+        val pdf = crearPdf(sequenceOf(pagina(alto = 100_000f), pagina(alto = 24_000f)), ContornoSimple)
+        val (larga, justa) = medidas(pdf)
+        assertEquals("144" to "14400", larga)
+        assertEquals("esta no se toca", "595.2756", justa.first)
+        assertTrue("0.144 0 0 -0.144 0 14400 cm" in dibujos(pdf)[0])
+    }
 }

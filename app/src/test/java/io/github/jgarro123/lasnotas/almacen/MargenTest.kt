@@ -250,4 +250,17 @@ class MargenTest {
             assertEquals("$ancho x $alto", 1000f to 1414f, almacen.leerPagina(p).run { this.ancho to this.alto })
         }
     }
+
+    @Test fun `una huerfana con un tamano absurdo se rescata con el de siempre`() {
+        val p = hoja()
+        almacen.anotar(p, agregar(trazo("a")))
+        almacen.consolidar(p)
+        val json = JSONObject(String(Formato.descomprimir(archivo(p).readBytes()))).put("ancho", 1e12).put("alto", 1e12)
+        archivo(p).writeBytes(Formato.comprimir(json.toString().toByteArray()))
+        raiz.listFiles()!!.filter { it.name.startsWith("biblioteca") }.forEach { it.delete() }
+        reabrir()
+        val leida = almacen.leerPagina(p)
+        assertEquals(1000f to 1414f, leida.ancho to leida.alto)
+        assertEquals(listOf("a"), leida.trazos.map { it.id })
+    }
 }
