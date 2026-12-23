@@ -36,7 +36,7 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 `Tema.kt` tiene todos los de las barras: blanco o casi negro, y esmeralda `#048464` para lo elegido dentro de los paneles, nunca en la barra ni en la nube: al lado de una tinta parece otra tinta. El vino `#4C042C` es solo para MI lector. Alrededor de la hoja va un gris neutro (`#222222` en oscuro, `#ECECEC` en claro): Juan rechazó el verde.
 
 - Botones de 48 dp. Lo elegido se nota sin color: el pincel y el borrador asoman 8 dp más; las demás herramientas llevan un aro del color de los iconos, como el color elegido en la paleta. Juan rechazó la raya verde.
-- En la nube, el pincel elegido lleva abajo su grosor (`Medida`), igual que en el panel y sobre el color de su tinta. Plegada lleva el actual. Si se escribe con uno que no está en la nube, el número sale en el asa. Con `MEDIDA_EN_TODOS`, en `Nube.kt`, lo llevan todos.
+- En la nube, cada pincel lleva abajo su grosor (`Medida`), igual que en el panel y sobre el color de su tinta. Plegada lleva el actual. Si se escribe con uno que no está en la nube, el número sale en el asa. Juan lo prefirió en todos y no solo en el elegido: distingue dos del mismo tipo.
 - Paneles con esquinas de 22 dp y seis colores por fila.
 - Iconos propios de línea fina en `Iconos.kt`, sobre una cuadrícula de 24.
 - Todo botón tiene nombre para el lector de pantalla.

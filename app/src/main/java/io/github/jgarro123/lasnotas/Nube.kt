@@ -40,9 +40,6 @@ fun Pagina.cambiarFavoritos(cambio: AjustesFavoritos.() -> AjustesFavoritos) {
 /** Lo que mide la nube a lo estrecho. */
 private val GRUESO = 54.dp
 
-/** El número del grosor: solo en el pincel elegido o, si es true, en todos los de la nube. */
-private const val MEDIDA_EN_TODOS = false
-
 /**
  * La nube: lo que el usuario marcó con la estrella, a un toque, flotando sobre la hoja. Aquí no se configura
  * nada. El asa va siempre primero: [VistaFavoritos] cuenta con eso para arrastrarla. Solo se recompone al
@@ -93,7 +90,7 @@ fun Nube(mando: Mando) {
                 // Uno propio se llama como quiso el usuario, sin su grosor.
                 val completo = if (nombre.endsWith(medida)) nombre else "$nombre, grosor $medida"
                 BotonInstrumento(
-                    favorito.tipo, favorito.color, completo, elegido, giro, GRUESO, medida = medida.takeIf { elegido || MEDIDA_EN_TODOS },
+                    favorito.tipo, favorito.color, completo, elegido, giro, GRUESO, medida = medida,
                 ) { mando.usar(favorito) }
             }
             is Tinta -> Muestra(nombre, favorito.color, elegida = false) { mando.usar(favorito) }
