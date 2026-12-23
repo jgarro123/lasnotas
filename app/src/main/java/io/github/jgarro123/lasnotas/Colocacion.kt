@@ -72,6 +72,14 @@ class Colocacion {
     /** El punto de la hoja activa que hay bajo ese píxel. */
     fun aPagina(x: Float, y: Float) = Punto((x - origenX) / escala, (y - origenY) / escala)
 
+    /** Qué hoja hay bajo ese píxel, sea o no la activa, y en qué punto suyo. Null si es la mesa. */
+    fun hojaEn(x: Float, y: Float): Pair<Int, Punto>? {
+        if (indice < 0 || ancho == 0) return null
+        val i = tira.en(enTira(y))
+        val punto = Punto((x - origenX) / escalaDe(i), ((y - origenDe(i)) / escalaDe(i)).toFloat())
+        return (i to punto).takeIf { tira.hojas[i].run { margen.zona(ancho, alto) }.contiene(punto.x, punto.y) }
+    }
+
     // --- Encuadrar y ampliar ---
 
     /** Con qué aumento cabe a lo ancho la hoja activa, con lo ampliado. */

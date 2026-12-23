@@ -173,4 +173,32 @@ class MargenTest {
         assertEquals("lo que ya mide cuenta como suyo", 1f, Margen(derecha = 1000f).tope(Lado.DERECHA, 1000f, 1414f), 0f)
         assertEquals("un original enorme se queda como está", 0f, Margen.NADA.tope(Lado.ABAJO, 1000f, 9000f), 0f)
     }
+
+    @Test fun `insertar un PDF en medio conserva los margenes, tambien el de una hoja vacia`() {
+        val c = almacen.crearCuaderno("C").id
+        val (a, vacia, b) = List(3) { almacen.crearPagina(c).id }
+        for (p in listOf(a, b)) almacen.anotar(p, agregar(fuera(p)))
+        almacen.cambiarMargenes(mapOf(a to media, vacia to Margen(abajo = 1414f), b to Margen(izquierda = 1000f)))
+        almacen.prepararPdf(pdf(VERTICAL, HORIZONTAL).inputStream()).use { almacen.insertarPdf(it, c, a, listOf(0, 1)) }
+        almacen.prepararPdf(pdf(VERTICAL).inputStream()).use { almacen.insertarPdf(it, c, vacia, listOf(0)) }
+        reabrir()
+        val paginas = almacen.biblioteca.paginasDe(c)
+        assertEquals(listOf(a, null, null, null, vacia, b), paginas.map { if (it.fondo == null) it.id else null })
+        assertEquals(
+            listOf(media, Margen.NADA, Margen.NADA, Margen.NADA, Margen(abajo = 1414f), Margen(izquierda = 1000f)), paginas.map { it.margen },
+        )
+        assertEquals(-480.25f, almacen.leerPagina(b).trazos.single().puntos.x[0], 0f)
+    }
+
+    @Test fun `ampliar y elegir una imagen para el cuaderno conviven`() {
+        val p = hoja()
+        val c = almacen.biblioteca.paginas.getValue(p).cuadernoId
+        val imagen = almacen.recibirImagen(foto().inputStream()).archivo
+        almacen.cambiarImagen(c, imagen)
+        ampliar(p)
+        reabrir()
+        assertEquals(imagen to media, almacen.biblioteca.cuadernos.getValue(c).imagen to almacen.leerPagina(p).margen)
+        ampliar(p, Margen.NADA)
+        assertEquals("la imagen no sube el formato", 1, formatoBiblioteca())
+    }
 }

@@ -46,11 +46,17 @@ class ColocacionTest {
                 val i = copia.tira.en(copia.enTira(py.toFloat()))
                 assertEquals("hoja bajo ($x, $y) de ${hojas[destino].id}", destino, i)
                 assertTrue(copia.dentroDe(i, px.toFloat(), 1f))
+                val sinActivar = copia.hojaEn(px.toFloat(), py.toFloat())
                 copia.activar(i)
                 val p = copia.aPagina(px.toFloat(), py.toFloat())
                 val error = 0.6f / copia.escala // menos de un píxel, también lejos de la activa
                 assertEquals(x, p.x, error)
                 assertEquals(y, p.y, error)
+                if (sinActivar != null) { // justo en el borde puede dar la mesa
+                    assertEquals(destino, sinActivar.first)
+                    assertEquals(x, sinActivar.second.x, error)
+                    assertEquals(y, sinActivar.second.y, error)
+                } else assertTrue("($x, $y)", x == 0f || y == 0f)
             }
         }
     }
@@ -123,6 +129,13 @@ class ColocacionTest {
         assertFalse("a la izquierda de una hoja normal hay mesa", s.dentroDe(0, 20f, 16f))
         assertTrue("rozar el borde vale", s.dentroDe(0, s.izquierdaDe(0) - 10f, 16f))
         assertFalse(s.dentroDe(3, s.derechaDe(3) + 17f, 16f))
+    }
+
+    @Test fun enLaMesaYEntreHojasNoHayHoja() {
+        val s = en("ampliada")
+        assertEquals(null, s.hojaEn(20f, s.arribaDe(0).toFloat() + 50f))
+        assertEquals(null, s.hojaEn(800f, s.arribaDe(1).toFloat() - 1f))
+        assertEquals(null, Colocacion().hojaEn(1f, 1f))
     }
 
     @Test fun nuncaSeCarganMasDeOchoHojas() {
