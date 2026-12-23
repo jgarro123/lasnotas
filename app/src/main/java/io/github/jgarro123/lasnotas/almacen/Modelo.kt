@@ -5,7 +5,10 @@ import io.github.jgarro123.lasnotas.TipoPincel
 import org.json.JSONObject
 
 /** La versión más alta del formato que entiende esta app. Sube solo si cambia de forma incompatible. */
-const val FORMATO = 3
+const val FORMATO = 4
+
+/** El 4 añade el margen de las páginas ampliadas: sin él, lo escrito en la extensión no se vería. Solo en los archivos que lo usan. */
+internal const val FORMATO_CON_OBJETOS = 3
 
 /** El 3 añade el tipo de hoja y los objetos, con la misma regla que el 2: solo en los archivos que los usan. */
 internal const val FORMATO_CON_FONDO = 2
@@ -87,6 +90,8 @@ data class PaginaGuardada(
     val objetos: Int = 0,
     /** Qué originales necesita. Saberlo aquí evita abrir todas las páginas para averiguarlo. */
     val imagenes: List<String> = emptyList(),
+    /** Lo que se amplió. [ancho] y [alto] son siempre los del original. */
+    val margen: Margen = Margen.NADA,
 ) : Ficha {
     /** Lo que la ficha dice de sus objetos, al día con ellos. */
     fun con(objetos: List<Objeto>) = copy(objetos = objetos.size, imagenes = objetos.mapNotNull { it.imagen }.distinct().sorted())
@@ -145,12 +150,18 @@ class ContenidoPagina(
     val papel: Papel = Papel.BLANCA,
     /** Van entre la hoja y la tinta, según su orden. */
     val objetos: List<Objeto> = emptyList(),
+    /** Lo que se amplió alrededor de [ancho] x [alto]. */
+    val margen: Margen = Margen.NADA,
 ) {
+    /** Toda la hoja, con lo ampliado. Empieza en 0,0 solo si no creció por la izquierda ni por arriba. */
+    val zona get() = margen.zona(ancho, alto)
+
     /** Lo que se pinta antes que nada. Debajo de un PDF siempre es blanco. */
     val colorHoja get() = if (fondo == null) papel.colorHoja else Papel.BLANCO
 
-    fun con(papel: Papel) =
-        ContenidoPagina(paginaId, cuadernoId, version, escritoEn, trazos, ancho, alto, fondo, papel, objetos)
+    /** Con lo que manda la biblioteca: el archivo de la página puede tener lo de antes. */
+    fun con(papel: Papel, margen: Margen) =
+        ContenidoPagina(paginaId, cuadernoId, version, escritoEn, trazos, ancho, alto, fondo, papel, objetos, margen)
 }
 
 /**

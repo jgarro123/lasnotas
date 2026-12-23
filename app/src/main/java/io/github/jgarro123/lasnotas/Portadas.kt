@@ -50,7 +50,8 @@ private object Portadas {
             val nombre = Disco.hilo.submit<String?> {
                 val p = almacen.biblioteca.paginas[paginaId] ?: return@submit null
                 val fondo = p.fondo?.let { almacen.documento(it.documentoId) != null }
-                val partes = listOf(p.id, almacen.huellaPagina(p.id), almacen.biblioteca.papelDe(p), p.ancho, p.alto, p.fondo, fondo, p.imagenes.map { almacen.imagen(it) != null })
+                val partes = listOf(p.id, almacen.huellaPagina(p.id), almacen.biblioteca.papelDe(p), p.ancho, p.alto, p.fondo, fondo, p.imagenes.map { almacen.imagen(it) != null }) +
+                    listOfNotNull(p.margen.takeUnless { it.esNada })
                 huella(partes.joinToString("\n").toByteArray()).take(32) + ".webp"
             }.get() ?: return@withContext null
             hechas[paginaId]?.takeIf { it.first == nombre }?.let { return@withContext it.second }

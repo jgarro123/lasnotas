@@ -104,6 +104,8 @@ Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuc
 | Biblioteca con algún cuaderno o página así | 3 |
 | Lo demás | 1 o 2, igual que antes |
 
+**El formato 4 (páginas ampliadas).** Lleva el `margen`: sin él, lo escrito en la extensión quedaría fuera de la hoja. Solo sube en una página ampliada y en la biblioteca mientras tenga alguna. **Con una sola, una versión anterior no abre ninguna nota:** pide actualizar y no toca nada.
+
 Si se quita lo nuevo, el archivo vuelve a su número anterior la próxima vez que se guarda.
 
 Quien no importe PDF ni use lo nuevo puede volver a una versión anterior. Quien sí lo haga verá en la 0.5.0 «Actualiza la app», sin que se toque nada. Lo ya guardado se abre igual y no se reescribe.
@@ -410,3 +412,16 @@ Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo 
 ## Fuentes
 
 [Autorización en Android](https://developer.android.com/identity/authorization) · [Permisos de Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) · [Carpeta oculta](https://developers.google.com/workspace/drive/api/guides/appdata) · [Subidas](https://developers.google.com/workspace/drive/api/guides/manage-uploads) · [OAuth en apps instaladas](https://developers.google.com/identity/protocols/oauth2/native-app) · [Estado de publicación](https://support.google.com/cloud/answer/15549945)
+
+## 14. Páginas ampliadas
+
+```json
+"margen": { "izquierda": 500, "derecha": 1000 }
+```
+
+- Es el espacio añadido a cada lado, en unidades de página. Un lado que falta vale 0; sin `margen`, la página no está ampliada.
+- **El original no se mueve.** `ancho` y `alto` siguen siendo los suyos y su esquina es 0,0. Lo escrito a la izquierda o encima tiene coordenadas negativas. Ampliar y achicar no cambian ningún trazo.
+- Está en la ficha de la página: cambiar un cuaderno entero es una sola escritura y no abre sus páginas. Manda la biblioteca.
+- El archivo de la página lleva una copia. Se pone al día **antes de anotar lo primero** que se escribe tras ampliar: si se pierde la biblioteca, lo escrito en la extensión sigue dentro de la hoja.
+- Tope: cada lado, una vez el original; en total, 6.000.000 de unidades cuadradas (unas 4,2 hojas A4).
+- Un visor debe poner la página del PDF en 0,0 con su tamaño original, y la hoja desde `-izquierda, -arriba`.

@@ -10,6 +10,7 @@ import io.github.jgarro123.lasnotas.almacen.Formato
 import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.Letras
 import io.github.jgarro123.lasnotas.almacen.LetrasSimples
+import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.Reducidas
 import io.github.jgarro123.lasnotas.almacen.VersionMasNueva
@@ -238,11 +239,11 @@ class Sincronizador(
                 biblioteca.papelDe(p).let { papel ->
                     // Si faltaba una imagen, el dibujo se rehace cuando aparezca.
                     val faltan = p.imagenes.count { almacen.imagen(it) == null }
-                    Subida(Rutas.dibujo(p.id), marcaDibujo(p.versionContenido, papel, faltan)) {
+                    Subida(Rutas.dibujo(p.id), marcaDibujo(p.versionContenido, papel, p.margen, faltan)) {
                         almacen.paginaLista(p.id)?.let {
-                            // Manda la biblioteca: el archivo de la página puede tener el tipo de hoja anterior.
-                            val svg = dibujarSvg(Formato.leerPagina(it.datos).con(papel), contornos, letras, reducidas)
-                            Preparada(marcaDibujo(it.versionContenido, papel, faltan), svg.toByteArray())
+                            // Manda la biblioteca: el archivo de la página puede tener la hoja anterior.
+                            val svg = dibujarSvg(Formato.leerPagina(it.datos).con(papel, p.margen), contornos, letras, reducidas)
+                            Preparada(marcaDibujo(it.versionContenido, papel, p.margen, faltan), svg.toByteArray())
                         }
                     }
                 },
@@ -289,12 +290,12 @@ class Sincronizador(
             // Todavía no se sabe dibujar aquí el fondo, y un PDF con las notas flotando sin él engaña.
             // Lo mismo con las imágenes y los textos. Ver docs/almacenamiento-y-drive.md, sección 13.
             if (paginas.any { it.fondo != null || it.objetos > 0 }) return@mapNotNull null
-            val contenido = paginas.joinToString(prefix = "$versionDibujo ${cuaderno.nombre} ") { "${it.id}:${it.versionContenido}${marca(biblioteca.papelDe(it))}" }
+            val contenido = paginas.joinToString(prefix = "$versionDibujo ${cuaderno.nombre} ") { "${it.id}:${it.versionContenido}${marca(biblioteca.papelDe(it))}${marca(it.margen)}" }
             val marca = huella(contenido.toByteArray())
             Subida(Rutas.pdf(cuaderno.id), marca, "${cuaderno.nombre}.pdf") {
                 Preparada(marca, crear(paginas.asSequence().mapNotNull { p ->
                     if (!puedeSeguir()) throw Interrumpida()
-                    almacen.paginaLista(p.id)?.let { Formato.leerPagina(it.datos).con(biblioteca.papelDe(p)) }
+                    almacen.paginaLista(p.id)?.let { Formato.leerPagina(it.datos).con(biblioteca.papelDe(p), p.margen) }
                 }))
             }
         }
@@ -306,9 +307,11 @@ class Sincronizador(
 
     private fun marca(version: Int) = "v$version"
 
-    /** Cambiar el tipo de hoja rehace el dibujo aunque no cambie lo escrito. */
-    private fun marcaDibujo(version: Int, papel: Papel, faltan: Int) = "v$version-d$versionDibujo" +
-        marca(papel) + if (faltan == 0) "" else "-faltan$faltan"
+    /** Cambiar el tipo de hoja o ampliarla rehace el dibujo aunque no cambie lo escrito. */
+    private fun marcaDibujo(version: Int, papel: Papel, margen: Margen, faltan: Int) = "v$version-d$versionDibujo" +
+        marca(papel) + marca(margen) + if (faltan == 0) "" else "-faltan$faltan"
+
+    private fun marca(m: Margen) = if (m.esNada) "" else "-m${m.izquierda},${m.arriba},${m.derecha},${m.abajo}"
 
     /** Vacía en una hoja blanca, y sin lo que sea como siempre: así no se rehace lo que ya está en Drive. */
     private fun marca(papel: Papel) = if (papel.esBlanca) "" else papel.visible.run {

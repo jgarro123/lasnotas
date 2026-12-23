@@ -21,6 +21,7 @@ object Formato {
                 conFondo = b.paginas.values.any { it.fondo != null },
                 conLoNuevo = b.cuadernos.values.any { it.papel != null } ||
                     b.paginas.values.any { it.papel != null || it.objetos > 0 },
+                conMargen = b.paginas.values.any { !it.margen.esNada },
             ),
         )
         .put("tipo", "biblioteca")
@@ -36,6 +37,7 @@ object Formato {
                 .putOpt("papel", it.papel?.let(::papel))
                 .apply { if (it.objetos > 0) put("objetos", it.objetos) }
                 .apply { if (it.imagenes.isNotEmpty()) put("imagenes", lista(it.imagenes) { nombre -> nombre }) }
+                .putOpt("margen", margen(it.margen))
         })
         .toString().toByteArray()
 
@@ -62,7 +64,7 @@ object Formato {
                         id(it), identificador(it.getString("cuadernoId")), it.getInt("orden"),
                         it.getInt("versionContenido"), it.getString("creadoEn"),
                         it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), papel = leerPapel(it),
-                        objetos = it.optInt("objetos"), imagenes = leerImagenes(it),
+                        objetos = it.optInt("objetos"), imagenes = leerImagenes(it), margen = leerMargen(it),
                     )
                     val fondo = leerFondo(it)
                     if (fondo == null) ficha else ficha.copy(ancho = medida(it, "ancho"), alto = medida(it, "alto"), fondo = fondo)
@@ -73,11 +75,11 @@ object Formato {
 
     /**
      * Comprimido con gzip: los navegadores también lo saben abrir. Con [aunqueNoLoUse] lleva el formato
-     * más alto, para que una versión anterior se detenga ante lo que se va a anotar en el diario.
+     * de los objetos, para que una versión anterior se detenga ante lo que se va a anotar en el diario.
      */
     fun pagina(c: ContenidoPagina, aunqueNoLoUse: Boolean = false): ByteArray = comprimir(
         JSONObject()
-            .put("formato", formato(conFondo = c.fondo != null, conLoNuevo = aunqueNoLoUse || !c.papel.esBlanca || c.objetos.isNotEmpty()))
+            .put("formato", formato(conFondo = c.fondo != null, conLoNuevo = aunqueNoLoUse || !c.papel.esBlanca || c.objetos.isNotEmpty(), conMargen = !c.margen.esNada))
             .put("tipo", "pagina")
             .put("paginaId", c.paginaId)
             .put("cuadernoId", c.cuadernoId)
@@ -85,6 +87,7 @@ object Formato {
             .put("escritoEn", c.escritoEn)
             .put("ancho", decimal(c.ancho))
             .put("alto", decimal(c.alto))
+            .putOpt("margen", margen(c.margen))
             .putOpt("fondo", c.fondo?.let(::fondo))
             .putOpt("papel", c.papel.takeUnless { it.esBlanca }?.let(::papel))
             .apply { if (c.objetos.isNotEmpty()) put("objetos", objetos(c.objetos)) }
@@ -104,6 +107,7 @@ object Formato {
             leerFondo(json),
             leerPapel(json) ?: Papel.BLANCA,
             leerObjetos(json),
+            leerMargen(json),
         )
     }
 
@@ -196,8 +200,9 @@ object Formato {
     private fun JSONObject.texto(clave: String): String? = if (isNull(clave)) null else getString(clave)
 
     /** El menor que protege lo que lleva el archivo: ver [FORMATO]. */
-    private fun formato(conFondo: Boolean, conLoNuevo: Boolean) = when {
-        conLoNuevo -> FORMATO
+    private fun formato(conFondo: Boolean, conLoNuevo: Boolean, conMargen: Boolean) = when {
+        conMargen -> FORMATO
+        conLoNuevo -> FORMATO_CON_OBJETOS
         conFondo -> FORMATO_CON_FONDO
         else -> FORMATO_SIN_FONDO
     }
@@ -238,6 +243,18 @@ object Formato {
     }
 
     internal fun leerColor(j: JSONObject, clave: String = "color"): Int? = j.optString(clave).removePrefix("#").toLongOrNull(16)?.toInt()
+
+    private fun margen(m: Margen) = if (m.esNada) null else JSONObject().apply {
+        for (lado in Lado.entries) if (m[lado] > 0) put(lado.name.lowercase(), decimal(m[lado]))
+    }
+
+    /** Un lado que no se entienda vale 0: la página se abre igual y lo escrito sigue en el archivo. */
+    private fun leerMargen(j: JSONObject): Margen {
+        val margen = j.optJSONObject("margen") ?: return Margen.NADA
+        return Lado.entries.fold(Margen.NADA) { m, lado ->
+            m.con(lado, margen.optDouble(lado.name.lowercase()).toFloat().takeIf { it.isFinite() && it > 0 } ?: 0f)
+        }
+    }
 
     private fun fondo(f: Fondo) = JSONObject().put("documentoId", f.documentoId).put("pagina", f.pagina)
 
