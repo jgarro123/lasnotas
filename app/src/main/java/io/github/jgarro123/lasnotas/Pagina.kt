@@ -319,6 +319,7 @@ class Pagina : ViewModel() {
     /** Cambia cada trazo por los de su lista, en su lugar y en un solo paso de deshacer. */
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }
     fun anotarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { anotarMargen(antes, despues) }
+    fun olvidarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { olvidarMargen(antes, despues) }
     fun deshacer() = cambiar { deshacer() }
     fun rehacer() = cambiar { rehacer() }
 

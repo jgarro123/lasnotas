@@ -401,7 +401,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         sitio.mostrar(lado, conservarAumento = pagina.ajustes.zoomFijo)
         recienEncuadrada = false
         actualizarMatrices()
-        alQuedarQuieto()
+        alQuedarQuieto(soloSeMovio = true)
     }
 
     /** Las barras tapan otra parte del lienzo. Nunca mueve la hoja mientras se escribe. */

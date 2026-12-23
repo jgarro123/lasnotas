@@ -5,6 +5,7 @@ import io.github.jgarro123.lasnotas.almacen.Lado
 import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
+import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -88,15 +89,19 @@ private fun unir(todos: Sequence<Limites>): Limites? =
 
 /** Lo que ocupa todo lo de la página. Con el grosor entero a cada lado: mejor de más que esconder un borde. */
 fun ContenidoPagina.ocupado(): Limites? = unir(
-    trazos.asSequence().filter { it.puntos.cantidad > 0 }.map {
+    sequenceOf(trazos.ocupado()).filterNotNull() + objetos.limites(),
+)
+
+fun List<TrazoGuardado>.ocupado(): Limites? = unir(
+    asSequence().filter { it.puntos.cantidad > 0 }.map {
         val g = it.pincel.ajuste.grosor
         Limites(it.puntos.x.min() - g, it.puntos.y.min() - g, it.puntos.x.max() + g, it.puntos.y.max() + g)
-    } + objetos.limites(),
+    },
 )
 
 /** Lo mismo con lo que hay en la pantalla, aunque aún no esté en el disco. */
 fun Hoja<Trazo>.ocupado(): Limites? =
-    unir(trazos.asSequence().mapNotNull { t -> t.contorno?.let { Limites(it.left, it.top, it.right, it.bottom) } } + objetos.limites())
+    unir(trazos.asSequence().mapNotNull { t -> t.contorno?.let { Limites(it.left, it.top, it.right, it.bottom) } } + objetos.limites() + listOfNotNull(escondido))
 
 private fun List<Objeto>.limites() = asSequence().mapNotNull { it.marco?.limites() }
 

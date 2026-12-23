@@ -57,13 +57,13 @@ internal fun PanelAmpliar(mando: Mando) {
     val biblioteca = libreta.biblioteca ?: return
     val hoja = pagina.hoja ?: return
     val ficha = biblioteca.paginas[hoja.paginaId]
-    val margen = ficha?.margen ?: hoja.margen
+    val margen = ficha?.let(libreta.tamanos::margenDe) ?: hoja.margen
     var todas by rememberSaveable { mutableStateOf(false) }
     var ultimo by rememberSaveable { mutableStateOf<Lado?>(null) }
 
     fun poner(lado: Lado, parte: Float) {
         ultimo = lado
-        if (todas) libreta.ampliarTodas(pagina, lado, parte) else libreta.ampliar(pagina, lado, parte)
+        if (todas) libreta.tamanos.ampliarTodas(pagina, lado, parte) else libreta.ampliar(pagina, lado, parte)
     }
 
     Titulo("Ampliar la página")
@@ -79,12 +79,12 @@ internal fun PanelAmpliar(mando: Mando) {
     }
     Alcance(todas) { todas = it }
 
-    val cambio = libreta.cambioCuaderno?.takeIf { it.cuadernoId == pagina.tira.cuadernoId }
-    val aviso = if (todas) cambio?.texto else libreta.avisoTamano
+    val cambio = libreta.tamanos.cambioCuaderno?.takeIf { it.cuadernoId == pagina.tira.cuadernoId }
+    val aviso = if (todas) cambio?.texto else libreta.tamanos.aviso
     if (aviso != null) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(aviso, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
-            if (todas && cambio?.sePuedeDeshacer == true) TextButton({ libreta.deshacerTodas(pagina) }) { Text("Deshacer") }
+            if (todas && cambio?.sePuedeDeshacer == true) TextButton({ libreta.tamanos.deshacerTodas(pagina) }) { Text("Deshacer") }
         }
     }
     // En una hoja sin PDF, el espacio nuevo sigue con el fondo que ya tiene.

@@ -214,7 +214,7 @@ fun AvisosHoja(mando: Mando) {
 @Composable
 fun Avisos(libreta: Libreta) {
     libreta.pregunta?.let { PreguntaLector(it, libreta) }
-    libreta.revision?.let { revision ->
+    libreta.tamanos.revision?.let { revision ->
         AlertDialog(
             onDismissRequest = { revision.cancelada = true },
             title = { Text("Mirando qué hay escrito") },
