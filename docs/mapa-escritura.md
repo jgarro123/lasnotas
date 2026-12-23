@@ -99,6 +99,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 | Páginas seguidas u hoja larga | Escribir sin saltar de página | Grande | 2 |
 | Bloquear el zoom | Para que la mano no lo cambie | Pequeño | Hecho |
 | Pantalla completa | Oculta las barras y deja solo la hoja | Pequeño | Hecho |
+| Mantener la pantalla encendida | Con una hoja abierta no se apaga sola. En el inicio y fuera de la app, lo normal de Android. Se puede quitar en Lápiz y gestos | Pequeño | Hecho, falta probarlo |
 | Ventana de aumento | Escribir grande en un recuadro y que salga pequeño | Grande | 3 |
 
 El «acercar el lápiz» depende de que la tablet lo informe, y cambia según el fabricante.

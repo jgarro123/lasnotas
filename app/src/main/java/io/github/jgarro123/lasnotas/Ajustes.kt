@@ -22,6 +22,8 @@ data class Ajustes(
      */
     val botonNoBorra: Boolean = false,
     val zoomFijo: Boolean = false,
+    /** Con una hoja abierta, la pantalla no se apaga sola: se puede leer o pensar sin tocarla. */
+    val pantallaEncendida: Boolean = true,
     /** La hoja con que empiezan los cuadernos nuevos, o null si es la blanca. */
     val hojaNueva: Papel? = null,
     val favoritos: AjustesFavoritos = AjustesFavoritos(),
@@ -30,6 +32,7 @@ data class Ajustes(
         .put("boton", boton.name)
         .put("botonNoBorra", botonNoBorra)
         .put("zoomFijo", zoomFijo)
+        .put("pantallaEncendida", pantallaEncendida)
         .putOpt("hojaNueva", hojaNueva?.let(Formato::papel))
         .put("favoritos", favoritos.aJson())
         .toString()
@@ -47,6 +50,7 @@ data class Ajustes(
                 boton = BotonLapiz.entries.find { it.name == json.optString("boton") } ?: base.boton,
                 botonNoBorra = json.optBoolean("botonNoBorra", base.botonNoBorra),
                 zoomFijo = json.optBoolean("zoomFijo", base.zoomFijo),
+                pantallaEncendida = json.optBoolean("pantallaEncendida", base.pantallaEncendida),
                 hojaNueva = Formato.leerPapel(json, "hojaNueva"),
                 favoritos = AjustesFavoritos.deJson(json.optJSONObject("favoritos")),
             )

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AjustesTest {
     @Test fun seGuardanYSeRecuperanIguales() {
-        val ajustes = Ajustes(BotonLapiz.NADA, botonNoBorra = true, zoomFijo = true,
+        val ajustes = Ajustes(BotonLapiz.NADA, botonNoBorra = true, zoomFijo = true, pantallaEncendida = false,
             hojaNueva = Papel(TipoPapel.PUNTOS, 50f, 0x80112233.toInt(), 2f, 0xFFFFFAEE.toInt()),
             favoritos = AjustesFavoritos(visible = false, plegada = true, horizontal = true, x = 0.3f, y = 0.123f))
         assertEquals(ajustes, Ajustes.deTexto(ajustes.aTexto()))
@@ -25,6 +25,12 @@ class AjustesTest {
         // La barra podía ir a un lado, y la página pasarse deslizando: ya no existe, pero lo demás se conserva.
         val anterior = """{"lado":"IZQUIERDA","boton":"LAZO","opciones":false,"pasarDeslizando":false,"favoritos":{"visible":false,"x":0.3,"y":0.2}}"""
         assertEquals(Ajustes(BotonLapiz.LAZO, favoritos = AjustesFavoritos(visible = false, x = 0.3f, y = 0.2f)), Ajustes.deTexto(anterior))
+    }
+
+    @Test fun laPantallaVieneEncendidaTambienAlActualizar() {
+        assertEquals(true, Ajustes().pantallaEncendida)
+        assertEquals(Ajustes(zoomFijo = true, pantallaEncendida = true), Ajustes.deTexto("""{"zoomFijo":true}"""))
+        assertEquals(false, Ajustes.deTexto("""{"pantallaEncendida":false}""").pantallaEncendida)
     }
 
     /** En la 0.16.0 el ajuste se entendía al revés: quien lo encendió se quedó sin el botón. */

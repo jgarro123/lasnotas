@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
             editor.importantForAccessibility =
                 if (escribiendo) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            mantenerPantalla()
             colocarBarras()
         }
         acomodar()
@@ -134,6 +135,7 @@ class MainActivity : ComponentActivity() {
         }
         pagina.alCambiarAjustes = {
             comodidad.edit().putString(CLAVE_AJUSTES, pagina.ajustes.aTexto()).apply()
+            mantenerPantalla()
             colocarBarras()
         }
         // Al girar la pantalla vuelve a llegar la misma petición, que ya se atendió.
@@ -151,6 +153,14 @@ class MainActivity : ComponentActivity() {
         } catch (e: PeticionInvalida) {
             libreta.aviso = e.message
         }
+    }
+
+    /**
+     * Android la suelta solo cuando la app deja de verse, y el botón de apagar funciona igual. Ponerla como
+     * ya estaba no hace nada. Al escribir no se llama.
+     */
+    private fun mantenerPantalla() {
+        zona.keepScreenOn = pagina.hoja != null && pagina.ajustes.pantallaEncendida
     }
 
     /** Muestra u oculta las barras del sistema. */

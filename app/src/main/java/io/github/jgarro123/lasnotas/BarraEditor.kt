@@ -244,6 +244,12 @@ fun DialogoAjustes(ajustes: Ajustes, cerrar: () -> Unit, verToques: () -> Unit, 
                 "Un dedo mueve las hojas: sigue bajando para llegar a la siguiente. Un toque con dos dedos deshace y con tres rehace.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            Grupo("Pantalla")
+            Interruptor("Mantener la pantalla encendida", ajustes.pantallaEncendida) { cambiar(ajustes.copy(pantallaEncendida = it)) }
+            Text(
+                "Con una hoja abierta, no se apaga sola aunque no la toques. Gasta más batería.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     },
     confirmButton = { TextButton(cerrar) { Text("Listo") } },
