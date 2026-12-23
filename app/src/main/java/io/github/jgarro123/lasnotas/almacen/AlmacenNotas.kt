@@ -550,6 +550,9 @@ class AlmacenNotas(
     /** Todavía no es de ningún cuaderno. La carpeta aparte evita que, tras un corte, parezca una hoja perdida. */
     fun prepararPagina(id: String, datos: ByteArray) = escribirAtomico(preparada(id), datos)
 
+    /** Para las pruebas: se llama después de cada paso de [incorporarTanda], donde se podría apagar la tableta. */
+    internal var alDarPaso: () -> Unit = {}
+
     private fun preparada(id: String) = File(carpetaImportacion, "${Formato.identificador(id)}$PAGINA")
 
     /**
@@ -587,13 +590,18 @@ class AlmacenNotas(
         val anteriores = poner.associateWith { id -> archivoPagina(id).takeIf { it.exists() }?.readBytes() }
         for ((id, datos) in anteriores) if (datos != null) escribirAtomico(File(raiz, "conflictos/$id-${huella(datos).take(12)}.json.gz"), datos)
         escribirAtomico(tandaEnCurso, poner.joinToString("\n").toByteArray())
+        alDarPaso()
         val estrenados = ArrayList<Pair<Documentos, String>>()
         try {
             for ((nombre, copia) in originales) {
                 val sitio = if (nombre.startsWith("documentos/")) documentos else imagenes
                 if (sitio.archivo(copia.id) == null && sitio.preparar(copia)) estrenados += sitio to copia.id
+                alDarPaso()
             }
-            for (id in poner) mover(preparada(id), archivoPagina(id))
+            for (id in poner) {
+                mover(preparada(id), archivoPagina(id))
+                alDarPaso()
+            }
             asegurarCarpeta(carpetaPaginas)
             guardar(
                 b.copy(
@@ -608,8 +616,13 @@ class AlmacenNotas(
             tandaEnCurso.delete()
             throw e
         }
+        alDarPaso()
         tandaEnCurso.delete()
-        estrenados.forEach { (sitio, id) -> sitio.confirmar(id) }
+        alDarPaso()
+        estrenados.forEach { (sitio, id) ->
+            sitio.confirmar(id)
+            alDarPaso()
+        }
         originales.forEach { (nombre, copia) ->
             copia.archivo.delete()
             tanda.originales -= nombre

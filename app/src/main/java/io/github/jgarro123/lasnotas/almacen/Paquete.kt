@@ -97,3 +97,15 @@ internal fun InputStream.leerTodo(maximo: Int): ByteArray {
         salida.write(bloque, 0, n)
     }
 }
+
+/** Lee hasta el final sin guardar nada. */
+internal fun InputStream.cabeEn(maximo: Long): Boolean {
+    val bloque = ByteArray(BLOQUE)
+    var total = 0L
+    while (true) {
+        val n = read(bloque)
+        if (n < 0) return true
+        total += n
+        if (total > maximo) return false
+    }
+}

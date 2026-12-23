@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas.almacen
 
 import java.io.IOException
 import java.io.InputStream
+import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 
 /** Cómo va. Los tres se llaman desde el hilo que importa. */
@@ -51,6 +52,7 @@ data class ResumenPaquete(
  */
 class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: AvancePaquete = object : AvancePaquete {}) {
     private class Cancelada : Exception()
+    private class SinGuardar(causa: IOException) : Exception(causa)
 
     private val fallidos = LinkedHashMap<String, String>()
     private val editados = LinkedHashSet<String>()
@@ -74,6 +76,8 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
             null
         } catch (_: Cancelada) {
             "Lo dejaste a medias."
+        } catch (_: SinGuardar) {
+            "No se pudo guardar en la tablet. Comprueba que haya espacio. Lo que ya había sigue igual."
         } catch (e: PdfRechazado) {
             e.motivo.mensaje
         } catch (e: IOException) {
@@ -100,7 +104,7 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
                     val id = c.cuaderno.id
                     if (id !in fallidos && id !in enPapelera && (trazos[id] ?: 0) != c.trazos) fallidos[id] = "trae menos trazos de los que dice su lista"
                     if (id in fallidos || id in enPapelera) tanda.quitar(c) else tanda.cuadernos += c
-                    if (tanda.cuadernos.size >= CUADERNOS_POR_TANDA || tanda.bytes >= BYTES_POR_TANDA) guardar(tanda, paquete)
+                    if (tanda.cuadernos.size >= CUADERNOS_POR_TANDA || tanda.bytes >= BYTES_POR_TANDA || tanda.hojas >= HOJAS_POR_TANDA) guardar(tanda, paquete)
                 }
             }
             cerrarLosCompletos()
@@ -151,6 +155,13 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
 
     /** Comprueba la hoja, la deja preparada si hace falta y dice cuántos trazos trae. */
     private fun recibirPagina(ficha: PaginaGuardada, datos: ByteArray, tanda: Tanda): Int {
+        // Comprimido puede parecer pequeño y no caber en la memoria.
+        val cabe = try {
+            GZIPInputStream(datos.inputStream()).use { it.cabeEn(MAXIMO_PAGINA_ABIERTA) }
+        } catch (e: IOException) {
+            throw ArchivoDanado("Una página", e)
+        }
+        if (!cabe) throw ArchivoDanado("Una página")
         val leida = Formato.leerPagina(datos)
         if (leida.paginaId != ficha.id || leida.cuadernoId != ficha.cuadernoId) throw ArchivoDanado("Una página")
         when (almacen.compararImportada(ficha, datos)) {
@@ -167,8 +178,13 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
 
     private fun guardar(tanda: Tanda, paquete: Paquete) {
         if (tanda.cuadernos.isEmpty()) return
-        renovadas += almacen.incorporarTanda(tanda, paquete.carpetas)
-        tanda.vaciar()
+        try {
+            renovadas += almacen.incorporarTanda(tanda, paquete.carpetas)
+        } catch (e: IOException) {
+            throw SinGuardar(e)
+        } finally {
+            tanda.vaciar() // si falló, no se intenta otra vez: esas hojas vuelven a salir del paquete
+        }
         avance.alGuardar(almacen.biblioteca)
     }
 
@@ -203,6 +219,7 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
         val paginas = HashSet<String>()
         val originales = LinkedHashMap<String, Documentos.Copia>()
         var bytes = 0L
+        val hojas get() = cuadernos.sumOf { it.paginas.size }
 
         fun quitar(c: CuadernoDelPaquete) {
             paginas -= c.paginas.mapTo(HashSet()) { it.id }
@@ -218,9 +235,11 @@ class ImportadorPaquete(private val almacen: AlmacenNotas, private val avance: A
     private companion object {
         val PAGINA = Regex("paginas/([A-Za-z0-9_-]{1,100})\\.json\\.gz")
         const val MAXIMO_PAGINA = 64 shl 20
+        const val MAXIMO_PAGINA_ABIERTA = 128L shl 20
 
         // La biblioteca se escribe entera en cada tanda: con una por cuaderno serían cientos de escrituras.
         const val CUADERNOS_POR_TANDA = 20
+        const val HOJAS_POR_TANDA = 400
         const val BYTES_POR_TANDA = 40L shl 20
     }
 }
