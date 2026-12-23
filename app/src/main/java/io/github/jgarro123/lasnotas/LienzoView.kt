@@ -103,6 +103,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
                     hasta.x.coerceIn(zona.izquierda, zona.derecha), hasta.y.coerceIn(zona.arriba, zona.abajo),
                 )
             }
+        override val tocaUnDedo get() = puntero != NINGUNO && !escribeElLapiz
         override fun redibujar() = this@LienzoView.invalidate()
         override fun redibujarTrazos() {
             capaDe(this@LienzoView.pagina.hoja)?.invalidate()
@@ -118,7 +119,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** La que está tocando la página ahora: puede no ser la elegida, si se usa el botón del lápiz. */
     private var enUso: Utensilio? = null
-    private val utensilioVisible get() = enUso ?: utensilios[pagina.herramienta]
+    private val utensilioVisible get() = enUso ?: utensilios[if (pagina.objetoElegido != null) Herramienta.OBJETOS else pagina.herramienta]
+
+    /** Hay algo elegido con el dedo, sin cambiar de herramienta: el lápiz sigue haciendo lo suyo. */
+    private val elegidoConDedo get() = pagina.objetoElegido != null && pagina.herramienta != Herramienta.OBJETOS
+
+    /** El dedo tocó la hoja para frenarla, no para elegir. */
+    private var frenaba = false
     private val punto = FloatArray(2)
 
     /** Qué hojas hay que tener listas: las que se ven y sus vecinas, de la más cercana a la más lejana. */
@@ -188,7 +195,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             invalidate() // el recuadro de lo elegido sigue a lo que se deshace o se borra
         }
         pagina.alCambiarHerramienta = ::guardarUtensilios
-        pagina.alDejarHoja = { utensilioVisible?.guardar() } // al escribir no hay ninguna
+        pagina.alDejarHoja = {
+            // Al escribir no se repinta nada: lo elegido con el dedo se suelta al levantar el lápiz.
+            if (pagina.tocando && elegidoConDedo) utensilios[pagina.herramienta]?.guardar() else utensilioVisible?.guardar()
+        }
         pagina.alActivar = ::cambiarActiva
         pagina.alCambiarTira = ::revisarCapas
         pagina.alAmpliar = ::mostrarLado
@@ -474,18 +484,23 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             if (escribeElLapiz) return
             cancelarTrazo(evento)
         }
+        val deslizaba = !deslizador.isFinished
         detener()
+        var tomaObjeto = false
         if (esLapiz) {
             gestos.lapiz(evento.eventTime)
             cursor.ocultar()
         } else if (!escribeElDedo(evento, i)) {
-            return
+            frenaba = deslizaba
+            tomaObjeto = agarraElDedo(evento, i)
+            if (!tomaObjeto) return
         }
         val senal = if (esLapiz) senalDe(evento, i) else Senal.NADA
         creida = filtro.creer(senal, evento.eventTime)
-        val usada = pagina.ajustes.herramientaCon(creida, pagina.herramienta)
+        val usada = if (tomaObjeto) Herramienta.OBJETOS else pagina.ajustes.herramientaCon(creida, pagina.herramienta)
         // Una hoja que aún se está abriendo no puede recibir nada: iría a parar a otra.
         if (!apoyarEn(evento.getX(i), evento.getY(i), utensilios[usada])) return
+        if (elegidoConDedo && !tomaObjeto) pagina.alLevantar(::soltarElegido)
         anotarToque(evento, senal, usada, esLapiz)
 
         puntero = evento.getPointerId(i)
@@ -619,6 +634,33 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         return pagina.conDedo && evento.pointerCount == 1 && !palma && !gestos.lapizCerca(t)
     }
 
+    /** Un solo dedo sobre lo ya elegido lo mueve, en vez de mover la hoja. */
+    private fun agarraElDedo(evento: MotionEvent, i: Int): Boolean {
+        if (pagina.objetoElegido == null || pagina.conDedo || evento.pointerCount > 1) return false
+        if (evento.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER || esPalma(evento, i) || gestos.lapizCerca(evento.eventTime)) return false
+        enPagina(evento.getX(i), evento.getY(i)) { x, y -> return utensilios.getValue(Herramienta.OBJETOS).agarra(x, y) }
+        return false
+    }
+
+    /** Elige la imagen o el texto que haya ahí, en cualquier hoja a la vista, o suelta lo elegido. Solo al levantar un dedo. */
+    private fun elegirEn(x: Float, y: Float) {
+        if (pagina.tecleando) return
+        val (i, punto) = sitio.hojaEn(x, y) ?: return soltarElegido()
+        val hoja = pagina.cargadas[sitio.tira.hojas[i].id]
+        val tocado = hoja?.objetos?.en(punto.x, punto.y, densidad / sitio.escalaDe(i)) ?: return soltarElegido()
+        if (hoja !== pagina.hoja) pagina.activar(hoja)
+        pagina.seleccion.quitar()
+        pagina.objetoElegido = tocado.id
+        invalidate()
+    }
+
+    private fun soltarElegido() {
+        if (pagina.objetoElegido == null) return
+        pagina.objetoElegido = null
+        pagina.editandoTexto = false
+        invalidate()
+    }
+
     /** Con el botón se escribe con el pincel de antes o, desde otra herramienta, con el elegido. */
     private fun pincelPara(senal: Senal): AjustePincel {
         val actual = pagina.estuche.actual
@@ -673,6 +715,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
                 prediccion?.recycle()
             }
             else -> enUso?.let { utensilio ->
+                // La mano toca primero con poco: si resulta que era ella, todo vuelve a su sitio.
+                if (!escribeElLapiz && esPalma(evento, i)) return cancelar(evento)
                 if (seSoltoElBoton(evento)) return
                 for (h in 0 until evento.historySize) {
                     enPagina(evento.getHistoricalX(i, h), evento.getHistoricalY(i, h), utensilio::mover)
@@ -917,6 +961,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             } else if (porAclarar) {
                 aclararLuego(ESPERA_QUIETA)
             }
+        }
+
+        override fun toqueDeUno(x: Float, y: Float) {
+            if (!frenaba) elegirEn(x, y)
         }
 
         override fun toque(dedos: Int) {

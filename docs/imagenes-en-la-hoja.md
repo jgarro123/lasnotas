@@ -1,6 +1,6 @@
 # Imágenes que se manejan mientras se escribe
 
-Diseño del 23-12-2026. Muestra: [diseno/imagenes.html](diseno/imagenes.html). **El guardado y las salidas ya están; el toque, el menú y el recorte en pantalla esperan el visto bueno de Juan.**
+Diseño del 23-12-2026. Muestra: [diseno/imagenes.html](diseno/imagenes.html). **Ya están el guardado, las salidas y elegir y mover con el dedo. El menú, pegar, recortar en pantalla y bloquear esperan el visto bueno de Juan.**
 
 ## La regla
 

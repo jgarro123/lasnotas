@@ -1,5 +1,6 @@
 package io.github.jgarro123.lasnotas
 
+import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.MedidaImagen
 import io.github.jgarro123.lasnotas.almacen.Recorte
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
@@ -44,6 +45,21 @@ class ObjetosLienzoTest {
         assertEquals(listOf(200, 50, 200, 100), listOf(p.izquierda, p.arriba, p.ancho, p.alto))
         val minimo = Recorte(0.99f, 0.99f, 1f, 1f).enPixeles(3, 1)
         assertEquals(listOf(2, 0, 1, 1), listOf(minimo.izquierda, minimo.arriba, minimo.ancho, minimo.alto))
+    }
+
+    @Test fun seTocaLoDeArribaYLoDiminutoTambien() {
+        val abajo = imagen("abajo") // 400 x 300 en (500, 700)
+        val arriba = imagen("arriba", orden = 1).let { it.con(it.marco!!.copy(centroX = 800f)) }
+        val punto = imagen("punto", orden = 2).con(Recuadro(100f, 100f, 2f, 2f))
+        val todos = listOf(arriba, punto, abajo)
+        assertEquals("arriba", todos.en(650f, 700f, 1f)?.id)
+        assertEquals("abajo", todos.en(400f, 700f, 1f)?.id)
+        assertEquals("punto", todos.en(110f, 100f, 1f)?.id)
+        assertEquals(null, todos.en(500f, 1000f, 1f))
+        // De una recortada solo se toca lo que se ve.
+        val corta = abajo.con(Recorte(0.5f, 0f, 1f, 1f).parteDe(abajo.marco!!), Imagen(abajo.imagen!!, Recorte(0.5f, 0f, 1f, 1f)))
+        assertEquals(null, listOf(corta).en(400f, 700f, 1f))
+        assertEquals("abajo", listOf(corta).en(600f, 700f, 1f)?.id)
     }
 
     @Test fun separaLosContornosDeLasLetras() {

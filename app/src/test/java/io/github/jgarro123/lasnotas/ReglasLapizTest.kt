@@ -100,6 +100,19 @@ class ReglasLapizTest {
         for ((archivo, texto) in usan) assertTrue(archivo, "hasDisplayList()" in texto)
     }
 
+    /**
+     * Repintar el lienzo repite todos los trazos de la hoja: con una imagen elegida, sus controles se quedan hasta
+     * levantar el lápiz. Buscar qué hay bajo el dedo solo mira las imágenes y los textos.
+     */
+    @Test fun conAlgoElegidoApoyarElLapizTampocoRepinta() {
+        val bajar = funcion("LienzoView.kt", "alBajar")
+        assertFalse(Regex("invalidate\\(|redibujar|soltarElegido\\(").containsMatchIn(bajar))
+        assertTrue("pagina.alLevantar(::soltarElegido)" in bajar)
+        assertTrue(bajar.indexOf("apoyarEn(") < bajar.indexOf("pagina.alLevantar(")) // antes de apoyarlo se haría en el momento
+        assertTrue("if (pagina.tocando && elegidoConDedo)" in codigo("LienzoView.kt"))
+        assertFalse("trazos" in funcion("LienzoView.kt", "elegirEn"))
+    }
+
     /** Las cuentas del medidor no se hacen mientras se escribe. */
     @Test fun elPanelDelMedidorEsperaALaPausa() {
         val panel = funcion("Interfaz.kt", "PanelMedidor")

@@ -32,6 +32,8 @@ class GestosTest {
             this.vy = vy
         }
         override fun toque(dedos: Int) { hechos += "toque $dedos" }
+        override fun toqueDeUno(x: Float, y: Float) { uno += x to y }
+        val uno = ArrayList<Pair<Float, Float>>()
     }
 
     private val hoja = Hoja()
@@ -49,6 +51,44 @@ class GestosTest {
     private fun tocar(dedos: Int, t: Long, dura: Long = 100, entre: Long = 10) {
         repeat(dedos) { gestos.bajar(it, 100f + 80 * it, 100f, t + it * entre) }
         repeat(dedos) { gestos.levantar(it, t + dura + it * entre) }
+    }
+
+    // --- Elegir con un dedo ---
+
+    @Test fun unToqueQuietoDiceDondeFue() {
+        gestos.bajar(0, 100f, 100f, 0)
+        llevar(0, 100f to 100f, 103f to 104f, 0, 100)
+        gestos.levantar(0, 120)
+        assertEquals(listOf(103f to 104f), hoja.uno)
+        assertEquals(listOf("soltar"), hoja.hechos)
+    }
+
+    @Test fun moverEsperarOTocarConMasDedosNoElige() {
+        gestos.bajar(0, 100f, 100f, 0)
+        llevar(0, 100f to 100f, 100f to 150f, 0, 100)
+        gestos.levantar(0, 110)
+        gestos.bajar(0, 100f, 100f, 1000)
+        gestos.levantar(0, 1000 + Gestos.DURA_TOQUE + 50)
+        tocar(2, 3000)
+        tocar(3, 5000)
+        assertEquals(emptyList<Any>(), hoja.uno)
+    }
+
+    @Test fun laManoYElDedoQueEscribeNoEligen() {
+        gestos.bajar(0, 100f, 100f, 0, esPalma = true)
+        gestos.levantar(0, 50)
+        gestos.bajar(0, 100f, 100f, 1000)
+        gestos.levantar(0, 1050, cancelado = true)
+        gestos.lapiz(2000)
+        gestos.bajar(0, 100f, 100f, 2100)
+        gestos.levantar(0, 2150)
+        gestos.bajar(0, 100f, 100f, 3000)
+        gestos.lapiz(3040)
+        gestos.levantar(0, 3050)
+        gestos.unDedoMueve = false
+        gestos.bajar(0, 100f, 100f, 5000)
+        gestos.levantar(0, 5050)
+        assertEquals(emptyList<Any>(), hoja.uno)
     }
 
     // --- Mover con un dedo ---
