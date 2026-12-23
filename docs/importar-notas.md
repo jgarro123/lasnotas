@@ -85,6 +85,6 @@ Un paquete puede pasar de un giga. Lo importado **no se sube hasta tocar «Subir
 - [ ] Escribir en otro cuaderno mientras importa: sin tirones.
 - [ ] «Dejarlo por ahora» y «Seguir». Cerrar la app a mitad y «Seguir».
 - [ ] Importarlo dos veces. Cambiar algo en una nota importada e importar otra vez.
-- [ ] En el registro (`adb logcat -s Paquete`), cuánto tarda cada tanda.
+- [ ] En el registro (`adb logcat -s Paquete Disco`), cuánto tarda cada tanda, y abrir las notas antes y después de importar.
 - [ ] Con el paquete completo: cuánto tarda, abrir el inicio y guardar una hoja con la biblioteca grande.
 - [ ] Una hoja de más de 8.000 trazos: cuánto tarda en abrir y si el lápiz sigue igual.

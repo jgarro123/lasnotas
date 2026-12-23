@@ -335,7 +335,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             papelVacio.color = ficha.colorHoja
             canvas.drawRect(sitio.izquierdaDe(i), arriba, sitio.derechaDe(i), abajo, papelVacio)
             val texto = when (ficha.id) {
-                in pagina.ilegibles -> "Esta hoja no se pudo abrir. Lo escrito sigue guardado."
+                in pagina.ilegibles -> pagina.porQueNoSeLee(ficha.id)
                 in deseadas -> "Abriendo…"
                 else -> continue // con todo muy alejado no se cargan todas las que se ven
             }

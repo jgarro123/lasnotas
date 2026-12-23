@@ -559,11 +559,15 @@ class AlmacenNotas(
     @Synchronized
     fun incompletos(): Set<String> {
         val importadas = biblioteca.paginas.values.filter { it.cuadernoId.startsWith(IMPORTADO) }
-        // Cada original se busca una vez, aunque lo usen cientos de hojas.
-        val sinPdf = importadas.mapNotNullTo(HashSet()) { it.fondo?.documentoId }.filterTo(HashSet()) { documento(it) == null }
-        val sinImagen = importadas.flatMapTo(HashSet()) { it.imagenes }.filterTo(HashSet()) { imagen(it) == null }
-        return importadas.filter { p -> sinContenido(p) || p.fondo?.documentoId in sinPdf || p.imagenes.any { it in sinImagen } }
-            .mapTo(HashSet()) { it.cuadernoId }
+        if (importadas.isEmpty()) return emptySet()
+        // Se lee una vez cada carpeta. Preguntar hoja por hoja serían miles de consultas cada vez que se abre la app.
+        val hojas = listOf(carpetaPaginas, carpetaImportadas).flatMapTo(HashSet()) { it.list().orEmpty().toList() }
+        val pdf = documentos.presentes()
+        val fotos = imagenes.presentes()
+        return importadas.filter { p ->
+            p.versionContenido > 0 && "${p.id}$PAGINA" !in hojas && "${p.id}$DIARIO" !in hojas ||
+                p.fondo?.let { it.documentoId !in pdf } == true || p.imagenes.any { it !in fotos }
+        }.mapTo(HashSet()) { it.cuadernoId }
     }
 
     private fun avisarSinContenido(): String? {

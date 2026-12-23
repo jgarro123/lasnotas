@@ -93,6 +93,9 @@ class Pagina : ViewModel() {
     private val sinLeer = HashSet<String>()
     val ilegibles: Set<String> get() = sinLeer
 
+    /** Las importadas que no vinieron con la copia de Android: no están dañadas, y el paquete las repone. */
+    private val sinContenido = HashSet<String>()
+
     /** Sube al abrir o cerrar: lo que se empezó a leer antes ya no sirve. */
     var turno = 0
         private set
@@ -244,6 +247,7 @@ class Pagina : ViewModel() {
         cargadas.values.forEach { it.consolidar() } // por si se escribió algo mientras se abría la otra
         turno++
         sinLeer.clear()
+        sinContenido.clear()
         activa = nueva
         this.estreno = estreno
         this.tira = tira ?: nueva?.let(Tira::de) ?: Tira("", emptyList())
@@ -300,6 +304,21 @@ class Pagina : ViewModel() {
 
     fun noSeLee(id: String) {
         sinLeer += id
+        alCambiarTira?.invoke()
+    }
+
+    fun faltaSuContenido(id: String) {
+        sinContenido += id
+    }
+
+    fun porQueNoSeLee(id: String) =
+        if (id in sinContenido) "Falta esta hoja importada. Importa otra vez el paquete." else "Esta hoja no se pudo abrir. Lo escrito sigue guardado."
+
+    /** Se importó algo: las que faltaban pueden haber llegado. */
+    fun volverAMirar() {
+        if (sinContenido.isEmpty()) return
+        sinLeer -= sinContenido
+        sinContenido.clear()
         alCambiarTira?.invoke()
     }
 
