@@ -30,6 +30,8 @@ object Iconos {
         "M9 13.5 V5.5 C9 4.4 9.8 3.6 10.8 3.6 C11.8 3.6 12.6 4.4 12.6 5.5 V11 M12.6 11 C12.6 9 16 9 16 11.2 M16 11.5 C16 9.8 19 10 19 12.2 V15.5 C19 18.6 17 20.5 14 20.5 C11.3 20.5 10 19.5 8.6 17.4 L5.6 13.4 C4.6 11.8 6.6 10.4 7.8 11.8 L9 13.5",
     )
     val Exportar = icono("Exportar", "M12 14.5 V3.5 M8 7 L12 3.5 L16 7 M8 10.5 H5 V20.5 H19 V10.5 H16")
+    val InsertarPdf = icono("InsertarPdf", "M10 9 V3.5 H15.5 L20 8 V20.5 H10 V17 M15.5 3.5 V8 H20 M3.5 13 H15 M11.5 9.5 L15 13 L11.5 16.5")
+    val Hecho = icono("Hecho", "M5 12.5 L10 17.5 L19 7", grosor = 2.4f)
     val PantallaCompleta = icono("PantallaCompleta", "M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15")
     val SalirPantallaCompleta = icono("SalirPantallaCompleta", "M9 4 V9 H4 M15 4 V9 H20 M9 20 V15 H4 M15 20 V15 H20")
     val Mas = icono("Mas", "M12 5 V5.01 M12 12 V12.01 M12 19 V19.01", grosor = 2.8f)

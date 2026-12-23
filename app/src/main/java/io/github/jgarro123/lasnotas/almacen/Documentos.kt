@@ -1,5 +1,6 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -18,6 +19,7 @@ class PdfRechazado(val motivo: Motivo, causa: Throwable? = null) : IOException(m
         CON_CLAVE("El PDF está protegido con contraseña. Guarda una copia sin contraseña e impórtala."),
         ENORME("El PDF es demasiado grande. El máximo es de ${MAXIMO_BYTES / MB} MB."),
         MUCHAS_PAGINAS("El PDF tiene demasiadas páginas. El máximo es de $MAXIMO_PAGINAS."),
+        CUADERNO_LLENO("Este cuaderno pasaría de $MAXIMO_PAGINAS páginas. Inserta menos o importa el PDF como otro cuaderno."),
         SIN_ESPACIO("No hay espacio suficiente en la tablet para importar este PDF."),
         SIN_GUARDAR("No se pudo guardar el PDF. No se ha cambiado nada."),
         CANCELADA("Importación cancelada."),
@@ -29,7 +31,7 @@ private const val MB = 1024L * 1024
 /** Más que esto tardaría mucho en copiarse a Drive y dejaría poco sitio a las notas. */
 const val MAXIMO_BYTES = 200 * MB
 
-/** La lista de páginas se guarda completa con cada cambio: así sigue siendo rápido. */
+/** En un PDF, y en un cuaderno al insertar. La lista de páginas se guarda completa con cada cambio: así sigue siendo rápido. */
 const val MAXIMO_PAGINAS = 2000
 
 /** Una importación nunca puede dejar la tableta sin sitio para lo que se escriba después. */
@@ -46,10 +48,29 @@ data class MedidaPdf(val ancho: Int, val alto: Int) {
     }
 }
 
-/** Abre un PDF para saber cuántas páginas tiene y cuánto miden. Se puede reemplazar en las pruebas. */
-fun interface LectorPdf {
-    /** @throws PdfRechazado si está dañado, tiene contraseña o demasiadas páginas. */
-    fun medidas(archivo: File, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf>
+/**
+ * Abre un PDF para saber cuántas páginas tiene y cuánto miden. Se puede reemplazar en las pruebas. Los dos
+ * métodos lanzan [PdfRechazado] si está dañado, tiene contraseña o demasiadas páginas.
+ */
+interface LectorPdf {
+    /** Solo abre el archivo: tarda lo mismo con una página que con dos mil. */
+    fun cuantas(archivo: File): Int
+
+    /** Las medidas de [cuales], en ese orden, o de todas. Las páginas se cuentan desde 0. */
+    fun medidas(archivo: File, cuales: List<Int>? = null, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf>
+}
+
+/**
+ * Un PDF ya copiado a la tableta que todavía no está en ningún cuaderno, para elegir sus páginas. Hay que
+ * cerrarlo siempre: si no se llegó a usar, borra la copia.
+ */
+class PdfPreparado internal constructor(internal val copia: Documentos.Copia, val paginas: Int) : Closeable {
+    /** Para dibujar las miniaturas. Deja de existir al insertarlo o al cerrar. */
+    val archivo: File get() = copia.archivo
+
+    override fun close() {
+        copia.archivo.delete()
+    }
 }
 
 /** Cómo va una importación. Cualquiera de sus métodos puede lanzar [PdfRechazado] para cancelarla. */

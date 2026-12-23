@@ -28,6 +28,9 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
     /** Abre el selector de fotos de Android. Lo pone la barra, que siempre está activa. */
     var pedirImagen: () -> Unit = {}
 
+    /** Lo mismo, con el selector de archivos, para meter un PDF en el cuaderno. */
+    var pedirPdf: () -> Unit = {}
+
     fun lugar(): Lugar? {
         val biblioteca = libreta.biblioteca ?: return null
         val hoja = pagina.hoja ?: return null
@@ -81,6 +84,7 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
             }
             Util.LAZO -> pagina.herramienta = Herramienta.LAZO
             Util.IMAGEN, Util.TEXTO -> objetos(util)
+            Util.INSERTAR_PDF -> pedirPdf()
             Util.HOJA -> libreta.estrenar(pagina) { configurandoHoja = pagina.hoja?.paginaId }
             Util.NUEVA_PAGINA -> lugar()?.let { libreta.nuevaPagina(it.cuaderno.id, it.i + 1, pagina) }
             Util.ZOOM -> pagina.ajustes = pagina.ajustes.copy(zoomFijo = !pagina.ajustes.zoomFijo)

@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
+import io.github.jgarro123.lasnotas.almacen.MAXIMO_PAGINAS
 import io.github.jgarro123.lasnotas.almacen.NotaPedida
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PeticionNota
@@ -42,6 +43,11 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     val importacion = ImportacionPdf(app)
     val insercion = InsercionImagen(app)
+
+    /** Para el cuaderno abierto. Aparte de [importacion]: cada una muestra su avance en su pantalla. */
+    val insercionPdf = ImportacionPdf(app)
+    var eleccionPdf by mutableStateOf<EleccionPdf?>(null)
+        private set
 
     // --- Notas de MI lector ---
 
@@ -85,10 +91,15 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     /** Abre el cuaderno por su última página o, si es de un PDF, por donde se dejó. */
     fun abrirCuaderno(id: String, pagina: Pagina) = abrir(pagina) {
-        val paginas = it.biblioteca.paginasDe(id)
-        val vista = if (paginas.none { p -> p.fondo != null }) paginas.lastOrNull()
-        else vistas.getString(id, null).let { ultima -> paginas.find { p -> p.id == ultima } } ?: paginas.first()
-        (vista ?: it.crearPagina(id)).id
+        dondeSeDejo(it.biblioteca, id) ?: it.biblioteca.paginasDe(id).lastOrNull()?.id ?: it.crearPagina(id).id
+    }
+
+    /** Solo si tiene páginas de PDF; null en los demás, que se abren por el final. */
+    private fun dondeSeDejo(biblioteca: Biblioteca, cuadernoId: String): String? {
+        val paginas = biblioteca.paginasDe(cuadernoId)
+        if (paginas.none { it.fondo != null }) return null
+        val ultima = vistas.getString(cuadernoId, null)
+        return (paginas.find { it.id == ultima } ?: paginas.first()).id
     }
 
     /** Abre la hoja que pide MI lector o la crea. Si la libreta está ocupada, espera su turno. */
@@ -124,7 +135,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
                 when (resultado) {
                     is NotaPedida.Lista -> {
                         desdeLector = id
-                        abrir(p.pagina) { resultado.paginaId }
+                        abrir(p.pagina) { dondeSeDejo(it.biblioteca, id) ?: resultado.paginaId }
                     }
                     is NotaPedida.EnPapelera ->
                         pregunta = Pregunta(p.peticion, if (resultado.nueva) Motivo.CARPETA_EN_PAPELERA else Motivo.EN_PAPELERA, p.pagina, p.crear)
@@ -164,14 +175,76 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             return
         }
         ocupada = true
-        importacion.empezar(uri, carpeta) { resultado ->
+        val en = carpeta
+        importacion.empezar({ resultado ->
             liberar()
             when (resultado) {
-                is ImportacionPdf.Resultado.Lista -> abrirCuaderno(resultado.cuadernoId, pagina)
-                is ImportacionPdf.Resultado.Fallida -> aviso = resultado.mensaje
-                ImportacionPdf.Resultado.Cancelada -> Unit
+                is ImportacionPdf.Resultado.Listo -> abrirCuaderno(resultado.valor, pagina)
+                is ImportacionPdf.Resultado.Fallido -> aviso = resultado.mensaje
+                ImportacionPdf.Resultado.Cancelado -> Unit
+            }
+        }) { almacen, avance, senal ->
+            importacion.leer(uri, senal) { nombre, entrada -> almacen.importarPdf(nombre, en, entrada, avance).id }
+        }
+    }
+
+    /**
+     * Copia el PDF y deja elegir qué páginas van al cuaderno abierto. Antes guarda lo escrito. Desde aquí hasta
+     * que se insertan o se cancela, la libreta sigue [ocupada]: nada más puede cambiar el cuaderno.
+     */
+    fun insertarPdf(uri: Uri, pagina: Pagina) {
+        if (ocupada || pagina.hoja == null) {
+            aviso = "Espera un momento y vuelve a elegir el PDF."
+            return
+        }
+        dejar(pagina) {
+            val tras = pagina.hoja?.paginaId ?: return@dejar
+            val cuadernoId = pagina.tira.cuadernoId
+            ocupada = true
+            insercionPdf.empezar({ resultado ->
+                when (resultado) {
+                    is ImportacionPdf.Resultado.Listo ->
+                        if (resultado.valor.pdf.paginas == 1) insertarElegidas(resultado.valor, listOf(0), pagina) else eleccionPdf = resultado.valor
+                    is ImportacionPdf.Resultado.Fallido -> {
+                        liberar()
+                        aviso = resultado.mensaje
+                    }
+                    ImportacionPdf.Resultado.Cancelado -> liberar()
+                }
+            }) { almacen, avance, senal ->
+                insercionPdf.leer(uri, senal) { nombre, entrada -> 
+                    val caben = MAXIMO_PAGINAS - almacen.biblioteca.paginasDe(cuadernoId).size
+                    EleccionPdf(nombre, almacen.prepararPdf(entrada, avance), cuadernoId, tras, caben)
+                }
             }
         }
+    }
+
+    /** [cuales] se cuentan desde 0. Al terminar abre la primera. */
+    fun insertarElegidas(eleccion: EleccionPdf, cuales: List<Int>, pagina: Pagina) {
+        eleccionPdf = null
+        insercionPdf.empezar({ resultado ->
+            liberar()
+            when (resultado) {
+                // Sin volver a abrir el cuaderno: las hojas cargadas siguen, con su «Deshacer».
+                is ImportacionPdf.Resultado.Listo -> enDisco({ leerHoja(it, resultado.valor) }) { (hoja, _) ->
+                    pagina.alLevantar { if (pagina.tira.indiceDe(hoja.paginaId) >= 0) pagina.llegar(hoja) }
+                }
+                is ImportacionPdf.Resultado.Fallido -> aviso = resultado.mensaje
+                ImportacionPdf.Resultado.Cancelado -> Unit
+            }
+        }) { almacen, avance, _ -> eleccion.pdf.use { almacen.insertarPdf(it, eleccion.cuadernoId, eleccion.tras, cuales, avance) } }
+    }
+
+    fun dejarEleccionPdf() {
+        eleccionPdf?.pdf?.close() ?: return
+        eleccionPdf = null
+        liberar()
+    }
+
+    override fun onCleared() {
+        eleccionPdf?.pdf?.close()
+        super.onCleared()
     }
 
     /** Copia la imagen y la pone en la página abierta. Mientras tanto no se puede cerrar el cuaderno. */

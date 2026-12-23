@@ -8,6 +8,7 @@ El acuerdo completo, versión 1, está en el proyecto MI lector: `docs/nota-escr
 
 - `MainActivity` recibe `io.github.jgarro123.lasnotas.ABRIR_NOTA`. `PeticionNota.leer` valida todo antes de hacer nada, porque cualquier app podría enviarla.
 - `AlmacenNotas.abrirNota` abre la hoja o crea de una sola vez las carpetas que falten, el cuaderno y su página. Si ya existe no cambia su nombre ni su carpeta.
+- Se abre por la última página o, si tiene páginas de un PDF, por donde se dejó.
 - Pregunta antes de seguir si MI lector ya la había mostrado y aquí no está, o si algo está en la papelera. Nunca crea otra en lugar de una borrada.
 - Si la app está ocupada o hay un texto a medio teclear, la petición espera (`Libreta.pedir`). Se atiende una sola vez, aunque gire la pantalla.
 - Si se pierde la biblioteca, las hojas de MI lector vuelven a su cuaderno con el mismo id.

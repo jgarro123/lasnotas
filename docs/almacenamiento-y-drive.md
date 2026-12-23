@@ -263,6 +263,8 @@ Cambiar de proyecto después exige volver a subir todo desde la tablet, sin perd
 
 ## 11. PDF importados
 
+Meter un PDF en un cuaderno que ya existe usa este mismo guardado: [insertar-pdf.md](insertar-pdf.md).
+
 ### Guardado
 
 - **El original se guarda una vez y no se modifica.** Su nombre es su SHA-256: importar dos veces el mismo PDF no ocupa el doble, y siempre se puede comprobar que está intacto.

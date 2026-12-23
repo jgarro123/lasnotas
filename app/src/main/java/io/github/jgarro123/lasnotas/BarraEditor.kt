@@ -156,6 +156,7 @@ private val Util.icono: ImageVector?
         Util.LAZO -> Iconos.Lazo
         Util.IMAGEN -> Iconos.Imagen
         Util.TEXTO -> Iconos.Texto
+        Util.INSERTAR_PDF -> Iconos.InsertarPdf
         Util.HOJA -> Iconos.Hoja
         Util.NUEVA_PAGINA -> Iconos.NuevaPagina
         Util.ZOOM -> Iconos.Candado

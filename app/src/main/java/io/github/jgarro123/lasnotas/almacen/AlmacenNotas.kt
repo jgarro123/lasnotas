@@ -242,41 +242,114 @@ class AlmacenNotas(
      * No cierra [entrada]. Si no se puede importar, lanza [PdfRechazado].
      */
     fun importarPdf(nombre: String, en: String?, entrada: InputStream, avance: AvanceImportacion = AvanceImportacion()): Cuaderno {
-        val lector = requireNotNull(lectorPdf) { "Falta el lector de PDF." }
         val copia = documentos.recibir(entrada, avance)
         try {
-            val medidas = lector.medidas(copia.archivo, avance::alMedir)
-            avance.confirmar()
-            return registrar(nombre, en, copia, medidas)
-        } catch (e: IOException) {
-            if (e is PdfRechazado) throw e
-            throw PdfRechazado(if (documentos.hayEspacio()) PdfRechazado.Motivo.SIN_GUARDAR else PdfRechazado.Motivo.SIN_ESPACIO, e)
+            return confirmar(copia, null, avance) { medidas -> registrar(nombre, en, copia, medidas) }
         } finally {
             copia.archivo.delete()
         }
+    }
+
+    /**
+     * Copia un PDF para elegir sus páginas. No cambia ningún cuaderno: eso lo hace [insertarPdf]. Tampoco
+     * bloquea el almacén ni cierra [entrada]. Lo devuelto hay que cerrarlo.
+     */
+    fun prepararPdf(entrada: InputStream, avance: AvanceImportacion = AvanceImportacion()): PdfPreparado {
+        val lector = requireNotNull(lectorPdf) { "Falta el lector de PDF." }
+        val copia = documentos.recibir(entrada, avance)
+        var lista = false
+        try {
+            val paginas = lector.cuantas(copia.archivo)
+            avance.confirmar()
+            lista = true
+            return PdfPreparado(copia, paginas)
+        } finally {
+            if (!lista) copia.archivo.delete()
+        }
+    }
+
+    /**
+     * Mete páginas de [pdf] en un cuaderno, seguidas y de una sola vez: si algo falla, no entra ninguna. Van
+     * después de la hoja [tras]; si está vacía, ocupan su sitio y ella queda detrás. Si [tras] aún no existe,
+     * porque es la hoja nueva del final, van al final. No borra ni cambia el contenido de ninguna otra.
+     *
+     * Antes hay que guardar lo escrito en [tras]. Las páginas de [cuales] se cuentan desde 0.
+     *
+     * @return el id de la primera página insertada.
+     */
+    fun insertarPdf(
+        pdf: PdfPreparado, cuadernoId: String, tras: String, cuales: List<Int>, avance: AvanceImportacion = AvanceImportacion(),
+    ): String {
+        require(cuales.isNotEmpty() && cuales.all { it in 0 until pdf.paginas }) { "Elige al menos una página." }
+        if (biblioteca.paginasDe(cuadernoId).size + cuales.size > MAXIMO_PAGINAS) throw PdfRechazado(PdfRechazado.Motivo.CUADERNO_LLENO)
+        return confirmar(pdf.copia, cuales, avance) { medidas -> insertar(pdf.copia, cuadernoId, tras, cuales, medidas) }
+    }
+
+    /** Mide las páginas y, si no se cancela, las guarda con [guardar]. Lo que mide no bloquea el almacén. */
+    private fun <R> confirmar(copia: Documentos.Copia, cuales: List<Int>?, avance: AvanceImportacion, guardar: (List<MedidaPdf>) -> R): R {
+        val lector = requireNotNull(lectorPdf) { "Falta el lector de PDF." }
+        try {
+            val medidas = lector.medidas(copia.archivo, cuales, avance::alMedir)
+            avance.confirmar()
+            return guardar(medidas)
+        } catch (e: IOException) {
+            if (e is PdfRechazado) throw e
+            throw PdfRechazado(if (documentos.hayEspacio()) PdfRechazado.Motivo.SIN_GUARDAR else PdfRechazado.Motivo.SIN_ESPACIO, e)
+        }
+    }
+
+    @Synchronized
+    private fun insertar(copia: Documentos.Copia, cuadernoId: String, tras: String, cuales: List<Int>, medidas: List<MedidaPdf>): String {
+        exigirCuaderno(cuadernoId)
+        val i = biblioteca.paginasDe(cuadernoId).indexOfFirst { it.id == tras }
+        val posicion = if (i < 0) Int.MAX_VALUE else if (estaVacia(tras)) i else i + 1
+        val nuevas = paginasDe(copia, cuales, medidas, cuadernoId, ahora())
+        guardarConPdf(copia, biblioteca.copy(paginas = biblioteca.paginas + colocar(nuevas, posicion)))
+        return nuevas.first().id
+    }
+
+    /** Si no se puede leer, no lo está: ante la duda se trata como escrita. */
+    private fun estaVacia(paginaId: String): Boolean = try {
+        val p = leerPagina(paginaId)
+        p.fondo == null && p.trazos.isEmpty() && p.objetos.isEmpty() && diario(paginaId).leer().danadas == 0
+    } catch (_: IOException) {
+        false
+    } catch (_: ArchivoDanado) {
+        false
+    } catch (_: VersionMasNueva) {
+        false
+    }
+
+    private fun paginasDe(copia: Documentos.Copia, cuales: List<Int>, medidas: List<MedidaPdf>, cuadernoId: String, momento: String) =
+        cuales.mapIndexed { i, numero ->
+            val (ancho, alto) = medidas[i].enUnidades()
+            PaginaGuardada(nuevoId(), cuadernoId, i, creadoEn = momento, ancho = ancho, alto = alto, fondo = Fondo(copia.id, numero))
+        }
+
+    /** Guarda el original y la biblioteca que lo menciona, o ninguno de los dos. */
+    private fun guardarConPdf(copia: Documentos.Copia, nueva: Biblioteca) {
+        val esNuevo = documentos.preparar(copia)
+        try {
+            guardar(nueva)
+        } catch (e: Exception) {
+            if (esNuevo) documentos.deshacer(copia.id)
+            throw e
+        }
+        documentos.confirmar(copia.id)
     }
 
     /** Guardar la biblioteca es lo que confirma la importación: antes no hay cuaderno, después está completo. */
     @Synchronized
     private fun registrar(nombre: String, en: String?, copia: Documentos.Copia, medidas: List<MedidaPdf>): Cuaderno {
         val cuaderno = Cuaderno(nuevoId(), limpiar(nombre.ifBlank { "PDF importado" }), sitio(en), ahora())
-        val paginas = medidas.mapIndexed { i, medida ->
-            val (ancho, alto) = medida.enUnidades()
-            PaginaGuardada(nuevoId(), cuaderno.id, i, creadoEn = cuaderno.creadoEn, ancho = ancho, alto = alto, fondo = Fondo(copia.id, i))
-        }
-        val esNuevo = documentos.preparar(copia)
-        try {
-            guardar(
-                biblioteca.copy(
-                    cuadernos = biblioteca.cuadernos + (cuaderno.id to cuaderno),
-                    paginas = biblioteca.paginas + paginas.associateBy { it.id },
-                ),
-            )
-        } catch (e: Exception) {
-            if (esNuevo) documentos.deshacer(copia.id)
-            throw e
-        }
-        documentos.confirmar(copia.id)
+        val paginas = paginasDe(copia, medidas.indices.toList(), medidas, cuaderno.id, cuaderno.creadoEn)
+        guardarConPdf(
+            copia,
+            biblioteca.copy(
+                cuadernos = biblioteca.cuadernos + (cuaderno.id to cuaderno),
+                paginas = biblioteca.paginas + paginas.associateBy { it.id },
+            ),
+        )
         return cuaderno
     }
 
@@ -680,12 +753,16 @@ class AlmacenNotas(
     }
 
     /** Inserta la página y renumera solo las que cambian de lugar. */
-    private fun colocar(p: PaginaGuardada, posicion: Int): Map<String, PaginaGuardada> {
-        val otras = biblioteca.paginasDe(p.cuadernoId).filter { it.id != p.id }.toMutableList()
-        otras.add(posicion.coerceIn(0, otras.size), p)
-        return otras.mapIndexedNotNull { i, q ->
+    private fun colocar(p: PaginaGuardada, posicion: Int) = colocar(listOf(p), posicion)
+
+    /** Lo mismo con varias seguidas, todas del mismo cuaderno. */
+    private fun colocar(nuevas: List<PaginaGuardada>, posicion: Int): Map<String, PaginaGuardada> {
+        val ids = nuevas.mapTo(HashSet()) { it.id }
+        val todas = biblioteca.paginasDe(nuevas.first().cuadernoId).filter { it.id !in ids }.toMutableList()
+        todas.addAll(posicion.coerceIn(0, todas.size), nuevas)
+        return todas.mapIndexedNotNull { i, q ->
             when {
-                q.id == p.id -> p.copy(orden = i)
+                q.id in ids -> q.copy(orden = i)
                 q.orden != i -> tocar(q).copy(orden = i)
                 else -> null
             }

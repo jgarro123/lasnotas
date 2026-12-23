@@ -31,7 +31,7 @@ import kotlin.math.sqrt
  * hilo a la vez por documento.
  */
 
-private fun abrirPdf(archivo: File): PdfRenderer {
+internal fun abrirPdf(archivo: File): PdfRenderer {
     val descriptor = try {
         ParcelFileDescriptor.open(archivo, ParcelFileDescriptor.MODE_READ_ONLY)
     } catch (e: IOException) {
@@ -48,15 +48,20 @@ private fun abrirPdf(archivo: File): PdfRenderer {
 }
 
 object LectorPdfAndroid : LectorPdf {
-    override fun medidas(archivo: File, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf> =
+    override fun cuantas(archivo: File): Int = abrirPdf(archivo).use(::contar)
+
+    private fun contar(pdf: PdfRenderer): Int = pdf.pageCount.also {
+        if (it == 0) throw PdfRechazado(Motivo.DANADO)
+        if (it > MAXIMO_PAGINAS) throw PdfRechazado(Motivo.MUCHAS_PAGINAS)
+    }
+
+    override fun medidas(archivo: File, cuales: List<Int>?, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf> =
         abrirPdf(archivo).use { pdf ->
-            val total = pdf.pageCount
-            if (total == 0) throw PdfRechazado(Motivo.DANADO)
-            if (total > MAXIMO_PAGINAS) throw PdfRechazado(Motivo.MUCHAS_PAGINAS)
-            List(total) { i ->
-                alMedir(i, total)
+            val numeros = cuales ?: List(contar(pdf)) { it }
+            numeros.mapIndexed { i, numero ->
+                alMedir(i, numeros.size)
                 val medida = try {
-                    pdf.openPage(i).use { MedidaPdf(it.width, it.height) }
+                    pdf.openPage(numero).use { MedidaPdf(it.width, it.height) }
                 } catch (e: RuntimeException) {
                     throw PdfRechazado(Motivo.DANADO, e)
                 }

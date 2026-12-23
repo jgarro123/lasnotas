@@ -267,6 +267,13 @@ class Pagina : ViewModel() {
         alCambiarHoja?.invoke()
     }
 
+    /** Va a una hoja recién leída que ya está en la [tira]. Las demás siguen cargadas, con su «Deshacer». */
+    fun llegar(nueva: Hoja<Trazo>) {
+        val hoja = cargadas[nueva.paginaId] ?: nueva
+        cargadas = cargadas + (hoja.paginaId to hoja)
+        saltar(hoja)
+    }
+
     private fun avisarHoja() {
         if (hojaAvisada === activa) return
         hojaAvisada = activa
