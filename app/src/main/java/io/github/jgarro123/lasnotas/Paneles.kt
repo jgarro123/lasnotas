@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +63,8 @@ import androidx.ink.brush.InputToolType
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
+import io.github.jgarro123.lasnotas.almacen.Papel
+import io.github.jgarro123.lasnotas.almacen.TipoPapel
 import kotlin.math.sin
 
 private val BORDE = 16.dp
@@ -82,6 +88,8 @@ fun PanelBarra(mando: Mando, abrirAjustes: () -> Unit) {
                         Ejemplo(pagina.estuche.actual)
                         Grosor(pagina)
                     }
+                    Panel.FONDO -> PanelFondo(mando)
+                    Panel.AMPLIAR -> PanelAmpliar(mando)
                     Panel.PAGINAS -> PanelPaginas(mando)
                     Panel.NUBE -> PanelNube(mando)
                     Panel.MENU -> PanelMenu(mando, abrirAjustes)
@@ -92,7 +100,7 @@ fun PanelBarra(mando: Mando, abrirAjustes: () -> Unit) {
 }
 
 @Composable
-private fun Titulo(texto: String, fin: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = BOTON), verticalAlignment = Alignment.CenterVertically) {
+internal fun Titulo(texto: String, fin: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = BOTON), verticalAlignment = Alignment.CenterVertically) {
     Text(texto, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     fin()
 }
@@ -109,7 +117,7 @@ private fun EstrellaNube(mando: Mando, favorito: Favorito) {
 
 /** Una fila que hace algo. */
 @Composable
-private fun Fila(texto: String, activa: Boolean = true, alTocar: () -> Unit) = Box(
+internal fun Fila(texto: String, activa: Boolean = true, alTocar: () -> Unit) = Box(
     Modifier.fillMaxWidth().heightIn(min = BOTON).clip(MaterialTheme.shapes.small).clickable(activa, role = Role.Button, onClick = alTocar),
     contentAlignment = Alignment.CenterStart,
 ) {
@@ -285,6 +293,70 @@ private fun PanelColor(mando: Mando) = Column {
     PaletaColores(color, mando::pintarCon) { EstrellaNube(mando, Tinta(opaco(color))) }
 }
 
+/** Blanca, líneas, cuadrícula o puntos, de un toque. El color y las medidas que ya tenía se conservan. */
+@Composable
+private fun PanelFondo(mando: Mando) {
+    val (pagina, libreta) = mando.pagina to mando.libreta
+    val biblioteca = libreta.biblioteca ?: return
+    val hoja = pagina.hoja ?: return
+    val esPdf = hoja.fondo != null
+    var todas by rememberSaveable(hoja.paginaId) { mutableStateOf(esPdf) }
+    val delCuaderno = biblioteca.cuadernos[pagina.tira.cuadernoId]?.papel ?: Papel.BLANCA
+    val dePagina = biblioteca.paginas[hoja.paginaId]?.let(biblioteca::papelDe) ?: hoja.papel
+    val papel = if (todas) delCuaderno else dePagina
+    val ampliada = biblioteca.paginas[hoja.paginaId]?.margen?.esNada == false
+
+    Titulo("Fondo de la página")
+    if (esPdf) {
+        Text(
+            if (ampliada) "Esta página es de un PDF y se queda como está. El fondo se ve en el espacio que añadiste."
+            else "Esta página es de un PDF y se queda como está. Lo que elijas se verá en las hojas en blanco de este cuaderno.",
+            Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    MuestrasFondo(papel, hoja.paginaId, todas, enPdf = esPdf && ampliada) { mando.ponerFondo(it, todas) }
+    if (!esPdf || ampliada) Alcance(todas) { todas = it }
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    Fila("Color, separación y más…") {
+        pagina.cerrarPanel()
+        mando.configurarHoja()
+    }
+}
+
+/** Para esta página o para todas. */
+@Composable
+internal fun Alcance(todas: Boolean, elegir: (Boolean) -> Unit) = Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+    FilterChip(!todas, { elegir(false) }, { Text("Esta página") })
+    FilterChip(todas, { elegir(true) }, { Text("Todo el cuaderno") })
+}
+
+/**
+ * Las cuatro hojas, de un toque. [paginaId] y [todas] dicen de quién es el [papel]. Con [enPdf] se ven como quedan junto
+ * a un PDF, siempre claras, pero se elige el papel con su color: no debe blanquear un cuaderno negro.
+ */
+@Composable
+internal fun MuestrasFondo(papel: Papel, paginaId: String, todas: Boolean, enPdf: Boolean = false, elegir: (Papel) -> Unit) {
+    // Una hoja blanca no guarda cómo eran sus guías: se recuerdan aquí, por si solo se estaba probando.
+    var guias by remember(paginaId, todas) { mutableStateOf(papel) }
+    if (papel.tipo != TipoPapel.BLANCA && guias != papel) guias = papel
+    fun con(tipo: TipoPapel) = guias.copy(clave = tipo.clave, colorHoja = papel.colorHoja)
+
+    Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        TipoPapel.entries.forEach { tipo ->
+            val elegido = papel.tipo == tipo
+            Column(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                    .selectable(elegido, role = Role.RadioButton) { elegir(con(tipo)) }.padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val borde = if (elegido) BorderStroke(3.dp, ESMERALDA) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                MiniaturaPapel(con(tipo).let { if (enPdf) it.juntoAPdf else it }, Modifier.fillMaxWidth().height(72.dp).clip(MaterialTheme.shapes.small).border(borde, MaterialTheme.shapes.small))
+                Text(tipo.nombre, Modifier.padding(top = 4.dp), fontSize = 12.sp, fontWeight = if (elegido) FontWeight.Bold else null, maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 private fun PanelPaginas(mando: Mando) {
     val lugar = mando.lugar() ?: return
@@ -347,6 +419,9 @@ private fun PanelMenu(mando: Mando, abrirAjustes: () -> Unit) {
         accion()
     }
     mando.lugar()?.let { Fila(it.texto) { pagina.abrir(Panel.PAGINAS, pagina.ancla) } }
+    // La barra es larga y su botón puede quedar fuera de la vista: aquí se encuentra leyendo.
+    Fila("Fondo de la página: líneas, cuadrícula…") { pagina.abrir(Panel.FONDO, pagina.ancla) }
+    Fila("Ampliar la página") { pagina.abrir(Panel.AMPLIAR, pagina.ancla) }
     Fila("Mi nube") { pagina.abrir(Panel.NUBE, pagina.ancla) }
     Interruptor("Ver la nube", pagina.ajustes.favoritos.visible) { pagina.cambiarFavoritos { copy(visible = it) } }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))

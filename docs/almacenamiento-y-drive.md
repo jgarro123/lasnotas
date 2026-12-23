@@ -104,6 +104,8 @@ Va completo dentro de cada trazo, con el mismo JSON que usa la app para el estuc
 | Biblioteca con algún cuaderno o página así | 3 |
 | Lo demás | 1 o 2, igual que antes |
 
+**El formato 4 (páginas ampliadas).** Lleva el `margen`: sin él, lo escrito en la extensión quedaría fuera de la hoja. Solo sube en una página ampliada y en la biblioteca mientras tenga alguna. **Con una sola, una versión anterior no abre ninguna nota:** pide actualizar y no toca nada.
+
 Si se quita lo nuevo, el archivo vuelve a su número anterior la próxima vez que se guarda.
 
 Quien no importe PDF ni use lo nuevo puede volver a una versión anterior. Quien sí lo haga verá en la 0.5.0 «Actualiza la app», sin que se toque nada. Lo ya guardado se abre igual y no se reescribe.
@@ -118,7 +120,7 @@ Quien no importe PDF ni use lo nuevo puede volver a una versión anterior. Quien
 
 **Recomendación:** puntos y SVG siempre, y PDF por cuaderno como añadido para ver las notas desde el primer día.
 
-En una página de PDF, el SVG no lleva el rectángulo blanco: es transparente, para que el visor lo ponga encima de la página original.
+En una página de PDF, el SVG no lleva el rectángulo blanco: es transparente, para que el visor lo ponga encima de la página original. **Si la página está ampliada, el SVG es más grande que ella** ([§14](#14-páginas-ampliadas)): lo ampliado lleva papel y el hueco del original sigue transparente. El visor no puede estirar uno sobre otro; debe poner el original en 0,0 con sus medidas, dentro del `viewBox`. Hoy nadie los usa así: el visor aún no existe.
 
 El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aproximada (`ContornoSimple`); al conectar el lienzo, el contorno saldrá de la forma que ya calcula `androidx.ink` (`Contornos`). Hasta entonces, la discontinua sale como línea continua. Las texturas se ven como un relleno liso con su opacidad media ([detalles](pinceles.md#svg-y-pdf)).
 
@@ -263,6 +265,8 @@ Cambiar de proyecto después exige volver a subir todo desde la tablet, sin perd
 
 ## 11. PDF importados
 
+Meter un PDF en un cuaderno que ya existe usa este mismo guardado: [insertar-pdf.md](insertar-pdf.md).
+
 ### Guardado
 
 - **El original se guarda una vez y no se modifica.** Su nombre es su SHA-256: importar dos veces el mismo PDF no ocupa el doble, y siempre se puede comprobar que está intacto.
@@ -344,6 +348,7 @@ La hoja con que empiezan los cuadernos nuevos es un ajuste de la tablet (`Ajuste
 - `bloqueado: true` impide moverlo, cambiarlo o borrarlo. Más en [imagenes-en-la-hoja.md](imagenes-en-la-hoja.md).
 - **Se conserva el JSON original de cada objeto.** Moverlo solo cambia esos campos. Uno desconocido o dañado no se dibuja o se ve como un recuadro, vuelve a guardarse tal cual y no afecta al resto de la página.
 - La ficha de la página lleva `objetos` (cuántos) e `imagenes` (cuáles). Así se sabe qué originales hacen falta sin abrir todas las páginas.
+- La ficha de una carpeta o de un cuaderno puede llevar `imagen`, la que se eligió para mostrarla. Es un recorte reducido, va en la misma carpeta y no sube el formato: ver [imagenes-propias.md](diseno/imagenes-propias.md).
 
 ### Orden de dibujo
 
@@ -411,3 +416,18 @@ Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo 
 ## Fuentes
 
 [Autorización en Android](https://developer.android.com/identity/authorization) · [Permisos de Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) · [Carpeta oculta](https://developers.google.com/workspace/drive/api/guides/appdata) · [Subidas](https://developers.google.com/workspace/drive/api/guides/manage-uploads) · [OAuth en apps instaladas](https://developers.google.com/identity/protocols/oauth2/native-app) · [Estado de publicación](https://support.google.com/cloud/answer/15549945)
+
+## 14. Páginas ampliadas
+
+```json
+"margen": { "izquierda": 500, "derecha": 1000 }
+```
+
+- Es el espacio añadido a cada lado, en unidades de página. Un lado que falta vale 0; sin `margen`, la página no está ampliada.
+- **El original no se mueve.** `ancho` y `alto` siguen siendo los suyos y su esquina es 0,0. Lo escrito a la izquierda o encima tiene coordenadas negativas. Ampliar y achicar no cambian ningún trazo.
+- Está en la ficha de la página: cambiar un cuaderno entero es una sola escritura y no abre sus páginas. Manda la biblioteca.
+- El archivo de la página lleva una copia. Se pone al día **antes de anotar lo primero** que se escribe tras ampliar: si se pierde la biblioteca, lo escrito en la extensión sigue dentro de la hoja.
+- Tope: cada lado, una vez el original; en total, 6.000.000 de unidades cuadradas (unas 4,2 hojas A4).
+- **Achicar nunca esconde nada:** cada página se queda, como poco, con lo que haga falta para lo escrito. En un cuaderno entero se abren antes solo las que pueden tener algo; una que no se puede leer no cambia.
+- Cambiar el tamaño de una página entra en su «Deshacer». El de todo el cuaderno se deshace desde su panel, mientras siga abierto.
+- Un visor debe poner la página del PDF en 0,0 con su tamaño original, y la hoja desde `-izquierda, -arriba`.

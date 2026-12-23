@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
@@ -30,7 +31,7 @@ class Hoja<T : Guardable>(
     private var siguienteOrden: Long,
     /** Por qué no se está guardando, o null si todo va bien. */
     val error: MutableState<String?> = mutableStateOf(null),
-    /** El tamaño en unidades de página: puede no ser A4 ni vertical. */
+    /** El del original, en unidades de página: puede no ser A4 ni vertical. */
     val ancho: Float = ANCHO_PAGINA,
     val alto: Float = ALTO_PAGINA,
     /** La página de PDF que va debajo, o null en una hoja en blanco. */
@@ -40,7 +41,12 @@ class Hoja<T : Guardable>(
     objetosIniciales: List<Objeto> = emptyList(),
     /** Dónde está el original de una imagen, o null si falta. Se llama en un hilo de fondo. */
     val original: (archivo: String) -> File? = { null },
+    /** Lo ampliado alrededor de [ancho] x [alto]. Manda la biblioteca; aquí está lo que se ve. */
+    var margen: Margen = Margen.NADA,
 ) {
+    /** Toda la hoja. Empieza en 0,0 solo si no creció por la izquierda ni por arriba. */
+    val zona get() = margen.zona(ancho, alto)
+
     /** El fondo que se ve. Debajo de un PDF siempre es blanco. */
     val colorHoja get() = if (fondo == null) papel.colorHoja else Papel.BLANCO
 
@@ -48,10 +54,17 @@ class Hoja<T : Guardable>(
     private val historialObjetos = Historial(objetosIniciales)
     private var siguienteOrdenObjetos = (objetosIniciales.maxOfOrNull { it.orden } ?: -1) + 1
 
-    /** A cuál de los dos historiales pertenece cada paso: «Deshacer» los recorre como uno solo. */
-    private enum class De { TRAZOS, OBJETOS }
+    /** A cuál de los historiales pertenece cada paso: «Deshacer» los recorre como uno solo. */
+    private enum class De { TRAZOS, OBJETOS, MARGEN }
     private val hechos = ArrayDeque<De>()
     private val deshechos = ArrayDeque<De>()
+
+    // De qué margen a cuál fue cada cambio.
+    private val margenesHechos = ArrayDeque<Pair<Margen, Margen>>()
+    private val margenesDeshechos = ArrayDeque<Pair<Margen, Margen>>()
+
+    /** «Deshacer» o «Rehacer» llegó a un cambio de tamaño. Guardarlo y mostrarlo es cosa de la libreta. */
+    var alVolverMargen: ((Margen) -> Unit)? = null
 
     /** Orden de cada trazo nuevo. Si se borra y se deshace, vuelve a su mismo lugar. */
     private val ordenes = HashMap<String, Long>()
@@ -99,18 +112,38 @@ class Hoja<T : Guardable>(
         registrar(historial.reemplazar(cambios))
     }
 
+    /** Un cambio de tamaño es un paso más: antes de deshacerlo se deshace lo que se escribió después en lo ampliado. */
+    fun anotarMargen(antes: Margen, despues: Margen) {
+        margenesHechos.addLast(antes to despues)
+        anotarPaso(De.MARGEN)
+    }
+
     fun borrar(quitar: Set<T>) = registrar(historial.borrar(quitar))
 
     fun deshacer() {
         val paso = hechos.removeLastOrNull() ?: return
         deshechos.addLast(paso)
-        if (paso == De.TRAZOS) guardar(historial.deshacer()) else guardarObjetos(historialObjetos.deshacer())
+        when (paso) {
+            De.TRAZOS -> guardar(historial.deshacer())
+            De.OBJETOS -> guardarObjetos(historialObjetos.deshacer())
+            De.MARGEN -> margenesHechos.removeLast().let {
+                margenesDeshechos.addLast(it)
+                alVolverMargen?.invoke(it.first)
+            }
+        }
     }
 
     fun rehacer() {
         val paso = deshechos.removeLastOrNull() ?: return
         hechos.addLast(paso)
-        if (paso == De.TRAZOS) guardar(historial.rehacer()) else guardarObjetos(historialObjetos.rehacer())
+        when (paso) {
+            De.TRAZOS -> guardar(historial.rehacer())
+            De.OBJETOS -> guardarObjetos(historialObjetos.rehacer())
+            De.MARGEN -> margenesDeshechos.removeLast().let {
+                margenesHechos.addLast(it)
+                alVolverMargen?.invoke(it.second)
+            }
+        }
     }
     fun consolidar() = sesion.consolidar()
     fun reintentar() = sesion.reintentar()

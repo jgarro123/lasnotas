@@ -332,6 +332,74 @@ class ObjetosTest {
         assertEquals(listOf(gato), archivos())
     }
 
+    // --- La imagen elegida para una carpeta o un cuaderno ---
+
+    private fun imagenDe(id: String) = almacen.biblioteca.run { carpetas[id]?.imagen ?: cuadernos[id]?.imagen }
+
+    @Test
+    fun `la imagen elegida se guarda, sobrevive a los cambios y se puede quitar`() {
+        val carpeta = almacen.crearCarpeta("Viajes").id
+        val cuaderno = almacen.crearCuaderno("Diario", carpeta).id
+        for (id in listOf(carpeta, cuaderno)) {
+            almacen.cambiarImagen(id, recibir())
+            assertEquals(gato, imagenDe(id))
+        }
+        assertEquals(listOf(gato), archivos())
+        almacen.renombrarCarpeta(carpeta, "Otros viajes")
+        almacen.moverCuaderno(cuaderno, null)
+        almacen.borrarCuaderno(cuaderno)
+        reabrir()
+        almacen.restaurarCuaderno(cuaderno)
+        assertEquals(gato, imagenDe(carpeta))
+        assertEquals(gato, imagenDe(cuaderno))
+        almacen.cambiarImagen(carpeta, null)
+        almacen.cambiarImagen(cuaderno, null)
+        reabrir()
+        assertNull(imagenDe(carpeta))
+        assertNull(imagenDe(cuaderno))
+        assertEquals(emptySet<String>(), almacen.imagenesEnUso())
+    }
+
+    @Test
+    fun `una portada en uso nunca se borra, tampoco desde la papelera ni tras un corte`() {
+        val carpeta = almacen.crearCarpeta("Viajes").id
+        almacen.cambiarImagen(carpeta, recibir())
+        almacen.borrarCarpeta(carpeta)
+        assertEquals(setOf(gato), almacen.imagenesEnUso())
+        // Un corte entre guardar la ficha y terminar la imagen.
+        assertTrue(File(raiz, "imagenes/$gato").renameTo(File(raiz, "imagenes/$gato.importando")))
+        reabrir()
+        assertEquals(listOf(gato), archivos())
+        recibir()
+        almacen.descartarImagen(gato)
+        assertEquals(listOf(gato), archivos())
+    }
+
+    @Test
+    fun `si no se puede elegir no cambia nada ni quedan restos`() {
+        val carpeta = almacen.crearCarpeta("Viajes").id
+        assertThrows(IllegalArgumentException::class.java) { almacen.cambiarImagen(carpeta, gato) } // no se ha recibido
+        assertThrows(IllegalArgumentException::class.java) { almacen.cambiarImagen(carpeta, "../biblioteca.json") }
+        recibir()
+        assertThrows(IllegalArgumentException::class.java) { almacen.cambiarImagen("no-existe", gato) }
+        assertEquals(emptyList<String>(), archivos())
+        assertNull(imagenDe(carpeta))
+    }
+
+    @Test
+    fun `la imagen elegida es opcional, no sube el formato y si esta mal se ignora`() {
+        val carpeta = almacen.crearCarpeta("Viajes").id
+        val archivo = File(raiz, "biblioteca.json")
+        assertTrue("\"imagen\"" !in archivo.readText()) // igual que las de antes
+        almacen.cambiarImagen(carpeta, recibir())
+        assertEquals(1, JSONObject(archivo.readText()).getInt("formato"))
+        archivo.writeText(archivo.readText().replace(gato, "../../secreto.jpg"))
+        reabrir()
+        assertEquals("Viajes", almacen.biblioteca.carpetas.getValue(carpeta).nombre)
+        assertNull(imagenDe(carpeta))
+        assertEquals(listOf(gato), archivos())
+    }
+
     @Test
     fun `reconoce el formato por su contenido`() {
         fun formato(inicio: String) = temporal.newFile().apply { writeBytes(inicio.toByteArray(Charsets.ISO_8859_1)) }.let(::formatoDeImagen)

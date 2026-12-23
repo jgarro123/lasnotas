@@ -44,8 +44,16 @@ internal fun leerImagen(
     paraPantalla: Boolean,
     recorte: Recorte? = null,
     alMedir: (MedidaImagen) -> Unit = {},
+): Bitmap = leerImagen(ImageDecoder.createSource(archivo), lado, paraPantalla, recorte, alMedir)
+
+internal fun leerImagen(
+    fuente: ImageDecoder.Source,
+    lado: Int,
+    paraPantalla: Boolean,
+    recorte: Recorte? = null,
+    alMedir: (MedidaImagen) -> Unit = {},
 ): Bitmap = try {
-    val entera = ImageDecoder.decodeBitmap(ImageDecoder.createSource(archivo)) { lector, datos, _ ->
+    val entera = ImageDecoder.decodeBitmap(fuente) { lector, datos, _ ->
         val medida = MedidaImagen(datos.size.width, datos.size.height)
         alMedir(medida)
         val factor = escalaDeLectura(medida, lado, recorte)
@@ -223,9 +231,10 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         val actual = hoja ?: return
         val v = vista ?: return
         revisada = pagina.revision
+        val zona = actual.zona
         val visible = Limites(
-            max(0f, -v.origenX / v.escala), max(0f, -v.origenY / v.escala),
-            minOf(actual.ancho, (v.ancho - v.origenX) / v.escala), minOf(actual.alto, (v.alto - v.origenY) / v.escala),
+            max(zona.izquierda, -v.origenX / v.escala), max(zona.arriba, -v.origenY / v.escala),
+            minOf(zona.derecha, (v.ancho - v.origenX) / v.escala), minOf(zona.abajo, (v.alto - v.origenY) / v.escala),
         )
         val enPantalla = HashMap<String, Pair<Float, Float>>()
         for (objeto in actual.objetos) {
@@ -236,7 +245,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
             // Lo que queda fuera de la vista se guarda como si se viera la hoja entera.
             val l = marco.limites()
             val seVe = l.derecha > visible.izquierda && l.izquierda < visible.derecha && l.abajo > visible.arriba && l.arriba < visible.abajo
-            val escala = if (seVe) v.escala else minOf(v.escala, v.ancho / actual.ancho)
+            val escala = if (seVe) v.escala else minOf(v.escala, v.ancho / zona.ancho)
             val otra = enPantalla[archivo] ?: (0f to 0f)
             enPantalla[archivo] = max(otra.first, entera.ancho * escala) to max(otra.second, entera.alto * escala)
         }

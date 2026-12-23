@@ -95,6 +95,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 | Barra de una línea | Fija arriba y con todas las herramientas; ya no se pone a un lado | Medio | Hecho |
 | Barra flotante de favoritos | Los instrumentos guardados a un toque, sobre la hoja | Medio | Hecho |
 | Ver dónde caerá el lápiz | Punto con el color y grosor al acercar el lápiz | Pequeño | Hecho |
+| Ampliar la página | Espacio en blanco o con guías a cualquier lado, también junto a un PDF, en una página o en todo el cuaderno | Grande | Hecho; falta medirlo en la tablet |
 | Hojas seguidas hacia abajo | Se baja de una a otra sin cortes, y al final siempre hay una en blanco que solo se guarda si se escribe en ella. Sustituye a pasar de página deslizando de lado | Grande | Hecho; falta medirlo en la tablet |
 | Páginas seguidas u hoja larga | Escribir sin saltar de página | Grande | 2 |
 | Bloquear el zoom | Para que la mano no lo cambie | Pequeño | Hecho |

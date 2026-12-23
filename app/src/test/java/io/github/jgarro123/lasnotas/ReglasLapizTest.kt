@@ -90,6 +90,16 @@ class ReglasLapizTest {
         assertEquals(listOf("LienzoView.kt"), lectores)
     }
 
+    /**
+     * Android puede vaciar un RenderNode que no se está viendo, y dibujarlo vacío no da error: simplemente falta lo que
+     * había. Quien guarde uno tiene que comprobarlo antes de usarlo.
+     */
+    @Test fun loGrabadoSeCompruebaAntesDeDibujarlo() {
+        val usan = carpeta.walk().filter { it.extension == "kt" }.map { it.name to it.readText().sinComentarios() }.filter { "drawRenderNode" in it.second }.toList()
+        assertTrue(usan.isNotEmpty())
+        for ((archivo, texto) in usan) assertTrue(archivo, "hasDisplayList()" in texto)
+    }
+
     /** Las cuentas del medidor no se hacen mientras se escribe. */
     @Test fun elPanelDelMedidorEsperaALaPausa() {
         val panel = funcion("Interfaz.kt", "PanelMedidor")

@@ -11,7 +11,7 @@ interface Mesa {
     val dp: Float
 
     /** La parte de la hoja que se ve en la pantalla. */
-    val visible: Limites get() = Limites(0f, 0f, pagina.hoja?.ancho ?: ANCHO_PAGINA, pagina.hoja?.alto ?: ALTO_PAGINA)
+    val visible: Limites get() = pagina.hoja?.zona ?: Limites(0f, 0f, ANCHO_PAGINA, ALTO_PAGINA)
 
     /** Vuelve a dibujar lo que pinta la herramienta. */
     fun redibujar()

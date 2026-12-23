@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RenderNode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -48,8 +49,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.TipoPapel
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -57,30 +61,65 @@ import kotlin.math.roundToInt
  * como líneas, no como imagen: son nítidas con cualquier ampliación.
  */
 class PapelLienzo {
-    private var hecho: Triple<Papel, Float, Float>? = null
+    private data class Hecho(val papel: Papel, val ancho: Float, val alto: Float, val margen: Margen, val enPdf: Boolean)
+
+    private var hecho: Hecho? = null
     private var lineas = FloatArray(0)
     private var puntos = FloatArray(0)
+    private var bandas: List<RenderNode>? = null
     private val hoja = Paint()
     private val pintura = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
-    /** [lienzo] ya está en unidades de página, y en blanco. */
-    fun dibujar(lienzo: Canvas, papel: Papel, ancho: Float, alto: Float) {
-        if (hecho?.let { it.first == papel && it.second == ancho && it.third == alto } != true) {
-            hecho = Triple(papel, ancho, alto)
-            lineas = papel.lineas(ancho, alto)
-            puntos = papel.puntos(ancho, alto)
+    /**
+     * [lienzo] ya está en unidades de página, y en blanco. [ancho] y [alto] son los del original. Con [enPdf] solo se
+     * pinta lo ampliado: lo demás es del PDF.
+     */
+    fun dibujar(lienzo: Canvas, papel: Papel, ancho: Float, alto: Float, margen: Margen = Margen.NADA, enPdf: Boolean = false) {
+        if (enPdf && margen.esNada) return
+        val pedido = Hecho(papel, ancho, alto, margen, enPdf)
+        if (hecho != pedido) {
+            hecho = pedido
+            lineas = papel.lineas(ancho, alto, margen, enPdf)
+            puntos = papel.puntos(ancho, alto, margen, enPdf)
+            bandas = null
             hoja.color = papel.colorHoja
             pintura.color = papel.colorGuias
         }
-        if (papel.colorHoja != Papel.BLANCO) lienzo.drawRect(0f, 0f, ancho, alto, hoja)
+        if (!enPdf && papel.colorHoja != Papel.BLANCO) margen.zona(ancho, alto).let { lienzo.drawRect(it.izquierda, it.arriba, it.derecha, it.abajo, hoja) }
         if (lineas.isNotEmpty()) {
             pintura.strokeWidth = papel.grosorLinea
             lienzo.drawLines(lineas, pintura)
         }
-        if (puntos.isNotEmpty()) {
-            pintura.strokeWidth = papel.radioPunto * 2
-            lienzo.drawPoints(puntos, pintura)
+        if (puntos.isEmpty()) return
+        pintura.strokeWidth = papel.radioPunto * 2
+        if (puntos.size <= POR_BANDA || !lienzo.isHardwareAccelerated) return lienzo.drawPoints(puntos, pintura)
+        (bandas?.takeIf { todas -> todas.all { it.hasDisplayList() } } ?: grabarBandas(margen.zona(ancho, alto), papel.radioPunto).also { bandas = it }).forEach(lienzo::drawRenderNode)
+    }
+
+    /**
+     * En una hoja ampliada puede haber decenas de miles de puntos. Se graban una vez, por bandas, y al mover la
+     * hoja solo se repiten las bandas que se ven: de descartar las demás se encarga Android.
+     */
+    private fun grabarBandas(zona: Limites, radio: Float) = (puntos.indices step POR_BANDA).map { desde ->
+        val cuantos = minOf(POR_BANDA, puntos.size - desde)
+        val izquierda = floor(zona.izquierda).toInt()
+        val arriba = floor(puntos[desde + 1] - radio).toInt()
+        val abajo = ceil(puntos[desde + cuantos - 1] + radio).toInt()
+        RenderNode("puntos").apply {
+            setPosition(izquierda, arriba, ceil(zona.derecha).toInt(), abajo)
+            val lienzo = beginRecording()
+            try {
+                lienzo.translate(-izquierda.toFloat(), -arriba.toFloat())
+                lienzo.drawPoints(puntos, desde, cuantos, pintura)
+            } finally {
+                endRecording()
+            }
         }
+    }
+
+    private companion object {
+        /** Coordenadas, dos por punto. */
+        const val POR_BANDA = 10_000
     }
 }
 
@@ -218,6 +257,27 @@ private fun Deslizador(nombre: String, valor: String, posicion: Float, rango: Cl
     )
 }
 
+/** Un trozo de hoja, para elegir el tipo de un vistazo. Las guías van a tamaño legible, no al de verdad. */
+@Composable
+internal fun MiniaturaPapel(papel: Papel, modifier: Modifier) {
+    val dibujo = remember { PapelLienzo() }
+    val visible = papel.copy(separacion = Papel.SEPARACION, grosor = papel.grosor.coerceAtLeast(2f))
+    Box(
+        modifier.background(Color.White).clipToBounds().drawBehind {
+            val escala = size.width / LADO_MINIATURA
+            if (escala > 0) drawIntoCanvas { lienzo ->
+                lienzo.save()
+                lienzo.scale(escala, escala)
+                dibujo.dibujar(lienzo.nativeCanvas, visible, LADO_MINIATURA, size.height / escala)
+                lienzo.restore()
+            }
+        },
+    )
+}
+
+/** En unidades de página: caben unas cinco líneas. */
+private const val LADO_MINIATURA = 180f
+
 @Composable
 private fun MuestraHoja(papel: Papel) {
     val dibujo = remember { PapelLienzo() }
@@ -284,7 +344,7 @@ fun DialogoTipoHoja(paginaId: String, pagina: Pagina, libreta: Libreta, cerrar: 
     var paraNuevos by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = cerrar,
-        title = { Text("Configurar la hoja") },
+        title = { Text("Color y medidas del fondo") },
         text = {
             EditorHoja(papel, { papel = it }, paraNuevos, { paraNuevos = it }, despues = {
                 Text("Dónde", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
@@ -301,7 +361,7 @@ fun DialogoTipoHoja(paginaId: String, pagina: Pagina, libreta: Libreta, cerrar: 
             TextButton({
                 cerrar()
                 pagina.recordarHoja(papel, paraNuevos)
-                libreta.cambiarPapel(paginaId, papel, todas, pagina)
+                libreta.cambiarPapel(paginaId, papel, todas)
             }) { Text("Aplicar") }
         },
         dismissButton = { TextButton(cerrar) { Text("Cancelar") } },

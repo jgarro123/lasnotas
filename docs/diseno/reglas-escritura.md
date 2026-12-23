@@ -19,6 +19,8 @@ Cómo están hechas la barra, la nube y sus paneles, y qué respetar al añadir 
 - El primer toque elige; el segundo, sobre un pincel o el borrador, abre sus ajustes. En imagen y texto, el segundo añade.
 - Escribir en la hoja cierra el panel. El toque del lápiz solo lo esconde; lo demás se hace al levantarlo.
 - La nube admite pinceles (con su color y grosor; se puede repetir el tipo), colores y herramientas. En un borde lateral queda de pie y en medio, acostada. Tocar el asa la pliega.
+- El fondo (blanca, líneas, cuadrícula o puntos) se cambia de un toque en su panel, en la barra o en «Más opciones». El color y las medidas siguen en su ventana. En una página de PDF el panel explica por qué no cambia.
+- Ampliar la página se hace en el esquema de su panel (`PanelAmpliar.kt`), no sobre la hoja: ahí la página llena el ancho y no hay sitio para tirar del borde. Un toque pone media, entera o nada; arrastrar o − y + dan otra medida. La hoja cambia una vez, al soltar. Achicar nunca esconde lo escrito. La muestra aprobada es [ampliar-pagina.html](ampliar-pagina.html).
 - Un color se aplica al tocarlo, sin «Aceptar». Al mezclar, al levantar el dedo.
 - Con menos de 600 dp de ancho, las páginas y «Mi nube» pasan al menú.
 
@@ -45,6 +47,7 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 - El fondo es blanco o negro. El color lo ponen los dibujos: esmeralda, verde profundo y gris; el vino, solo en lo de MI lector.
 - El dibujo lo asigna la app por orden de creación. No cambia al renombrar, mover o borrar carpetas.
 - La carpeta de un libro de MI lector muestra su portada entera, centrada al 86 % sobre el vino, igual en la lista y en su cabecera. Un filo claro la separa del fondo si es oscura. Sin portada queda el dibujo.
+- La imagen que se elige para una carpeta o un cuaderno gana a todo lo anterior: [imagenes-propias.md](imagenes-propias.md).
 - Dentro de una carpeta no hay franja de color: su dibujo en un recuadro, su nombre y los cuadernos con la imagen de su primera página.
 - Esas imágenes (`Portadas.kt`) se hacen de una en una, con prioridad baja, y se guardan en la caché. Al abrir una hoja se abandona la que esté a medias: nada trabaja mientras se escribe.
 

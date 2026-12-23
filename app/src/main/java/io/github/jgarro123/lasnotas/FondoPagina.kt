@@ -31,7 +31,7 @@ import kotlin.math.sqrt
  * hilo a la vez por documento.
  */
 
-private fun abrirPdf(archivo: File): PdfRenderer {
+internal fun abrirPdf(archivo: File): PdfRenderer {
     val descriptor = try {
         ParcelFileDescriptor.open(archivo, ParcelFileDescriptor.MODE_READ_ONLY)
     } catch (e: IOException) {
@@ -48,15 +48,20 @@ private fun abrirPdf(archivo: File): PdfRenderer {
 }
 
 object LectorPdfAndroid : LectorPdf {
-    override fun medidas(archivo: File, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf> =
+    override fun cuantas(archivo: File): Int = abrirPdf(archivo).use(::contar)
+
+    private fun contar(pdf: PdfRenderer): Int = pdf.pageCount.also {
+        if (it == 0) throw PdfRechazado(Motivo.DANADO)
+        if (it > MAXIMO_PAGINAS) throw PdfRechazado(Motivo.MUCHAS_PAGINAS)
+    }
+
+    override fun medidas(archivo: File, cuales: List<Int>?, alMedir: (hechas: Int, total: Int) -> Unit): List<MedidaPdf> =
         abrirPdf(archivo).use { pdf ->
-            val total = pdf.pageCount
-            if (total == 0) throw PdfRechazado(Motivo.DANADO)
-            if (total > MAXIMO_PAGINAS) throw PdfRechazado(Motivo.MUCHAS_PAGINAS)
-            List(total) { i ->
-                alMedir(i, total)
+            val numeros = cuales ?: List(contar(pdf)) { it }
+            numeros.mapIndexed { i, numero ->
+                alMedir(i, numeros.size)
                 val medida = try {
-                    pdf.openPage(i).use { MedidaPdf(it.width, it.height) }
+                    pdf.openPage(numero).use { MedidaPdf(it.width, it.height) }
                 } catch (e: RuntimeException) {
                     throw PdfRechazado(Motivo.DANADO, e)
                 }
@@ -139,6 +144,19 @@ class DibujantePdf : Closeable {
     }
 }
 
+/** Unos 24 MB: la página entera se ve bien y la nitidez la pone el detalle. */
+private const val PIXELES_FONDO = 6_000_000f
+
+/** Lo mayor que aceptan todas las tarjetas gráficas. */
+private const val MAXIMO_LADO = 4096f
+
+/** Lo que puede ocupar el PDF de cada hoja: 96 MB entre todas. En dos escalones, para no rehacerlos con cada hoja que llega. */
+internal fun pixelesDeFondo(hojas: Int) = if (hojas <= 4) PIXELES_FONDO else PIXELES_FONDO / 2
+
+/** Píxeles por unidad de la imagen de la página entera. Las medidas son del original: ampliar la hoja no la cambia. */
+internal fun escalaDeFondoEntero(anchoVista: Int, ancho: Float, alto: Float, maximo: Float) =
+    minOf(anchoVista / ancho, sqrt(maximo / (ancho * alto)), MAXIMO_LADO / maxOf(ancho, alto))
+
 /** De dónde sale el fondo de la hoja abierta. */
 class FondoHoja(
     /** Null si el PDF original no está en la tableta. */
@@ -177,7 +195,7 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
     }
 
     /** Prepara lo que se ve ahora. Llamar al cambiar de hoja y al terminar de mover o ampliar. */
-    fun encargar(hoja: Hoja<*>?, escala: Float, origenX: Float, origenY: Float, anchoVista: Int, altoVista: Int) {
+    fun encargar(hoja: Hoja<*>?, escala: Float, origenX: Float, origenY: Float, anchoVista: Int, altoVista: Int, maximo: Float = PIXELES_FONDO) {
         val nuevo = hoja?.fondo
         if (nuevo !== fondo) {
             olvidarImagenes()
@@ -192,9 +210,10 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
         }
         if (anchoVista == 0 || altoVista == 0) return
 
+        // Solo el original: ampliar la hoja no gasta más memoria ni quita nitidez.
         val ancho = hoja.ancho
         val alto = hoja.alto
-        val escalaEntera = minOf(anchoVista / ancho, sqrt(MAXIMO_PIXELES / (ancho * alto)), MAXIMO_LADO / maxOf(ancho, alto))
+        val escalaEntera = escalaDeFondoEntero(anchoVista, ancho, alto, maximo)
         // En píxeles de la vista, para que cada píxel del detalle caiga justo en uno de la pantalla.
         val x0 = floor(maxOf(0f, origenX))
         val y0 = floor(maxOf(0f, origenY))
@@ -280,12 +299,6 @@ class FondoLienzo(private val alCambiar: () -> Unit) {
     }
 
     companion object {
-        /** Unos 24 MB: la página entera se ve bien y la nitidez la pone el detalle. */
-        private const val MAXIMO_PIXELES = 6_000_000f
-
-        /** Lo mayor que aceptan todas las tarjetas gráficas. */
-        private const val MAXIMO_LADO = 4096f
-
         /** Solo lo toca [hilo]. Las hojas de un cuaderno suelen ser del mismo PDF: se abre una vez para todas. */
         private val dibujante = DibujantePdf()
 

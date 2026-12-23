@@ -1,7 +1,9 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.Limites
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -259,5 +261,42 @@ class PapelTest {
         assertEquals(Papel.COLOR, blancas.conHoja(Papel.BLANCO).color)
         assertEquals(Papel.BLANCO, blancas.conHoja(0xFF2B2D31.toInt()).color)
         assertEquals(Papel.COLOR, Papel(TipoPapel.LINEAS).conHoja(negro).color)
+    }
+
+    @Test
+    fun `las guias de una hoja ampliada continuan las del original`() {
+        val margen = Margen(izquierda = 500f, arriba = 300f, derecha = 250f, abajo = 700f)
+        val zona = margen.zona(1000f, 1414f)
+        for (tipo in listOf(TipoPapel.CUADRICULA, TipoPapel.PUNTOS, TipoPapel.LINEAS)) {
+            val papel = Papel(tipo, 48f)
+            fun todas(m: Margen, pdf: Boolean = false) = (papel.lineas(1000f, 1414f, m, pdf) + papel.puntos(1000f, 1414f, m, pdf)).toList().chunked(2)
+            val ampliada = todas(margen)
+            assertTrue(ampliada.all { (x, y) -> x in zona.izquierda..zona.derecha && y in zona.arriba..zona.abajo })
+            if (tipo == TipoPapel.PUNTOS) {
+                fun redondos(l: List<List<Float>>) = l.map { (x, y) -> Math.round(x * 100) to Math.round(y * 100) }.toSet()
+                assertTrue("los de antes no se mueven", redondos(ampliada).containsAll(redondos(todas(Margen.NADA))))
+                assertTrue(ampliada.size > 2 * todas(Margen.NADA).size)
+            }
+            // Junto a un PDF ninguna lo pisa: ni un extremo dentro ni una línea que lo cruce.
+            val fuera = todas(margen, pdf = true)
+            assertTrue(fuera.isNotEmpty() && fuera.none { (x, y) -> x > 0f && x < 1000f && y > 0f && y < 1414f })
+            if (tipo != TipoPapel.PUNTOS) fuera.chunked(2).forEach { (a, b) ->
+                val medio = Limites((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0f, 0f)
+                assertFalse("$a $b", medio.izquierda > 0 && medio.izquierda < 1000 && medio.arriba > 0 && medio.arriba < 1414)
+            }
+            assertEquals("un PDF sin ampliar no lleva guías", 0, piezasDe(ContenidoPagina("p", "c", 1, FECHA, emptyList(), fondo = Fondo("a".repeat(64), 0), papel = papel)).size)
+        }
+        val rayas = Papel(TipoPapel.CUADRICULA, 48f).lineas(1000f, 1414f, margen).toList().chunked(4).filter { it[0] == it[2] }.map { it[0] }
+        rayas.zipWithNext().forEach { (a, b) -> assertEquals("sin saltos en la unión", 48f, b - a, 0.01f) }
+    }
+
+    @Test
+    fun `junto a un PDF el papel es claro y sus guias se ven`() {
+        val negra = Papel(TipoPapel.LINEAS, color = Papel.BLANCO, colorHoja = negro)
+        assertEquals(Papel.BLANCO, negra.juntoAPdf.colorHoja)
+        assertEquals(Papel.COLOR, negra.juntoAPdf.color)
+        val pagina = ContenidoPagina("p", "c", 1, FECHA, emptyList(), fondo = Fondo("a".repeat(64), 0), papel = negra, margen = Margen(derecha = 500f))
+        assertEquals(Papel.BLANCO, pagina.colorHoja)
+        assertEquals(1, piezasDe(pagina).size)
     }
 }

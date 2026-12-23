@@ -5,9 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.jgarro123.lasnotas.almacen.Cuaderno
 import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
+import io.github.jgarro123.lasnotas.almacen.Papel
 
 /** Lo que se despliega bajo la barra. Solo hay uno abierto a la vez. */
-enum class Panel { PINCEL, BORRADOR, COLOR, GROSOR, PAGINAS, NUBE, MENU }
+enum class Panel { PINCEL, BORRADOR, COLOR, GROSOR, FONDO, AMPLIAR, PAGINAS, NUBE, MENU }
 
 /** Dónde estamos: el cuaderno y la página [i] de [paginas], o la hoja en blanco que va después de la última. */
 class Lugar(val cuaderno: Cuaderno, val paginas: List<PaginaGuardada>, val i: Int) {
@@ -27,6 +28,9 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
 
     /** Abre el selector de fotos de Android. Lo pone la barra, que siempre está activa. */
     var pedirImagen: () -> Unit = {}
+
+    /** Lo mismo, con el selector de archivos, para meter un PDF en el cuaderno. */
+    var pedirPdf: () -> Unit = {}
 
     fun lugar(): Lugar? {
         val biblioteca = libreta.biblioteca ?: return null
@@ -81,7 +85,9 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
             }
             Util.LAZO -> pagina.herramienta = Herramienta.LAZO
             Util.IMAGEN, Util.TEXTO -> objetos(util)
-            Util.HOJA -> libreta.estrenar(pagina) { configurandoHoja = pagina.hoja?.paginaId }
+            Util.INSERTAR_PDF -> pedirPdf()
+            Util.HOJA -> return alternar(Panel.FONDO, ancla)
+            Util.AMPLIAR -> return alternar(Panel.AMPLIAR, ancla)
             Util.NUEVA_PAGINA -> lugar()?.let { libreta.nuevaPagina(it.cuaderno.id, it.i + 1, pagina) }
             Util.ZOOM -> pagina.ajustes = pagina.ajustes.copy(zoomFijo = !pagina.ajustes.zoomFijo)
             Util.DEDO -> pagina.conDedo = !pagina.conDedo
@@ -98,6 +104,14 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
         pagina.utilObjetos = util
         if (yaElegido) anadir()
     }
+
+    /** Pone ese papel a la página abierta o a todo el cuaderno. Se ve al momento. */
+    fun ponerFondo(papel: Papel, todas: Boolean) {
+        if (todas) libreta.cambiarPapelDelCuaderno(pagina.tira.cuadernoId, papel)
+        else libreta.estrenar(pagina) { pagina.hoja?.let { libreta.cambiarPapel(it.paginaId, papel, todas = false) } }
+    }
+
+    fun configurarHoja() = libreta.estrenar(pagina) { configurandoHoja = pagina.hoja?.paginaId }
 
     fun anadir() {
         if (pagina.utilObjetos == Util.IMAGEN) pedirImagen() else pagina.nuevoTexto = true

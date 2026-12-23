@@ -3,13 +3,16 @@ package io.github.jgarro123.lasnotas
 import io.github.jgarro123.lasnotas.almacen.ContenidoPagina
 import io.github.jgarro123.lasnotas.almacen.ContornoSimple
 import io.github.jgarro123.lasnotas.almacen.FECHA
+import io.github.jgarro123.lasnotas.almacen.Fondo
 import io.github.jgarro123.lasnotas.almacen.Imagen
+import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.Recorte
 import io.github.jgarro123.lasnotas.almacen.PincelGuardado
 import io.github.jgarro123.lasnotas.almacen.Puntos
 import io.github.jgarro123.lasnotas.almacen.Texto
+import io.github.jgarro123.lasnotas.almacen.TipoPapel
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -195,5 +198,20 @@ class PdfCuadernoTest {
         }.toByteArray()
         assertEquals(listOf(Imagen(archivo), corta), pedidas)
         assertEquals(3, Regex("/F\\d+ Do Q").findAll(dibujos(pdf).single()).count())
+    }
+
+    @Test
+    fun `una hoja ampliada sale entera y el original no se deforma`() {
+        val jpeg = byteArrayOf(-1, -40, 1, 2, 3)
+        val hoja = ContenidoPagina(
+            "p", "c", 1, FECHA, listOf(trazo(TipoPincel.PLUMA, x = -400f)), 1000f, 1414f, Fondo("a".repeat(64), 0),
+            Papel(TipoPapel.LINEAS), margen = Margen(izquierda = 500f, derecha = 500f, abajo = 1414f),
+        )
+        val pdf = ByteArrayOutputStream().also { crearPdf(sequenceOf(hoja), ContornoSimple, it, fondo = { FondoPdf(jpeg, 10, 14) }) }.toByteArray()
+        assertEquals(listOf("1190.5512" to "1683.4394"), medidas(pdf))
+        val dibujo = dibujos(pdf).single()
+        val pasos = listOf("1 0 0 1 500.0 0.0 cm", "-500 0 2000.0 2828.0 re f", "q 1000.0 0 0 -1414.0 0 1414.0 cm /Fondo Do Q", " l S", "-400 ")
+        pasos.map(dibujo::indexOf).also { assertTrue("$it", it.all { i -> i >= 0 } && it == it.sorted()) }
+        assertFalse("sin ampliar no se añade nada", "1 0 0 1 " in dibujos(crearPdf(sequenceOf(pagina()), ContornoSimple)).single())
     }
 }
