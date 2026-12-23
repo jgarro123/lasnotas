@@ -218,6 +218,27 @@ private fun Deslizador(nombre: String, valor: String, posicion: Float, rango: Cl
     )
 }
 
+/** Un trozo de hoja, para elegir el tipo de un vistazo. Las guías van a tamaño legible, no al de verdad. */
+@Composable
+internal fun MiniaturaPapel(papel: Papel, modifier: Modifier) {
+    val dibujo = remember { PapelLienzo() }
+    val visible = papel.copy(separacion = Papel.SEPARACION, grosor = papel.grosor.coerceAtLeast(2f))
+    Box(
+        modifier.background(Color.White).clipToBounds().drawBehind {
+            val escala = size.width / LADO_MINIATURA
+            if (escala > 0) drawIntoCanvas { lienzo ->
+                lienzo.save()
+                lienzo.scale(escala, escala)
+                dibujo.dibujar(lienzo.nativeCanvas, visible, LADO_MINIATURA, size.height / escala)
+                lienzo.restore()
+            }
+        },
+    )
+}
+
+/** En unidades de página: caben unas cinco líneas. */
+private const val LADO_MINIATURA = 180f
+
 @Composable
 private fun MuestraHoja(papel: Papel) {
     val dibujo = remember { PapelLienzo() }
@@ -284,7 +305,7 @@ fun DialogoTipoHoja(paginaId: String, pagina: Pagina, libreta: Libreta, cerrar: 
     var paraNuevos by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = cerrar,
-        title = { Text("Configurar la hoja") },
+        title = { Text("Color y medidas del fondo") },
         text = {
             EditorHoja(papel, { papel = it }, paraNuevos, { paraNuevos = it }, despues = {
                 Text("Dónde", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
@@ -301,7 +322,7 @@ fun DialogoTipoHoja(paginaId: String, pagina: Pagina, libreta: Libreta, cerrar: 
             TextButton({
                 cerrar()
                 pagina.recordarHoja(papel, paraNuevos)
-                libreta.cambiarPapel(paginaId, papel, todas, pagina)
+                libreta.cambiarPapel(paginaId, papel, todas)
             }) { Text("Aplicar") }
         },
         dismissButton = { TextButton(cerrar) { Text("Cancelar") } },

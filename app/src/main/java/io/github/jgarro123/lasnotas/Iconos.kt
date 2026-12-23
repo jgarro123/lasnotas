@@ -22,7 +22,7 @@ object Iconos {
     )
     val Imagen = icono("Imagen", "M5.5 4.5 H18.5 C19.6 4.5 20.5 5.4 20.5 6.5 V17.5 C20.5 18.6 19.6 19.5 18.5 19.5 H5.5 C4.4 19.5 3.5 18.6 3.5 17.5 V6.5 C3.5 5.4 4.4 4.5 5.5 4.5 Z M3.5 16 L8.5 11 L13 15.5 L16 12.5 L20.5 17 M15.5 8.7 V8.71")
     val Texto = icono("Texto", "M5 8 V5 H19 V8 M12 5 V19 M9 19 H15")
-    val Hoja = icono("Hoja", "M4 4 H20 V20 H4 Z M4 9.3 H20 M4 14.7 H20 M9.3 4 V20 M14.7 4 V20")
+    val Hoja = icono("Hoja", "M5 3.5 H19 V20.5 H5 Z M8 7.5 H16 M8 11 H16 M8 14.5 H16 V17.5 H8 Z M12 14.5 V17.5")
     val NuevaPagina = icono("NuevaPagina", "M14 3.5 H6 V20.5 H18.5 V8 Z M14 3.5 V8 H18.5 M12.2 11.5 V17 M9.5 14.2 H15")
     val Candado = icono("Candado", "M5 10.5 H19 V20 H5 Z M8 10.5 V8 C8 5.5 9.7 4 12 4 C14.3 4 16 5.5 16 8 V10.5 M12 14.5 V16")
     val Dedo = icono(

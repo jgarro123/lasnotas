@@ -19,6 +19,7 @@ Cómo están hechas la barra, la nube y sus paneles, y qué respetar al añadir 
 - El primer toque elige; el segundo, sobre un pincel o el borrador, abre sus ajustes. En imagen y texto, el segundo añade.
 - Escribir en la hoja cierra el panel. El toque del lápiz solo lo esconde; lo demás se hace al levantarlo.
 - La nube admite pinceles (con su color y grosor; se puede repetir el tipo), colores y herramientas. En un borde lateral queda de pie y en medio, acostada. Tocar el asa la pliega.
+- El fondo (blanca, líneas, cuadrícula o puntos) se cambia de un toque en su panel, en la barra o en «Más opciones». El color y las medidas siguen en su ventana. En una página de PDF el panel explica por qué no cambia.
 - Un color se aplica al tocarlo, sin «Aceptar». Al mezclar, al levantar el dedo.
 - Con menos de 600 dp de ancho, las páginas y «Mi nube» pasan al menú.
 

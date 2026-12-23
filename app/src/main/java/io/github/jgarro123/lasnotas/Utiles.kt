@@ -27,7 +27,7 @@ enum class Util(val nombre: String, val grupo: Int) : Favorito {
     INSERTAR_PDF("Insertar PDF", 1),
     COLOR("Color", 2),
     GROSOR("Grosor", 2),
-    HOJA("Configurar la hoja", 3),
+    HOJA("Fondo de la página", 3),
     NUEVA_PAGINA("Nueva página", 3),
     ZOOM("Bloquear zoom", 3),
     DEDO("Escribir con el dedo", 3),
