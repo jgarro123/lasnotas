@@ -17,8 +17,8 @@ import kotlin.math.abs
  * al lado: así, al escribir en una no se rehace el dibujo de las demás.
  *
  * Dibuja los trazos en bloques ya grabados. Al escribir solo se mira lo nuevo ([Reparto]) y se vuelve a
- * grabar el último bloque; al ampliar, ninguno. La tarjeta gráfica sí los dibuja todos cada vez que esta
- * capa se repinta: por eso nada debe repintarla mientras se escribe, y la hoja donde no se escribe se
+ * grabar el último bloque; al ampliar, ninguno. La tarjeta gráfica sí dibuja todos los que se ven cada vez que
+ * esta capa se repinta: por eso nada debe repintarla mientras se escribe, y la hoja donde no se escribe se
  * [congela][congelar].
  */
 @SuppressLint("ViewConstructor")
@@ -31,10 +31,15 @@ class CapaHoja(
 ) : View(context) {
     private inner class Bloque(val trazos: List<Trazo>) {
         val nodo = RenderNode("trazos").apply {
-            clipToBounds = false
-            setPosition(0, 0, this@CapaHoja.width, this@CapaHoja.height)
+            // Con su caja, la tarjeta gráfica se salta de una vez los bloques que quedan fuera de la pantalla. Lo decide
+            // Android en cada fotograma, con la posición de ese momento: aquí no hay nada que pueda quedarse atrasado.
+            val caja = cajaDe(trazos.map { t -> t.contorno?.let { Limites(it.left, it.top, it.right, it.bottom) } }, grabadaEscala, grabadaX, grabadaY)
+            clipToBounds = caja != null
+            if (caja != null) setPosition(caja.izquierda, caja.arriba, caja.derecha, caja.abajo)
+            else setPosition(0, 0, this@CapaHoja.width, this@CapaHoja.height)
             val lienzo = beginRecording()
             try {
+                if (caja != null) lienzo.translate(-caja.izquierda.toFloat(), -caja.arriba.toFloat())
                 dibujar(lienzo, trazos, grabadaEn)
             } finally {
                 endRecording()
@@ -57,6 +62,9 @@ class CapaHoja(
     // De unidades de página a píxeles: donde está ahora y donde estaba al grabar los bloques.
     private val aVista = Matrix()
     private val grabadaEn = Matrix()
+    private var grabadaEscala = 1f
+    private var grabadaX = 0f
+    private var grabadaY = 0f
     private var grabadaSobre = Papel.BLANCO
     private val ajuste = Matrix()
     private var escala = 1f
@@ -160,7 +168,12 @@ class CapaHoja(
             resaltados.clear()
             escritos.clear()
         }
-        if (resaltados.isEmpty() && escritos.isEmpty()) grabadaEn.set(aVista)
+        if (resaltados.isEmpty() && escritos.isEmpty()) {
+            grabadaEn.set(aVista)
+            grabadaEscala = escala
+            grabadaX = origenX
+            grabadaY = origenY
+        }
         // El resaltador va debajo de lo escrito, para que no destiña la tinta.
         reparto.actualizar(hoja.trazos, hoja.reordenes)
         dibujarBloques(canvas, utensilio, resaltados, reparto.debajo)

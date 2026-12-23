@@ -1,7 +1,9 @@
 package io.github.jgarro123.lasnotas
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -79,5 +81,50 @@ class RepartoTest {
         assertEquals(listOf(listOf(4, 5, 6, 7)), reparto.encima)
         reparto.actualizar(emptyList(), 0)
         assertEquals(emptyList<List<Int>>(), reparto.encima)
+    }
+
+    // --- Lo que no se ve no se dibuja ---
+
+    /** Se recorta por la caja: si un trazo no cupiera entero, le faltaría un trozo. */
+    @Test fun ningunTrazoSeSaleDeSuCaja() {
+        val azar = Random(11)
+        repeat(5000) {
+            val escala = listOf(0.2f, 0.4f, 1.2f, 2f, 16f).random(azar)
+            val x = azar.nextFloat() * 60_000 - 50_000
+            val y = azar.nextFloat() * 60_000 - 50_000
+            val trazos = List(1 + azar.nextInt(100)) {
+                val a = azar.nextFloat() * 8000 - 4000 // también en los márgenes de la izquierda y de arriba
+                val b = azar.nextFloat() * 8000 - 4000
+                Limites(a, b, a + azar.nextFloat() * 300, b + azar.nextFloat() * 300)
+            }
+            val caja = cajaDe(trazos, escala, x, y)!!
+            for (t in trazos) {
+                assertTrue(caja.izquierda <= t.izquierda * escala + x - HOLGURA_CAJA + 1 && caja.derecha >= t.derecha * escala + x + HOLGURA_CAJA - 1)
+                assertTrue(caja.arriba <= t.arriba * escala + y - HOLGURA_CAJA + 1 && caja.abajo >= t.abajo * escala + y + HOLGURA_CAJA - 1)
+            }
+        }
+    }
+
+    @Test fun anteLaDudaSeDibujaSiempre() {
+        val normal = Limites(0f, 0f, 10f, 10f)
+        assertNull(cajaDe(emptyList(), 1f, 0f, 0f))
+        assertNull("uno sin contorno conocido", cajaDe(listOf(normal, null), 1f, 0f, 0f))
+        assertNull(cajaDe(listOf(normal, Limites(0f, 0f, Float.NaN, 10f)), 1f, 0f, 0f))
+        assertNull(cajaDe(listOf(normal, Limites(0f, 0f, 1e30f, 10f)), 1f, 0f, 0f))
+        assertNull(cajaDe(listOf(normal), 1f, Float.NaN, 0f))
+        assertEquals("un punto también tiene caja", Caja(-27, -27, 37, 37), cajaDe(listOf(Limites(5f, 5f, 5f, 5f)), 1f, 0f, 0f))
+    }
+
+    /** Lo que se gana: escribiendo por renglones, cada bloque ocupa solo unos pocos. */
+    @Test fun ampliandoUnaHojaLlenaLaMayorParteQuedaFuera() {
+        val trazos = List(8600) { i -> // 43 renglones de 200 trazos
+            val x = 40f + i % 200 * 4.6f
+            val y = 40f + i / 200 * 31f
+            Limites(x, y, x + 4, y + 20)
+        }
+        val cajas = trazos.chunked(100).map { cajaDe(it, 6f, -2000f, -4000f)!! } // pantalla de 2000 x 1200
+        val seVen = cajas.count { it.derecha > 0 && it.izquierda < 2000 && it.abajo > 0 && it.arriba < 1200 }
+        assertEquals(86, cajas.size)
+        assertTrue("$seVen", seVen in 1..20)
     }
 }
