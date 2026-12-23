@@ -54,7 +54,10 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             this@Libreta.recibir(biblioteca)
             abierta?.let {
                 it.alLevantar(::rehacerTira)
-                it.alLevantar(it::volverAMirar)
+                it.alLevantar {
+                    it.volverAMirar()
+                    carga?.seguir()
+                }
             }
         }
 
