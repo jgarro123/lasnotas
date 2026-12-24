@@ -101,13 +101,14 @@ test("un sitio puede turnar varias, y las que se quitan no se quedan", () => {
   const leer = (...r) => JSON.parse(readFileSync(path.join(d, ...r), "utf8"));
   try {
     montar({ sitios: { arriba: { ...sitio, animacion: "orca" }, "otro-sitio": { ...sitio, animacion: "orca" } } }, d);
-    montar({ sitios: { arriba: { ...sitio, animaciones: ["orca", "orcas-isla"] } } }, d);
+    montar({ sitios: { arriba: { ...sitio, animaciones: ["orca", { animacion: "orcas-isla", lugar: .25 }] } } }, d);
     assert.deepEqual(readdirSync(d), ["arriba-orca", "arriba-orcas-isla", "arriba.json", "otro-sitio"]);
-    assert.deepEqual(leer("arriba.json"), { ancho: 400, alto: 80, animaciones: [{ carpeta: "arriba-orca", entrada: 7 }, { carpeta: "arriba-orcas-isla", entera: true, entrada: 33 }] });
+    assert.deepEqual(leer("arriba.json"), { ancho: 400, alto: 80, animaciones: [{ carpeta: "arriba-orca", entrada: 7 }, { carpeta: "arriba-orcas-isla", entera: true, lugar: .25, entrada: 33 }] });
     for (const [n, ancho, alto, porSegundo, fotogramas] of [["orca", 400, 80, 6, 20], ["orcas-isla", 805, 261, 20, 200]]) {
       const f = leerFicha(leer(`arriba-${n}`, "secuencia.json"));
       assert.deepEqual([f.ancho, f.alto, f.porSegundo, f.fotogramas, f.bucle], [ancho, alto, porSegundo, fotogramas, false], "en un turno todas terminan");
     }
+    assert.throws(() => montar({ sitios: { arriba: { ...sitio, animacion: "orca-corta", lugar: 2 } } }, d), /izquierda/);
     montar({ sitios: { arriba: { ...sitio, animaciones: ["orca-corta"] } } }, d);
     assert.deepEqual(readdirSync(d), ["arriba-orca-corta", "arriba.json", "otro-sitio"]);
   } finally { rmSync(d, { recursive: true, force: true }); }

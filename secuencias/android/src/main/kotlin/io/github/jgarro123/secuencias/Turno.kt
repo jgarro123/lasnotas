@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -44,9 +45,10 @@ import kotlin.random.Random
 internal class Turno(override val ancho: Int, override val alto: Int, val animaciones: List<Animacion>) : Medida {
     /**
      * @property entera no tiene la medida del sitio: se ve completa dentro, apoyada abajo.
+     * @property lugar dónde queda a lo ancho si es [entera]: 0 a la izquierda, 0,5 en el centro y 1 a la derecha.
      * @property entrada la primera imagen en la que ya se ve algo, desde 1.
      */
-    class Animacion(val carpeta: String, val entera: Boolean, val entrada: Int, val ficha: Ficha)
+    class Animacion(val carpeta: String, val entera: Boolean, val lugar: Float, val entrada: Int, val ficha: Ficha)
 
     companion object {
         /** Se salta las que falten o no sirvan. Null si no queda ninguna. */
@@ -58,7 +60,10 @@ internal class Turno(override val ancho: Int, override val alto: Int, val animac
             val animaciones = (0 until lista.length()).mapNotNull { i ->
                 val a = lista.getJSONObject(i)
                 val carpeta = a.getString("carpeta")
-                ficha(carpeta)?.let { Animacion(carpeta, a.optBoolean("entera"), a.optInt("entrada", 1).coerceIn(1, it.fotogramas), it) }
+                ficha(carpeta)?.let {
+                    val lugar = a.optDouble("lugar", 0.5).toFloat().coerceIn(0f, 1f)
+                    Animacion(carpeta, a.optBoolean("entera"), lugar, a.optInt("entrada", 1).coerceIn(1, it.fotogramas), it)
+                }
             }
             if (animaciones.isEmpty()) null else Turno(ancho, alto, animaciones)
         }
@@ -217,7 +222,7 @@ fun Secuencias(estado: EstadoSecuencias, modifier: Modifier = Modifier, oculta: 
             .drawBehind {
                 if (oculta()) return@drawBehind
                 val (a, imagen) = estado.cuadro ?: return@drawBehind
-                if (a.entera) dibujar(imagen, a.ficha, Ajuste.CABER, Alignment.BottomCenter)
+                if (a.entera) dibujar(imagen, a.ficha, Ajuste.CABER, BiasAlignment(2 * a.lugar - 1, 1f))
                 else dibujar(imagen, a.ficha, Ajuste.LLENAR, Alignment.Center)
             },
     )

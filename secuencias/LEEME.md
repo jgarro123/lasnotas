@@ -46,7 +46,7 @@ node secuencias/montar.mjs
 "inicio": { "animaciones": ["orca", "gato"], "medida": [400, 80], "descanso": 1.5 }
 ```
 
-El sitio mide siempre `medida`. La que no quepa conserva su tamaño y se ve entera dentro, apoyada abajo. Quedan una carpeta por animación (`inicio-orca`) y la lista en `inicio.json`. Las que se quitan de la lista se borran de la app.
+El sitio mide siempre `medida`. La que no quepa conserva su tamaño y se ve entera dentro, apoyada abajo y centrada. Para moverla a lo ancho se escribe así, de `0` (izquierda) a `1` (derecha): `{ "animacion": "gato", "lugar": 0.25 }`. Quedan una carpeta por animación (`inicio-orca`) y la lista en `inicio.json`. Las que se quitan de la lista se borran de la app.
 
 Otra app lleva su propio archivo en `apps/`. No es un ajuste para quien usa la app. Si algún día lo es, la app ya elige la animación por su nombre: bastaría con incluir varias y guardar cuál se prefiere.
 

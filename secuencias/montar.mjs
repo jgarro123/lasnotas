@@ -20,14 +20,15 @@ export function animacion(nombre) {
  * Las imágenes de un sitio de la app, con su medida, fondo y descanso, y las opciones para preparar.mjs.
  * Con `turno`, la que no cabe en la medida se queda con la suya: la app la muestra completa dentro del sitio.
  */
-export function paraSitio({ animacion: nombre, medida: [W, H], unaVez = false, descanso = 0, fondo, porSegundo, turno = false }) {
+export function paraSitio({ animacion: nombre, medida: [W, H], unaVez = false, descanso = 0, fondo, porSegundo, turno = false, lugar = .5 }) {
+  if (!(lugar >= 0 && lugar <= 1)) throw new Error(`«${nombre}»: el lugar va de 0 (izquierda) a 1 (derecha).`);
   const a = animacion(nombre), fps = porSegundo ?? a.porSegundo, vacias = Math.round(descanso * fps);
   const color = fondo ? (parseInt(fondo.slice(1), 16) * 256 + 255) >>> 0 : 0;
   const dibujos = a.imagenes.map(pixeles), entera = turno && dibujos.some(p => p.ancho > W || p.alto > H);
   if (entera) [W, H] = [dibujos[0].ancho, dibujos[0].alto];
   const hechas = dibujos.map(p => {
     if (p.ancho > W || p.alto > H) throw new Error(`«${nombre}» mide ${p.ancho} × ${p.alto} y no cabe en ${W} × ${H}.`);
-    return escribirPng(poner(p, W, H, Math.floor((W - p.ancho) / 2), H - p.alto, color));
+    return escribirPng(poner(p, W, H, Math.floor((W - p.ancho) * lugar), H - p.alto, color));
   });
   const vacia = escribirPng({ ancho: W, alto: H, px: new Uint32Array(W * H).fill(color) });
   // El descanso va delante: así, tras la entrada, no salta dos veces seguidas.
@@ -55,12 +56,13 @@ export function montar(app, destino = path.join(RAIZ, app.destino)) {
       console.log(`${carpeta}: ${s.animacion}, ${r.ficha.fotogramas} imágenes, ${(r.ficha.fotogramas / r.ficha.porSegundo).toFixed(1)} segundos.`);
     } finally { rmSync(d, { recursive: true, force: true }); }
     puestas.add(carpeta);
-    return { carpeta, ...entera && { entera }, entrada };
+    return { carpeta, ...entera && { entera, ...s.lugar !== undefined && { lugar: s.lugar } }, entrada };
   };
   for (const [sitio, s] of Object.entries(app.sitios)) {
     const lista = path.join(destino, `${sitio}.json`);
     if (!s.animaciones) { poner(sitio, s); rmSync(lista, { force: true }); continue; }
-    const [ancho, alto] = s.medida, animaciones = [...new Set(s.animaciones)].map(animacion => poner(`${sitio}-${animacion}`, { ...s, animacion, turno: true }));
+    const [ancho, alto] = s.medida, animaciones = s.animaciones.map(a => typeof a === "string" ? { animacion: a } : a)
+      .map(a => poner(`${sitio}-${a.animacion}`, { ...s, ...a, turno: true }));
     writeFileSync(lista, JSON.stringify({ ancho, alto, animaciones }) + "\n");
   }
   // Las que ya no se usan en estos sitios se van: si no, seguirían pesando en la app.

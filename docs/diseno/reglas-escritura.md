@@ -61,7 +61,7 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 - Sin los PNG en `app/src/main/assets/secuencias`, el inicio muestra la frase grande de siempre. Un dibujo nuevo no se añade hasta saber que se puede publicar.
 - Qué animación sale en cada sitio, a qué velocidad y con qué descanso está en `secuencias/apps/las-notas.json`; los dibujos, en `secuencias/biblioteca`. No se tocan a mano los de `assets`: se ejecuta `node secuencias/montar.mjs`.
 - En la franja salen al azar, también la primera, sin repetir la última que se vio aunque se haya cerrado la app. Para sumar una, se mete en la biblioteca, se añade su nombre a `animaciones` y se ejecuta `montar.mjs`.
-- La franja mide siempre lo mismo. La animación que no cabe en 400 × 80 se ve entera y apoyada abajo, llenando el alto: con una escala entera, las orcas que soplan quedaban en la mitad en una pantalla de 2560 × 1600.
+- La franja mide siempre lo mismo. La animación que no cabe en 400 × 80 se ve entera y apoyada abajo, llenando el alto: con una escala entera, las orcas que soplan quedaban en la mitad en una pantalla de 2560 × 1600. El salto queda a la izquierda del centro (`lugar` 0,25), porque Juan lo pidió.
 - Las orcas que soplan (`orcas-isla`) y el salto con espuma (`orca-salto`) se hicieron con herramientas a partir de fotogramas de dos videos de orcas. Juan decidió publicarlas el 24-12-2026; no consta un permiso de quienes grabaron los videos.
 - La orca que salta la hizo Juan con Codex (OpenAI), como los pinceles, y valen las mismas condiciones. Aquí solo se redujo a su tamaño original y se igualó la altura del agua.
 - El descanso entre saltos son imágenes vacías al principio de cada una. La entrada se lo salta.
