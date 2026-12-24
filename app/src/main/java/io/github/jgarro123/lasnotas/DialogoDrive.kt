@@ -29,10 +29,13 @@ import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import io.github.jgarro123.lasnotas.sincronizacion.Llave
+import io.github.jgarro123.lasnotas.sincronizacion.Problema
 import io.github.jgarro123.lasnotas.sincronizacion.RedHttp
 import io.github.jgarro123.lasnotas.sincronizacion.RemotoDrive
 import io.github.jgarro123.lasnotas.sincronizacion.RemotoNoDisponible
+import io.github.jgarro123.lasnotas.sincronizacion.desdeCuando
 import java.io.IOException
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,6 +131,11 @@ fun DialogoDrive(libreta: Libreta, cerrar: () -> Unit) {
                 } else {
                     Text(correo)
                     if (Drive.estado.isNotEmpty()) Text(Drive.estado)
+                    Drive.copia.completa?.let { Text("Última copia completa: ${desdeCuando(it, Instant.now())}.") }
+                    if (Drive.copia.problema == Problema.SESION) Text("Toca «Volver a conectar» y acepta el permiso.")
+                    if (Drive.copia.problema == Problema.SIN_ESPACIO) {
+                        Text("El espacio de Google se reparte entre Drive, Gmail y Fotos. Borra lo que no necesites, vacía sus papeleras y toca «Sincronizar ahora». No borres la carpeta «Las notas».")
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Solo con wifi", Modifier.weight(1f))
                         Switch(Drive.soloWifi, { Drive.usarSoloWifi(contexto, it) })

@@ -170,7 +170,27 @@ La app reconoce cada archivo por su id de Drive y por `appProperties.ruta` (por 
 - Los identificadores de Drive se reservan y anotan antes de subir: si se corta la red, repetir no crea duplicados.
 - Nunca borra en Drive. La interfaz `AlmacenRemoto` ni siquiera ofrece esa operación.
 
-**Cuándo:** al cerrar un cuaderno, al ir la app a segundo plano y con «Sincronizar ahora». La ejecuta WorkManager, que espera a que haya wifi y sigue aunque la app no esté a la vista. Al final rehace el PDF de los cuadernos que cambiaron. Los PDF de cuadernos en la papelera se quedan en Drive.
+**Cuándo:** al cerrar un cuaderno, al ir la app a segundo plano y con «Sincronizar ahora». La ejecuta WorkManager, que espera a que haya wifi y sigue aunque la app no esté a la vista. Además hay una revisión diaria, que respeta «solo con wifi» y corre aunque no se abra la app. Tiene su propio nombre en WorkManager, así que no cancela a las otras ni ellas a ella, y nunca corren dos a la vez. Al final rehace el PDF de los cuadernos que cambiaron. Los PDF de cuadernos en la papelera se quedan en Drive.
+
+### Si la copia se detiene
+
+`EstadoCopia` guarda en datos, aparte de la frase del diálogo, tres cosas: cuándo terminó la última copia **completa**, desde cuándo hay algo sin copiar y qué lo impide. Va en `noBackupFilesDir`: en otra tablet, decir que esta ya copió sería mentira.
+
+- **Completa** significa que no faltó ningún archivo ni quedó ninguna página sin pasar a su archivo.
+- **Qué falta** se sabe comparando `marcaDe` (cuántas fichas hay y la suma de sus versiones) con la de la última copia completa. Lo importado que espera permiso no cuenta.
+- **Desde cuándo:** el primer cambio sin copiar. Seguir escribiendo no lo hace más reciente. Se anota al salir de la hoja o de la app, sin esperar a la red.
+
+La tarjeta de los cuadernos sale de ahí y de la hora, sin preguntar a Drive: aparece también tras días sin wifi.
+
+| Qué pasa | Cuándo se avisa |
+|---|---|
+| Drive sin conectar | Siempre que haya algo en la biblioteca |
+| Permiso vencido, sin espacio, otra cuenta, versión más nueva o error | En el siguiente intento, si hay cambios sin copiar |
+| Faltaron archivos | Al terminar el intento. Se repite tres veces y después cada día |
+| Sin conexión o sin wifi | Cuando un cambio lleva más de un día sin copiar |
+| En Drive hay notas que no están aquí | Siempre, hasta que se decida |
+
+Los importados que esperan permiso se dicen abajo, en una línea. Nada de esto se calcula mientras hay una hoja abierta.
 
 ### Recuperar (tablet nueva o reinstalación)
 

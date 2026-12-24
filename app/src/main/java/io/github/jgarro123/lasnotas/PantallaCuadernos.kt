@@ -82,6 +82,7 @@ import io.github.jgarro123.lasnotas.almacen.Carpeta
 import io.github.jgarro123.lasnotas.almacen.Cuaderno
 import io.github.jgarro123.lasnotas.almacen.Ficha
 import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
+import io.github.jgarro123.lasnotas.sincronizacion.AvisoCopia
 
 private sealed interface Dialogo {
     data object NuevoCuaderno : Dialogo
@@ -103,8 +104,9 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     }
     if (escribiendo) return
     val biblioteca = libreta.biblioteca
+    val copia = avisoActual(biblioteca)
     val entrada = entradaDelInicio(
-        hayAviso = biblioteca == null && !libreta.ocupada || actualizador.nueva != null || Drive.pideRecuperar ||
+        hayAviso = copia != null || biblioteca == null && !libreta.ocupada || actualizador.nueva != null || Drive.pideRecuperar ||
             libreta.aviso != null || libreta.pregunta != null,
     )
     BackHandler(enabled = libreta.enPapelera || libreta.carpeta != null) {
@@ -114,7 +116,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     Surface(Modifier.fillMaxSize(), color = if (isSystemInDarkTheme()) Color.Black else Color.White, contentColor = MaterialTheme.colorScheme.onSurface) {
         when {
             biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
-            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador, entrada)
+            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador, entrada, copia)
             else -> Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp)) {
                 if (libreta.ocupada) Text("Abriendo tus notas…")
                 else {
@@ -156,6 +158,7 @@ private fun Contenido(
     exportacion: Exportacion,
     actualizador: Actualizador,
     entrada: Entrada?,
+    copia: AvisoCopia?,
 ) {
     var verDrive by remember { mutableStateOf(false) }
     var dialogo by remember { mutableStateOf<Dialogo?>(null) }
@@ -182,7 +185,9 @@ private fun Contenido(
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
                 fun ancho(clave: String, contenido: @Composable () -> Unit) = item(clave, { GridItemSpan(maxLineSpan) }) { contenido() }
-                ancho("cabecera") {
+                ancho("cabecera") { Column {
+                    // Antes que nada y también dentro de las carpetas: si la copia se detiene, tiene que verse.
+                    TarjetaCopia(copia) { verDrive = true }
                     if (aqui == null) {
                         CabeceraInicio(biblioteca, medidas, actualizador, libreta.paquete, entrada, { verDrive = true }, { libreta.enPapelera = true }) {
                             Pildora("Nueva carpeta", nuevaCarpeta)
@@ -200,7 +205,7 @@ private fun Contenido(
                             TextButton(nuevaCarpeta) { Text("Nueva carpeta") }
                         }
                     }
-                }
+                } }
                 items(carpetas, { it.id }, { GridItemSpan(medidas.carpeta) }) { carpeta ->
                     val detalle = detalles[carpeta.id].orEmpty()
                     Pieza(
@@ -244,7 +249,12 @@ private fun Contenido(
                 if (aqui != null || carpetas.isEmpty() && cuadernos.isEmpty()) {
                     item("nuevo", { GridItemSpan(medidas.cuaderno) }) { HuecoCuaderno(nuevoCuaderno) }
                 }
-                if (aqui == null) ancho("version") { BuscarActualizaciones(actualizador) }
+                if (aqui == null) ancho("version") {
+                    Column {
+                        LineaImportados(biblioteca) { verDrive = true }
+                        BuscarActualizaciones(actualizador)
+                    }
+                }
             }
         }
     }
