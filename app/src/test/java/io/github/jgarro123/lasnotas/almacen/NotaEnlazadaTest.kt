@@ -391,7 +391,8 @@ class NotaEnlazadaTest {
         for ((i, letra) in listOf("letra-del-futuro", "No Vale", "").withIndex()) {
             val p = peticion("general", general, enlaceId = "nota-$i", enlaceTexto = "adarga antigua", enlaceLetra = letra)
             assertEquals("adarga antigua", p.enlace!!.texto)
-            assertTrue(enlazar(p) in almacen.biblioteca.paginas)
+            val pagina = enlazar(p) // antes de mirar la biblioteca: al abrir se crea
+            assertTrue(pagina in almacen.biblioteca.paginas)
         }
     }
 
