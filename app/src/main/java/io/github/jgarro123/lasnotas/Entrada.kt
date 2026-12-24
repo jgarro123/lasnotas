@@ -32,15 +32,17 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import io.github.jgarro123.secuencias.EspacioSecuencia
+import io.github.jgarro123.secuencias.EspacioSecuencias
 import io.github.jgarro123.secuencias.Secuencia
+import io.github.jgarro123.secuencias.Secuencias
 import io.github.jgarro123.secuencias.animacionesPermitidas
 import io.github.jgarro123.secuencias.existeSecuencia
+import io.github.jgarro123.secuencias.existenSecuencias
 import kotlinx.coroutines.delay
 
 /*
  * Las dos animaciones del inicio, con los PNG de `assets/secuencias` (ver secuencias/LEEME.md): «entrada», una
- * vez al abrir la app, e «inicio», la franja de arriba. Sin esos archivos todo queda como si no existieran.
+ * vez al abrir la app, e «inicio», las que se turnan en la franja de arriba. Sin esos archivos todo queda como si no existieran.
  * Con una hoja abierta no hay nada de esto: la pantalla de los cuadernos no está compuesta.
  */
 private const val ENTRADA = "entrada"
@@ -82,14 +84,14 @@ internal fun entradaDelInicio(hayAviso: Boolean): Entrada? {
 @Composable
 internal fun hayFranja(): Boolean {
     val contexto = LocalContext.current.applicationContext
-    return remember { existeSecuencia(contexto, FRANJA) }
+    return remember { existenSecuencias(contexto, FRANJA) }
 }
 
 /** Mientras se ve la entrada solo guarda el sitio. */
 @Composable
 internal fun FranjaInicio(entrada: Entrada?) {
-    if (entrada == null) Secuencia(FRANJA, Modifier.fillMaxWidth())
-    else EspacioSecuencia(FRANJA, Modifier.fillMaxWidth().onGloballyPositioned { entrada.destino = it.positionInRoot() })
+    if (entrada == null) Secuencias(FRANJA, Modifier.fillMaxWidth())
+    else EspacioSecuencias(FRANJA, Modifier.fillMaxWidth().onGloballyPositioned { entrada.destino = it.positionInRoot() })
 }
 
 /**

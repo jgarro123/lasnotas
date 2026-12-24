@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class SecuenciasTest {
     private fun ficha(fotogramas: Int = 5, bucle: Boolean = true) = Ficha(400, 80, fotogramas, 10, bucle, 1)
@@ -25,6 +26,55 @@ class SecuenciasTest {
         assertEquals("manda el alto si es mayor", 10, escala(ficha(), Ajuste.LLENAR, 1200, 800))
         assertEquals("cabe entera", 5, escala(ficha(), Ajuste.ENTERA, 2399, 1000))
         assertEquals("nunca menos de uno", 1, escala(ficha(), Ajuste.ENTERA, 100, 20))
+    }
+
+    @Test fun laQueCabeLlenaElEspacioSinSalirse() {
+        val fina = Ficha(805, 261, 180, 12, false, 1)
+        for ((ancho, alto) in listOf(2400 to 480, 1440 to 320, 2640 to 560, 700 to 160)) {
+            val (w, h) = medidaEnPantalla(fina, Ajuste.CABER, ancho, alto)
+            assertTrue("$ancho x $alto: $w x $h", w <= ancho && h <= alto && h >= alto - 1)
+        }
+        assertEquals("un dibujo de píxel grande sigue entero", 500 to 400, medidaEnPantalla(Ficha(100, 80, 1, 1, true, 1), Ajuste.CABER, 2400, 479))
+        assertEquals("la de siempre no cambia", 2400 to 480, medidaEnPantalla(ficha(), Ajuste.LLENAR, 2400, 480))
+        assertTrue(suave(fina, 1480))
+        assertFalse(suave(fina, 1610))
+        assertFalse(suave(ficha(), 2400))
+    }
+
+    @Test fun elTurnoSeSaltaLasQueNoSirven() {
+        val texto = """{"ancho":400,"alto":80,"animaciones":[{"carpeta":"a"},{"carpeta":"falta"},{"carpeta":"b","entera":true}]}"""
+        val turno = Turno.leer(texto) { if (it == "falta") null else ficha(bucle = false) }!!
+        assertEquals(listOf("a" to false, "b" to true), turno.animaciones.map { it.carpeta to it.entera })
+        assertEquals(400 to 80, turno.ancho to turno.alto)
+        assertEquals(null, Turno.leer(texto) { null })
+        assertThrows(Exception::class.java) { Turno.leer("""{"ancho":0,"alto":80,"animaciones":[]}""") { ficha() } }
+    }
+
+    private fun turnos(cuantas: Int, danadas: Set<Int> = emptySet(), hasta: Int = 200, semilla: Int = 1, desde: Int = 0): List<Int> = runBlocking {
+        val vistas = ArrayList<Int>()
+        turnar(cuantas, desde, Random(semilla)) {
+            vistas += it
+            if (it in danadas) Fin.DANADA else if (vistas.size == hasta) Fin.PARADA else Fin.COMPLETA
+        }
+        vistas
+    }
+
+    @Test fun sinRepetirLaMismaDosVecesSeguidas() {
+        assertEquals("con dos, se alternan", List(200) { it % 2 }, turnos(2))
+        for (semilla in 1..20) {
+            val v = turnos(4, semilla = semilla)
+            assertEquals("la primera va primero", 0, v.first())
+            v.zipWithNext { a, b -> assertTrue(a != b) }
+            assertEquals("salen todas", 4, v.toSet().size)
+        }
+        assertEquals("una sola se repite", List(200) { 0 }, turnos(1))
+        assertEquals("sigue por la que iba", 1, turnos(2, desde = 1).first())
+    }
+
+    @Test fun unaDanadaNoVuelveYNoDetieneALasDemas() {
+        assertEquals(1, turnos(3, setOf(1)).count { it == 1 })
+        assertEquals("la primera dañada", listOf(0) + List(199) { 1 }, turnos(2, setOf(0)))
+        assertEquals("todas dañadas: termina", setOf(0, 1, 2), turnos(3, setOf(0, 1, 2)).also { assertEquals(3, it.size) }.toSet())
     }
 
     /** Un reloj de mentira y, por imagen, un número que dice en qué hueco de memoria está. */

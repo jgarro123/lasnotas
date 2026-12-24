@@ -32,13 +32,21 @@ El repositorio es público: antes de incluir un dibujo hay que saber que se pued
 node secuencias/traer.mjs gato 1.png 2.png 3.png
 ```
 
-Las reduce, iguala la altura del suelo y se salta las vacías. Después se completa su `animacion.json`.
+Las reduce, iguala la altura del suelo y se salta las vacías. Si ya vienen alineadas, como un video, `--fija` las deja en su sitio y conserva las vacías, que son parte del ritmo. Después se completa su `animacion.json`.
 
 **Decidir dónde sale.** `apps/las-notas.json` dice qué animación va en cada sitio, con `medida`, `unaVez`, `descanso` en segundos y, si hace falta, `fondo` (`"#dbe7ee"`) y otra velocidad (`porSegundo`). Se cambia ahí y se ejecuta:
 
 ```
 node secuencias/montar.mjs
 ```
+
+**Varias que se turnan.** Con `animaciones` en vez de `animacion`, empieza la primera y luego sale otra al azar, sin repetir la misma dos veces seguidas:
+
+```json
+"inicio": { "animaciones": ["orca", "gato"], "medida": [400, 80], "descanso": 1.5 }
+```
+
+El sitio mide siempre `medida`. La que no quepa conserva su tamaño y se ve entera dentro, apoyada abajo. Quedan una carpeta por animación (`inicio-orca`) y la lista en `inicio.json`. Las que se quitan de la lista se borran de la app.
 
 Otra app lleva su propio archivo en `apps/`. No es un ajuste para quien usa la app. Si algún día lo es, la app ya elige la animación por su nombre: bastaría con incluir varias y guardar cuál se prefiere.
 
@@ -82,15 +90,17 @@ Secuencia("franja", Modifier.fillMaxWidth())
 Secuencia("entrada", Modifier.fillMaxSize(), alTerminar = { entrada = false })
 ```
 
-`activa = false` la detiene, `Ajuste.ENTERA` no recorta y `enfoque` dice qué parte se conserva.
+Las que se turnan en un sitio: `Secuencias("inicio", Modifier.fillMaxWidth())`. Solo está en Android: en la web se consigue cambiando `src` cuando llega `terminada`.
+
+`activa = false` la detiene, `Ajuste.ENTERA` no recorta, `Ajuste.CABER` tampoco y la hace lo más grande posible, y `enfoque` dice qué parte se conserva.
 
 ## Qué garantiza
 
-- **Memoria fija en Android:** tres imágenes a la vez, tenga 10 o 1000. En la web se prepara solo la siguiente.
+- **Memoria fija en Android:** tres imágenes a la vez, tenga 10 o 1000. Si se turnan varias, nunca hay dos cargadas: solo la última imagen de una mientras se prepara la primera de la otra. En la web se prepara solo la siguiente.
 - **Se detiene sola** si no está a la vista o la app pasa al fondo. Al quitarla no queda ningún temporizador.
 - **Respeta el ajuste que quita las animaciones.** En Android, también el ahorro de batería; en la web el navegador no lo dice.
 - **Nunca bloquea la app:** si falta o está dañada no ocupa sitio, y una de entrada avisa igual de que terminó.
-- **Píxel nítido:** cada píxel del dibujo ocupa un número entero de píxeles de la pantalla.
+- **Píxel nítido:** cada píxel del dibujo ocupa un número entero de píxeles de la pantalla. La excepción es `Ajuste.CABER` con dibujos muy finos, de menos de tres píxeles de pantalla por cada uno: se suaviza.
 
 Lo que decide cada app: cuándo sale una animación y que ningún aviso importante quede tapado. Al escribir o leer, lo seguro es quitarla, no solo pararla.
 

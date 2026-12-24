@@ -2,6 +2,6 @@
   "destino": "app/src/main/assets/secuencias",
   "sitios": {
     "entrada": { "animacion": "orca", "medida": [400, 80], "unaVez": true },
-    "inicio": { "animacion": "orca", "medida": [400, 80], "descanso": 1.5 }
+    "inicio": { "animaciones": ["orca", "orcas-isla"], "medida": [400, 80], "descanso": 1.5 }
   }
 }

@@ -2,17 +2,23 @@ package io.github.jgarro123.secuencias
 
 import org.json.JSONObject
 
+/** Lo que mide un dibujo, o el espacio que se le reserva, en píxeles del dibujo. */
+interface Medida {
+    val ancho: Int
+    val alto: Int
+}
+
 /** Lo que dice `secuencia.json`. Lo escribe `preparar.mjs`; el reproductor de la web lee el mismo archivo. */
 class Ficha(
-    val ancho: Int,
-    val alto: Int,
+    override val ancho: Int,
+    override val alto: Int,
     val fotogramas: Int,
     val porSegundo: Int,
     /** Falso: se ve una vez y se queda en el último. */
     val bucle: Boolean,
     /** El que se ve cuando no se puede mover, desde 1. */
     val quieto: Int,
-) {
+) : Medida {
     init {
         require(ancho > 0 && alto > 0 && ancho.toLong() * alto <= MAXIMO_PIXELES) { "Medida no válida: $ancho x $alto." }
         require(fotogramas in 1..MAXIMO_FOTOGRAMAS) { "Número de imágenes no válido: $fotogramas." }

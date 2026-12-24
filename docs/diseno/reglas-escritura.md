@@ -55,13 +55,16 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 
 ### Las animaciones del inicio
 
-- `Entrada.kt` pone dos, con la pieza de `secuencias/`: «entrada», una vez al abrir, y «inicio», la franja de arriba. Las dos ocupan 400 × 80, para que la primera suba hasta el sitio de la segunda sin cambiar de tamaño.
+- `Entrada.kt` pone dos sitios, con la pieza de `secuencias/`: «entrada», una vez al abrir, y «inicio», la franja de arriba, donde se turnan varias. Las dos ocupan 400 × 80, para que la primera suba hasta el sitio de la segunda sin cambiar de tamaño.
 - La entrada sale solo si la app arranca desde cero y desde su icono. No sale al girar, al volver de una hoja ni desde MI lector, y se quita con un toque o si hay un aviso, un error o una versión nueva.
 - Con una hoja abierta no queda ninguna: ni temporizador ni imágenes.
 - Sin los PNG en `app/src/main/assets/secuencias`, el inicio muestra la frase grande de siempre. Un dibujo nuevo no se añade hasta saber que se puede publicar.
 - Qué animación sale en cada sitio, a qué velocidad y con qué descanso está en `secuencias/apps/las-notas.json`; los dibujos, en `secuencias/biblioteca`. No se tocan a mano los de `assets`: se ejecuta `node secuencias/montar.mjs`.
-- La orca la hizo Juan con Codex (OpenAI), como los pinceles, y valen las mismas condiciones. Aquí solo se redujo a su tamaño original y se igualó la altura del agua.
-- El descanso entre saltos son imágenes vacías al principio de «inicio»: así, al terminar la entrada, no salta dos veces seguidas.
+- En la franja empieza la orca. Después sale otra al azar, sin repetir la misma dos veces seguidas: con dos, se alternan. Para sumar una, se mete en la biblioteca, se añade su nombre a `animaciones` y se ejecuta `montar.mjs`.
+- La franja mide siempre lo mismo. La animación que no cabe en 400 × 80 se ve entera y apoyada abajo, llenando el alto: con una escala entera, las orcas que soplan quedaban en la mitad en una pantalla de 2560 × 1600.
+- Las orcas que soplan (`orcas-isla`) salen de fotogramas de un video que parece de otra persona. Su autoría y su permiso están sin confirmar, y **no se publican hasta que Juan lo decida**.
+- La orca que salta la hizo Juan con Codex (OpenAI), como los pinceles, y valen las mismas condiciones. Aquí solo se redujo a su tamaño original y se igualó la altura del agua.
+- El descanso entre saltos son imágenes vacías al principio de cada una: así, al terminar la entrada, no salta dos veces seguidas.
 
 ## Los pinceles
 

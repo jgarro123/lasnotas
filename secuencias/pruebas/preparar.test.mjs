@@ -81,18 +81,48 @@ test("al traer un dibujo lo reduce, iguala el suelo y se salta las vacías", () 
   assert.deepEqual(r.listas, [dibujo, dibujo]);
 });
 
+test("fija: ninguna se mueve ni se salta", () => {
+  const con = (...puntos) => { const px = new Uint32Array(80); for (const [x, y] of puntos) for (const i of [0, 1, 10, 11]) px[y * 20 + x * 2 + i] = 0x112233ff; return { ancho: 10, alto: 8, px }; };
+  const r = ajustar([con([1, 1], [2, 3]), con(), con([3, 2])], { fija: true });
+  assert.deepEqual([r.lado, r.vacias, r.listas.length, r.listas[0].ancho, r.listas[0].alto], [2, 1, 3, 3, 3]);
+  assert.deepEqual(r.listas.map(x => [...x.px].flatMap((v, i) => v ? [i] : [])), [[0, 7], [], [5]]);
+});
+
+test("con paleta o a todo color, los píxeles son los mismos", () => {
+  const pocos = { ancho: 7, alto: 3, px: Uint32Array.from({ length: 21 }, (_, i) => [0, 0x123456ff, 0xabcdef80][i % 3]) };
+  const muchos = { ancho: 30, alto: 20, px: Uint32Array.from({ length: 600 }, (_, i) => i * 0x1000 * 256 + 255 >>> 0) };
+  assert.equal(escribirPng(pocos)[25], 3);
+  assert.equal(escribirPng(muchos)[25], 6);
+  for (const x of [pocos, muchos]) assert.deepEqual(pixeles(escribirPng(x)), x);
+});
+
+test("un sitio puede turnar varias, y las que se quitan no se quedan", () => {
+  const d = mkdtempSync(path.join(tmpdir(), "turno-")), sitio = { medida: [400, 80], descanso: 1 };
+  const leer = (...r) => JSON.parse(readFileSync(path.join(d, ...r), "utf8"));
+  try {
+    montar({ sitios: { arriba: { ...sitio, animacion: "orca" }, "otro-sitio": { ...sitio, animacion: "orca" } } }, d);
+    montar({ sitios: { arriba: { ...sitio, animaciones: ["orca", "orcas-isla"] } } }, d);
+    assert.deepEqual(readdirSync(d), ["arriba-orca", "arriba-orcas-isla", "arriba.json", "otro-sitio"]);
+    assert.deepEqual(leer("arriba.json"), { ancho: 400, alto: 80, animaciones: [{ carpeta: "arriba-orca" }, { carpeta: "arriba-orcas-isla", entera: true }] });
+    for (const [n, ancho, alto, porSegundo, fotogramas] of [["orca", 400, 80, 6, 20], ["orcas-isla", 805, 261, 12, 192]]) {
+      const f = leerFicha(leer(`arriba-${n}`, "secuencia.json"));
+      assert.deepEqual([f.ancho, f.alto, f.porSegundo, f.fotogramas, f.bucle], [ancho, alto, porSegundo, fotogramas, false], "en un turno todas terminan");
+    }
+    montar({ sitios: { arriba: { ...sitio, animaciones: ["orca-corta"] } } }, d);
+    assert.deepEqual(readdirSync(d), ["arriba-orca-corta", "arriba.json", "otro-sitio"]);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
 test("Las notas lleva lo que dice su configuración", () => {
   const raiz = path.join(import.meta.dirname, "..", ".."), d = mkdtempSync(path.join(tmpdir(), "montada-"));
   try {
-    const app = JSON.parse(readFileSync(path.join(raiz, "secuencias/apps/las-notas.json"), "utf8"));
+    const app = JSON.parse(readFileSync(path.join(raiz, "secuencias/apps/las-notas.json"), "utf8")), puesta = path.join(raiz, app.destino);
     montar(app, d);
-    for (const sitio of Object.keys(app.sitios)) {
-      const puesta = path.join(raiz, app.destino, sitio);
-      assert.deepEqual(readdirSync(puesta), readdirSync(path.join(d, sitio)));
-      for (const n of readdirSync(puesta)) {
-        const [a, b] = [puesta, path.join(d, sitio)].map(x => readFileSync(path.join(x, n)));
-        n.endsWith(".png") ? assert.deepEqual(pixeles(a), pixeles(b)) : assert.deepEqual(JSON.parse(a), JSON.parse(b));
-      }
+    const todo = r => readdirSync(r, { recursive: true }).sort();
+    assert.deepEqual(todo(puesta), todo(d));
+    for (const n of todo(d).filter(x => /\.(png|json)$/.test(x))) {
+      const [a, b] = [puesta, d].map(x => readFileSync(path.join(x, n)));
+      n.endsWith(".png") ? assert.deepEqual(pixeles(a), pixeles(b)) : assert.deepEqual(JSON.parse(a), JSON.parse(b));
     }
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalContext
@@ -133,12 +134,18 @@ fun Secuencia(
             .clipToBounds()
             .espacio(ficha, ajuste)
             .drawBehind {
-                val imagen = cuadro ?: return@drawBehind
-                val espacio = IntSize(size.width.toInt(), size.height.toInt())
-                val k = escala(ficha, ajuste, espacio.width, espacio.height)
-                val medida = IntSize(ficha.ancho * k, ficha.alto * k)
-                drawImage(imagen, dstOffset = enfoque.align(medida, espacio, LayoutDirection.Ltr), dstSize = medida, filterQuality = FilterQuality.None)
+                cuadro?.let { dibujar(it, ficha, ajuste, enfoque) }
             },
+    )
+}
+
+internal fun DrawScope.dibujar(imagen: ImageBitmap, ficha: Ficha, ajuste: Ajuste, enfoque: Alignment) {
+    val espacio = IntSize(size.width.toInt(), size.height.toInt())
+    val (ancho, alto) = medidaEnPantalla(ficha, ajuste, espacio.width, espacio.height)
+    val medida = IntSize(ancho, alto)
+    drawImage(
+        imagen, dstOffset = enfoque.align(medida, espacio, LayoutDirection.Ltr), dstSize = medida,
+        filterQuality = if (suave(ficha, ancho)) FilterQuality.Low else FilterQuality.None,
     )
 }
 
@@ -150,7 +157,7 @@ fun EspacioSecuencia(nombre: String, modifier: Modifier = Modifier, ajuste: Ajus
     Spacer(modifier.espacio(ficha, ajuste))
 }
 
-private fun Modifier.espacio(ficha: Ficha, ajuste: Ajuste) = layout { medible, limites ->
+internal fun Modifier.espacio(ficha: Medida, ajuste: Ajuste) = layout { medible, limites ->
     val ancho = if (limites.hasBoundedWidth) limites.maxWidth else limites.constrainWidth(ficha.ancho)
     val alto = if (limites.hasFixedHeight) limites.maxHeight
     else limites.constrainHeight(ficha.alto * escala(ficha, ajuste, ancho, null))
@@ -158,9 +165,9 @@ private fun Modifier.espacio(ficha: Ficha, ajuste: Ajuste) = layout { medible, l
     layout(ancho, alto) { puesto.place(0, 0) }
 }
 
-private fun ruta(nombre: String, archivo: String) = "secuencias/$nombre/$archivo"
+internal fun ruta(nombre: String, archivo: String) = "secuencias/$nombre/$archivo"
 
-private fun leerFicha(recursos: AssetManager, nombre: String): Ficha? = try {
+internal fun leerFicha(recursos: AssetManager, nombre: String): Ficha? = try {
     Ficha.leer(recursos.open(ruta(nombre, "secuencia.json")).use { it.readBytes().decodeToString() })
 } catch (_: java.io.FileNotFoundException) {
     null // sin animación: es normal
@@ -169,7 +176,7 @@ private fun leerFicha(recursos: AssetManager, nombre: String): Ficha? = try {
     null
 }
 
-private fun leerImagen(recursos: AssetManager, nombre: String, ficha: Ficha, numero: Int, sobre: Bitmap?): ImageBitmap {
+internal fun leerImagen(recursos: AssetManager, nombre: String, ficha: Ficha, numero: Int, sobre: Bitmap?): ImageBitmap {
     val opciones = BitmapFactory.Options().apply {
         inScaled = false
         inMutable = true
