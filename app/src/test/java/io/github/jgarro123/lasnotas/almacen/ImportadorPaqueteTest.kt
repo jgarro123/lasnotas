@@ -384,7 +384,7 @@ class ImportadorPaqueteTest {
     /** Lo que Android deja al restaurar su copia: todo menos lo que dicen sus reglas. */
     private fun restaurada(reglas: String): File {
         val fuera = Regex("path=\"notas/([a-z]+)\"").findAll(File("src/main/res/xml/$reglas.xml").readText()).map { it.groupValues[1] }.toSet()
-        assertEquals(setOf("documentos", "imagenes", "importacion", "importadas"), fuera)
+        assertEquals(setOf("documentos", "imagenes", "importacion", "importadas", "restauracion"), fuera)
         return File(temporal.root, reglas).also { raiz.copyRecursively(it); fuera.forEach { f -> File(it, f).deleteRecursively() } }
     }
 

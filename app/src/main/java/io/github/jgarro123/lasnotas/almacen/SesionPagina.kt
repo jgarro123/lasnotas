@@ -34,6 +34,9 @@ class SesionPagina(
     private var guardadas = 0L
     private var vaciando = false
 
+    /** Lo último que se cambió no se pudo ni preparar: aquí no llegó, y nadie debe quitarlo de donde estaba. */
+    private var noLlego = false
+
     /** Con [espera], no se escribe hasta que esa otra página haya guardado sus primeras [hasta] operaciones. */
     private class Pendiente(val operacion: Operacion, val espera: SesionPagina? = null, val hasta: Long = 0) {
         val puede get() = espera == null || espera.guardadas >= hasta
@@ -60,10 +63,11 @@ class SesionPagina(
                 val nuevos = convertir()
                 if (nuevos.isNotEmpty()) pendientes += Pendiente(Operacion.Agregar(nuevos))
                 if (poner.isNotEmpty()) pendientes += Pendiente(Operacion.Poner(poner))
-                if (ids.isNotEmpty()) {
+                if (ids.isNotEmpty() && despuesDe?.noLlego != true) {
                     pendientes += Pendiente(Operacion.Quitar(ids), despuesDe, despuesDe?.let { it.guardadas + it.pendientes.size } ?: 0L)
                 }
             }
+            noLlego = !listo
             if (listo) vaciar()
         }
     }

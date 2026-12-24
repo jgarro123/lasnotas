@@ -172,6 +172,28 @@ class TrasladoTest {
         quedan("z", "x2 y2")
     }
 
+    @Test fun siNoSePuedenPrepararParaElDestinoElOrigenNoBorraNada() {
+        val rota = object : Guardable {
+            override val id = "rota"
+            override val seGuarda = true
+            override val ordenGuardado: Long? = null
+            override fun aGuardado(orden: Long): TrazoGuardado = throw IllegalStateException("No se pudo preparar")
+        }
+        val origen = SesionPagina(almacen, a.paginaId, disco::addLast)
+        val destino = SesionPagina(almacen, b.paginaId, disco::addLast)
+        destino.cambiar(emptyList()) { listOf(rota.aGuardado(0)) }
+        origen.cambiar(listOf("x", "y"), despuesDe = destino) { emptyList() }
+        avanzar()
+        assertEquals(setOf("x", "y", "z"), a.enDisco().toSet())
+        assertEquals(listOf("m"), b.enDisco())
+        // Lo que sí llega después se quita como siempre.
+        destino.cambiar(emptyList()) { listOf(trazo("x2")) }
+        origen.cambiar(listOf("x"), despuesDe = destino) { emptyList() }
+        avanzar()
+        assertEquals(setOf("y", "z"), a.enDisco().toSet())
+        assertEquals(listOf("m", "x2"), b.enDisco())
+    }
+
     /** Se cortó en un cuaderno y se pegó en otro: la hoja de origen ya no está cargada, pero se sigue guardando en ella. */
     @Test fun desdeUnCuadernoYaCerradoTambienEsUnSoloPaso() {
         val t = Traslado(a.paginaId, a.trazos.filter { it.id != "z" }, b.paginaId, listOf(Letra("x2"), Letra("y2")), desdeFuera = a)
