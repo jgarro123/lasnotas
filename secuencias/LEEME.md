@@ -24,7 +24,7 @@ El repositorio es público: antes de incluir un dibujo hay que saber que se pued
 
 ## La biblioteca
 
-`biblioteca/<nombre>/` guarda cada animación en su tamaño original, con `animacion.json`: título, de dónde salió, imágenes por segundo y cuál es la quieta. Se ven todas en `docs/diseno/biblioteca.html`.
+`biblioteca/<nombre>/` guarda cada animación en su tamaño original, con `animacion.json`: título, de dónde salió, imágenes por segundo y cuál es la quieta. Se ven todas en `docs/diseno/biblioteca.html`, que las lee de esa carpeta: se abre en el navegador y desde el repositorio, no suelta.
 
 **Meter una nueva.** Las imágenes van en el orden en que se ven, aunque vengan ampliadas y con márgenes:
 

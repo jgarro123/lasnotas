@@ -73,7 +73,7 @@ export function montar(app, destino = path.join(RAIZ, app.destino)) {
 function pagina() {
   const todas = readdirSync(path.join(AQUI, "biblioteca")).sort().map(animacion).map(a => {
     const { ancho, alto } = pixeles(a.imagenes[0]);
-    return { ...a, ancho, alto, imagenes: a.imagenes.map(b => `data:image/png;base64,${b.toString("base64")}`) };
+    return { ...a, ancho, alto, imagenes: a.imagenes.map((_, i) => `../../secuencias/biblioteca/${a.nombre}/${i + 1}.png`) };
   });
   return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Biblioteca de animaciones</title>
