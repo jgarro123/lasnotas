@@ -55,8 +55,8 @@ data class Imagen(val archivo: String, val recorte: Recorte? = null) : Contenido
     }
 }
 
-/** [tamano] es la altura de la letra en unidades de página; [color], ARGB. */
-data class Texto(val texto: String, val tamano: Float, val color: Int) : Contenido {
+/** [tamano] es la altura de la letra en unidades de página; [color], ARGB. [cursiva] no se guarda: solo la usan las citas. */
+data class Texto(val texto: String, val tamano: Float, val color: Int, val cursiva: Boolean = false) : Contenido {
     companion object {
         val TAMANOS = 8f..300f
     }
@@ -145,8 +145,12 @@ class Objeto(val json: String) {
                 }
                 is Texto -> put("tipo", TEXTO).put("texto", contenido.texto).put("tamano", centesimas(contenido.tamano))
                     .put("color", Formato.color(contenido.color))
-                is Enlace -> put("tipo", ENLACE).put("enlaceId", contenido.enlaceId).put("libroId", contenido.libroId)
-                    .put("texto", contenido.texto).put("tamano", centesimas(contenido.tamano))
+                is Enlace -> {
+                    put("tipo", ENLACE).put("enlaceId", contenido.enlaceId).put("libroId", contenido.libroId)
+                    // La cita entera va aparte: una versión anterior recorta `texto` al mover la etiqueta, y `cita` ni la toca.
+                    put("texto", contenido.texto.hasta(Enlace.MAXIMO_CORTO)).put("tamano", centesimas(contenido.tamano))
+                    if (contenido.completa) put("cita", contenido.texto)
+                }
                 null -> Unit
             }
             return this
@@ -176,8 +180,15 @@ class Objeto(val json: String) {
             return Texto(texto, tamano.coerceIn(Texto.TAMANOS), Formato.leerColor(j) ?: 0xFF000000.toInt())
         }
 
-        fun leerEnlace(j: JSONObject): Enlace? =
-            Enlace.de(j.optString("enlaceId"), j.optString("libroId"), j.optString("texto"), j.optDouble("tamano", Enlace.TAMANO.toDouble()).toFloat())
+        /** Sin `cita` es de las de antes, y se ve como siempre. */
+        fun leerEnlace(j: JSONObject): Enlace? {
+            val cita = (j.opt("cita") as? String)?.takeIf { it.isNotBlank() }
+            val habitual = if (cita == null) Enlace.TAMANO else Enlace.TAMANO_COMPLETA
+            return Enlace.de(
+                j.optString("enlaceId"), j.optString("libroId"), cita ?: j.optString("texto"),
+                j.optDouble("tamano", habitual.toDouble()).toFloat(), completa = cita != null,
+            )
+        }
 
         fun millonesimas(v: Float) = (v * 1_000_000.0).roundToInt() / 1_000_000.0
 

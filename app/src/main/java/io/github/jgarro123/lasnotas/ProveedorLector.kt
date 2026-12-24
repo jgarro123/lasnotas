@@ -155,7 +155,7 @@ class ProveedorLector : ContentProvider() {
         const val OCUPADA = "ocupada"
 
         /** Lo añadido sin cambiar de contrato, separado por comas. */
-        const val FUNCIONES = "enlaces"
+        const val FUNCIONES = "enlaces,cita-completa"
         const val ANCHO_INICIAL = 1600
         val ANCHOS = 200..2400
         const val CALIDAD = 85

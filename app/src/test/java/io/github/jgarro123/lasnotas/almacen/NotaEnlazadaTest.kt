@@ -76,9 +76,12 @@ class PeticionNotaTest {
     @Test fun `el enlace es opcional, va completo y solo en cuadernos que reunen pasajes`() {
         val general = "milector-general-$LIBRO"
         assertNull(peticion("general", general).enlace)
-        assertEquals(Enlace("nota-1", LIBRO, "Uno dos"), peticion("general", general, enlaceId = "nota-1", enlaceTexto = " Uno\n dos ").enlace)
+        assertEquals(Enlace("nota-1", LIBRO, "Uno dos", Enlace.TAMANO_COMPLETA, completa = true), peticion("general", general, enlaceId = "nota-1", enlaceTexto = " Uno\n dos ").enlace)
         assertEquals("nota-1", peticion("capitulo", CAPITULO, enlaceId = "nota-1", enlaceTexto = "x").enlace!!.enlaceId)
-        assertEquals(300, peticion("general", general, enlaceId = "n", enlaceTexto = "x".repeat(900)).enlace!!.texto.length)
+        // Un MI lector anterior manda 300 como mucho; uno nuevo, hasta 2000.
+        for ((mandados, quedan) in listOf(1 to 1, 300 to 300, 301 to 301, 2000 to 2000, 2500 to 2000)) {
+            assertEquals(quedan, peticion("general", general, enlaceId = "n", enlaceTexto = "x".repeat(mandados)).enlace!!.texto.length)
+        }
         rechaza { peticion("general", general, enlaceId = "nota-1") }
         rechaza { peticion("general", general, enlaceTexto = "Uno") }
         rechaza { peticion("general", general, enlaceId = "nota-1", enlaceTexto = " \n ") }
@@ -293,6 +296,15 @@ class NotaEnlazadaTest {
         almacen.cambiarMargenes(mapOf(pagina to Margen(izquierda = 1000f)))
         cerca(0.65, 687 / 1414.0, 0.2, 40 / 1414.0)
         assertTrue(escaparate.enlaces("id-1").isEmpty()) // fuera de sus cuadernos no se ve nada
+    }
+
+    @Test fun `la raya no cuenta en las medidas de la etiqueta`() {
+        val pagina = enlazar()
+        fun medidas() = escaparate.enlaces(general).single().let { listOf(it.izquierda, it.arriba, it.ancho, it.alto) }
+        almacen.anotar(pagina, poner(enlace("o", "nota-1", y = 700f)))
+        val sinRaya = medidas()
+        almacen.anotar(pagina, quitar("o") + poner(cita("n", "nota-1", "x".repeat(2000), y = 700f)))
+        assertEquals(sinRaya, medidas())
     }
 
     @Test fun `lo que se sale de la hoja se recorta, y lo que no se ve no se dice`() {

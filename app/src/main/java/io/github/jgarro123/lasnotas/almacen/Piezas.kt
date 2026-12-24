@@ -32,6 +32,9 @@ fun interface Letras {
 
     /** El comienzo de [texto] que cabe en esos [renglones], con «…» si falta algo. Sin saber medir, entero. */
     fun cortar(texto: Texto, ancho: Float, renglones: Int): Texto = texto
+
+    /** [texto] con la letra lo bastante pequeña para no pasar de ese [alto]. Sin saber medir, igual. */
+    fun encajar(texto: Texto, ancho: Float, alto: Float): Texto = texto
 }
 
 /** Una barra por renglón: dice dónde hay texto cuando no se puede dibujar. */
@@ -65,7 +68,7 @@ fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Piez
         when (val contenido = objeto.contenido) {
             is Imagen -> add(Pieza.Foto(contenido, marco))
             is Texto -> add(Pieza.Formas(contenido.color, letras.de(contenido, marco.ancho).enSuSitio(marco)))
-            is Enlace -> addAll(piezasDe(contenido, marco, letras))
+            is Enlace -> addAll(piezasDe(contenido, marco, letras, pagina.zona))
             null -> add(hueco(marco))
         }
     }
