@@ -63,12 +63,26 @@ class SecuenciasTest {
         assertEquals("con dos, se alternan", List(200) { it % 2 }, turnos(2))
         for (semilla in 1..20) {
             val v = turnos(4, semilla = semilla)
-            assertEquals("la primera va primero", 0, v.first())
+            assertEquals("empieza por la que se le dice", 0, v.first())
             v.zipWithNext { a, b -> assertTrue(a != b) }
             assertEquals("salen todas", 4, v.toSet().size)
         }
         assertEquals("una sola se repite", List(200) { 0 }, turnos(1))
         assertEquals("sigue por la que iba", 1, turnos(2, desde = 1).first())
+    }
+
+    @Test fun laPrimeraTambienSaleAlAzarYNoRepiteLaAnterior() {
+        val carpetas = listOf("a", "b", "c")
+        val azar = Random(1)
+        assertEquals("sin anterior sale cualquiera", setOf(0, 1, 2), List(60) { primera(carpetas, null, azar) }.toSet())
+        var anterior = "a"
+        repeat(200) { // cada vuelta es una apertura
+            val va = carpetas[primera(carpetas, anterior, azar)]
+            assertTrue(va != anterior)
+            anterior = va
+        }
+        assertEquals("con una sola, esa", 0, primera(listOf("a"), "a", azar))
+        assertEquals("la anterior ya no está", setOf(0, 1, 2), List(60) { primera(carpetas, "quitada", azar) }.toSet())
     }
 
     @Test fun unaDanadaNoVuelveYNoDetieneALasDemas() {

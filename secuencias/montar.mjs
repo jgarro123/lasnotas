@@ -40,7 +40,7 @@ export function paraSitio({ animacion: nombre, medida: [W, H], unaVez = false, d
 
 /**
  * Un sitio con `animacion` es una carpeta con su nombre. Con `animaciones` es una carpeta por cada una,
- * `<sitio>-<animación>`, y `<sitio>.json`, que dice cuáles se turnan: la primera de la lista empieza.
+ * `<sitio>-<animación>`, y `<sitio>.json`, que dice cuáles se turnan.
  */
 export function montar(app, destino = path.join(RAIZ, app.destino)) {
   const puestas = new Set();

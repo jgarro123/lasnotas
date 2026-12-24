@@ -40,7 +40,7 @@ Las reduce, iguala la altura del suelo y se salta las vacías. Si ya vienen alin
 node secuencias/montar.mjs
 ```
 
-**Varias que se turnan.** Con `animaciones` en vez de `animacion`, empieza la primera y luego sale otra al azar, sin repetir la misma dos veces seguidas:
+**Varias que se turnan.** Con `animaciones` en vez de `animacion`, salen al azar sin repetir la misma dos veces seguidas, tampoco entre una apertura de la app y la siguiente:
 
 ```json
 "inicio": { "animaciones": ["orca", "gato"], "medida": [400, 80], "descanso": 1.5 }

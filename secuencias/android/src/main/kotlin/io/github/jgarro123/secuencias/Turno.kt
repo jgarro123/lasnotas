@@ -76,6 +76,18 @@ internal suspend fun turnar(cuantas: Int, desde: Int, azar: Random, ver: suspend
     }
 }
 
+/** Por cuál empezar: una al azar que no sea [anterior], la última que se vio, si hay otra. */
+internal fun primera(carpetas: List<String>, anterior: String?, azar: Random): Int =
+    carpetas.indices.filter { carpetas[it] != anterior }.randomOrNull(azar) ?: 0
+
+/** Cuál fue la última que se vio en cada sitio, también en la apertura anterior. */
+private fun vistas(contexto: Context) = contexto.getSharedPreferences("secuencias", Context.MODE_PRIVATE)
+
+private fun Turno.alAzar(contexto: Context, sitio: String) =
+    primera(animaciones.map { it.carpeta }, vistas(contexto).getString(sitio, null), Random.Default)
+
+private fun anotar(contexto: Context, sitio: String, carpeta: String) = vistas(contexto).edit().putString(sitio, carpeta).apply()
+
 /** Si hay alguna que se pueda ver. Para no reservar sitio en balde. */
 fun existenSecuencias(contexto: Context, sitio: String): Boolean = leerTurno(contexto.assets, sitio) != null
 
@@ -88,12 +100,12 @@ fun EspacioSecuencias(sitio: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Varias animaciones que se turnan en el mismo sitio, según `assets/secuencias/[sitio].json`. Empieza por la
- * primera de la lista y sigue al azar. El espacio es siempre el mismo, mida lo que mida cada una.
+ * Varias animaciones que se turnan en el mismo sitio, según `assets/secuencias/[sitio].json`. Salen al azar,
+ * sin repetir la última que se vio aunque se haya cerrado la app. El espacio es siempre el mismo, mida lo que mida cada una.
  *
  * Como [Secuencia], solo se mueve a la vista y con la app abierta, y nunca tiene dos animaciones cargadas: hasta
  * que está lista la primera imagen de una se sigue viendo la última de la anterior. Sin animaciones, se queda
- * quieta la primera. Si se vuelve a mostrar tras girar o desplazar, sigue por donde iba.
+ * quieta una, también al azar. Si se vuelve a mostrar tras girar o desplazar, sigue por donde iba.
  *
  * @param descripcion para el lector de pantalla. Null si es un adorno.
  */
@@ -104,7 +116,7 @@ fun Secuencias(sitio: String, modifier: Modifier = Modifier, activa: Boolean = t
     val ciclo = LocalLifecycleOwner.current.lifecycle
     var cuadro by remember(sitio) { mutableStateOf<Pair<Turno.Animacion, ImageBitmap>?>(null) }
     var visible by remember(sitio) { mutableStateOf(true) }
-    var cual by rememberSaveable(sitio) { mutableIntStateOf(0) }
+    var cual by rememberSaveable(sitio) { mutableIntStateOf(turno.alAzar(contexto, sitio)) }
     var numero by rememberSaveable(sitio) { mutableIntStateOf(1) }
     val moverse = activa && visible
 
@@ -122,6 +134,7 @@ fun Secuencias(sitio: String, modifier: Modifier = Modifier, activa: Boolean = t
                         cual = i
                         numero = 1
                     }
+                    anotar(contexto, sitio, a.carpeta)
                     val llego = siSePuede(a.carpeta) {
                         reproducir<ImageBitmap>(
                             a.ficha, numero.coerceIn(1, a.ficha.fotogramas), puede,
@@ -142,8 +155,14 @@ fun Secuencias(sitio: String, modifier: Modifier = Modifier, activa: Boolean = t
                     }
                 }
             }
-            // Sin animaciones, aunque se hayan quitado a mitad de una: la primera que se pueda ver, quieta.
-            if (!puede()) turno.animaciones.firstNotNullOfOrNull { a -> siSePuede(a.carpeta) { a to cargar(a, a.ficha.quieto, null) } }?.let { cuadro = it }
+            // Sin animaciones, aunque se hayan quitado a mitad de una: la que tocaba, quieta. Si no se puede ver, otra.
+            if (!puede()) {
+                val candidatas = turno.animaciones.sortedByDescending { it === turno.animaciones.getOrNull(cual) }
+                candidatas.firstNotNullOfOrNull { a -> siSePuede(a.carpeta) { a to cargar(a, a.ficha.quieto, null) } }?.let {
+                    cuadro = it
+                    anotar(contexto, sitio, it.first.carpeta)
+                }
+            }
         }
     }
 
