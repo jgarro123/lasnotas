@@ -376,6 +376,7 @@ private fun PanelPaginas(mando: Mando) {
         BotonIcono(Iconos.Siguiente, "Página siguiente", lugar.siguiente != null) { lugar.siguiente?.let { libreta.irA(it, pagina) } }
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    PasarPagina(mando, lugar)
     Fila("Mandar página a la papelera", activa = !lugar.esNueva) {
         pagina.cerrarPanel()
         libreta.borrarPagina(lugar.paginas[lugar.i].id, lugar.siguiente ?: lugar.anterior, pagina)

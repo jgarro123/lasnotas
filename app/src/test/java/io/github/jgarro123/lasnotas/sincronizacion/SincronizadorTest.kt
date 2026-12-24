@@ -410,6 +410,32 @@ class SincronizadorTest {
     }
 
     @Test
+    fun `mover y pasar hojas sube la biblioteca, no los trazos, y otra tableta lo ve en su sitio`() {
+        val p = a.paginaCon("x")
+        val q = a.paginaCon("y")
+        val carpeta = a.almacen.crearCarpeta("Viajes").id
+        a.sincronizar()
+        val (deP, deQ) = listOf(p, q).map { a.almacen.biblioteca.paginas.getValue(it).cuadernoId }
+        remoto.subidas.clear()
+        val vuelta = a.almacen.mover(mapOf(deP to carpeta, deQ to carpeta))
+        a.sincronizar()
+        assertEquals(listOf(Rutas.BIBLIOTECA), remoto.subidas)
+        a.almacen.pasarPagina(p, deQ)
+        a.sincronizar()
+        assertEquals(listOf(Rutas.BIBLIOTECA, Rutas.BIBLIOTECA), remoto.subidas)
+
+        val b = Tableta("b")
+        b.sincronizador().recuperar()
+        assertEquals(listOf(q, p), b.almacen.biblioteca.paginasDe(deQ).map { it.id })
+        assertEquals(listOf("x"), b.trazos(p))
+        assertEquals(carpeta, b.almacen.biblioteca.cuadernos.getValue(deP).carpetaId)
+        // Deshacer también sube de versión: Drive no puede volver a imponer lo de antes.
+        b.almacen.mover(vuelta)
+        b.sincronizar()
+        assertEquals(null, remota().biblioteca.cuadernos.getValue(deP).carpetaId)
+    }
+
+    @Test
     fun `la imagen elegida para una carpeta o un cuaderno se sube una vez y llega a otra tableta`() {
         val carpeta = a.almacen.crearCarpeta("Viajes").id
         val cuaderno = a.almacen.crearCuaderno("Diario", carpeta).id

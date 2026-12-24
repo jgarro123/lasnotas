@@ -49,6 +49,7 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 - El dibujo lo asigna la app por orden de creación. No cambia al renombrar, mover o borrar carpetas.
 - La carpeta de un libro de MI lector muestra su portada entera, centrada al 86 % sobre el vino, igual en la lista y en su cabecera. Un filo claro la separa del fondo si es oscura. Sin portada queda el dibujo.
 - La imagen que se elige para una carpeta o un cuaderno gana a todo lo anterior: [imagenes-propias.md](imagenes-propias.md).
+- Las piezas se mueven arrastrándolas o eligiendo varias: [mover-notas.md](../mover-notas.md). Lo elegido lleva un círculo sin color y la carpeta que recibe, un marco.
 - Dentro de una carpeta no hay franja de color: su dibujo en un recuadro, su nombre y los cuadernos con la imagen de su primera página.
 - Esas imágenes (`Portadas.kt`) se hacen de una en una, con prioridad baja, y se guardan en la caché. Al abrir una hoja se abandona la que esté a medias: nada trabaja mientras se escribe.
 

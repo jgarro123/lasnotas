@@ -104,6 +104,68 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     /** Hace un cambio en la biblioteca y después actualiza la pantalla. */
     fun cambiar(accion: (AlmacenNotas) -> Unit) = enDisco(accion) {}
 
+    /** Lo último que se movió, mientras se ofrece deshacerlo. */
+    var movida by mutableStateOf<Movida?>(null)
+
+    /** Lleva cuadernos y carpetas a [carpetaId], o al inicio con null: todos o ninguno. */
+    fun mover(ids: Set<String>, carpetaId: String?) {
+        val texto = biblioteca?.textoDeMovida(ids, carpetaId) ?: return
+        if (ocupada) {
+            aviso = "Espera un momento y vuelve a moverlo."
+            return
+        }
+        movida = null
+        enDisco({ it.mover(ids.associateWith { carpetaId }) }) { antes ->
+            if (antes.isNotEmpty()) movida = Movida(texto) {
+                if (!ocupada) {
+                    movida = null
+                    enDisco({ it.mover(antes) }) {}
+                }
+            }
+        }
+    }
+
+    /**
+     * Pasa una hoja del cuaderno abierto a otro. Se queda a la vista la [vecina] o, si era la única, se vuelve a los
+     * cuadernos: el suyo queda vacío, no se borra.
+     */
+    fun pasarPagina(id: String, cuadernoId: String, vecina: String?, pagina: Pagina) = dejar(pagina) {
+        val texto = "La página pasó a «${biblioteca?.cuadernos?.get(cuadernoId)?.nombre ?: "otro cuaderno"}», al final."
+        movida = null
+        var lugar: AlmacenNotas.LugarDePagina? = null
+        fun avisar() {
+            val desde = lugar ?: return
+            movida = Movida(texto, listOf(desde.cuadernoId, cuadernoId)) { devolverPagina(desde, it) }
+        }
+        if (vecina == null) {
+            enDisco({ lugar = it.pasarPagina(id, cuadernoId) }) {
+                avisar()
+                cerrar(pagina)
+            }
+        } else {
+            abrir(pagina, {
+                avisar()
+                pagina.abrir(Panel.PAGINAS, pagina.ancla) // ahí está «Deshacer», y se pueden pasar varias seguidas
+            }) {
+                it.leerPagina(vecina) // si no se puede abrir, tampoco se mueve la otra
+                lugar = it.pasarPagina(id, cuadernoId)
+                vecina
+            }
+        }
+    }
+
+    private fun devolverPagina(lugar: AlmacenNotas.LugarDePagina, pagina: Pagina) {
+        if (ocupada) return
+        movida = null
+        if (pagina.hoja == null) return enDisco({ it.devolverPagina(lugar) }) {}
+        dejar(pagina) {
+            abrir(pagina, { pagina.abrir(Panel.PAGINAS, pagina.ancla) }) {
+                it.devolverPagina(lugar)
+                lugar.paginaId
+            }
+        }
+    }
+
     fun crearCuaderno(nombre: String, papel: Papel, pagina: Pagina) {
         val en = carpeta
         abrir(pagina) { it.crearPagina(it.crearCuaderno(nombre, en, papel).id).id }
