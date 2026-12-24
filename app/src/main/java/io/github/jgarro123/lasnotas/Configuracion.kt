@@ -15,6 +15,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -54,11 +58,22 @@ private fun SeccionGestos(ajustes: Ajustes, cambiar: (Ajustes) -> Unit) {
 
 @Composable
 private fun SeccionLapiz(ajustes: Ajustes, verToques: () -> Unit, cambiar: (Ajustes) -> Unit) {
+    var probando by remember { mutableStateOf(false) }
     Seccion("Botones del lápiz")
-    Nota("Con el botón pulsado y cualquier pincel elegido, el lápiz usa:")
-    BotonLapiz.entries.forEach { Eleccion(it.nombre, ajustes.boton == it) { cambiar(ajustes.copy(boton = it)) } }
+    TextButton({ probando = true }) { Text("Probar los botones") }
+    if (probando) DialogoPruebaBotones({ probando = false }) { if (!ajustes.haySegundo) cambiar(ajustes.copy(haySegundo = true)) }
+    Subtitulo("Primer botón")
+    Nota("Con él presionado y cualquier pincel elegido, el lápiz usa:")
+    BotonLapiz.DEL_PRIMERO.forEach { Eleccion(it.nombre, ajustes.boton == it) { cambiar(ajustes.copy(boton = it)) } }
+    Subtitulo("Segundo botón")
+    if (ajustes.haySegundo || ajustes.segundoBoton != BotonLapiz.NADA) {
+        BotonLapiz.entries.forEach { Eleccion(it.nombre, ajustes.segundoBoton == it) { cambiar(ajustes.copy(segundoBoton = it)) } }
+        Nota("Deshacer: con el lápiz en el aire, cerca de la hoja, presiónalo y suéltalo. Deshace una vez cada vez.")
+    } else {
+        Nota("Podrás elegir su uso cuando «Probar los botones» lo detecte.")
+    }
     Interruptor("Apagar el borrado con el botón", ajustes.botonNoBorra) { cambiar(ajustes.copy(botonNoBorra = it)) }
-    Nota("Si lo enciendes, hundir el botón ya no borra. Tampoco la punta de borrador. Tendrás que elegir el borrador en la barra.")
+    Nota("Si lo enciendes, hundir un botón ya no borra. Tampoco la punta de borrador. Tendrás que elegir el borrador en la barra.")
     TextButton(verToques) { Text("Ver los últimos toques del lápiz") }
 }
 
@@ -74,6 +89,13 @@ private fun Seccion(nombre: String) = Text(
     nombre,
     Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
     style = MaterialTheme.typography.titleMedium,
+)
+
+@Composable
+private fun Subtitulo(nombre: String) = Text(
+    nombre,
+    Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
+    style = MaterialTheme.typography.titleSmall,
 )
 
 @Composable

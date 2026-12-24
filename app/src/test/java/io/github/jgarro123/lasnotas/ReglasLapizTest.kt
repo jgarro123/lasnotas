@@ -96,8 +96,9 @@ class ReglasLapizTest {
         assertTrue("creida = filtro.creer(senal, evento.eventTime)" in bajar)
         assertTrue("enUso = utensilios[usada]" in bajar)
         assertEquals(1, Regex("enUso = utensilios").findAll(codigo("LienzoView.kt")).count())
-        val lectores = carpeta.walk().filter { it.extension == "kt" && "TOOL_TYPE_ERASER" in it.readText().sinComentarios() }.map { it.name }.toList()
-        assertEquals(listOf("LienzoView.kt"), lectores)
+        val lectores = carpeta.walk().filter { it.extension == "kt" && "TOOL_TYPE_ERASER" in it.readText().sinComentarios() }.map { it.name }.toSet()
+        // La prueba de botones solo lo cuenta, en su propia ventana.
+        assertEquals(setOf("LienzoView.kt", "PruebaBotones.kt"), lectores)
     }
 
     /**

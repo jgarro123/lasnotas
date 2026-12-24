@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AjustesTest {
     @Test fun seGuardanYSeRecuperanIguales() {
-        val ajustes = Ajustes(BotonLapiz.NADA, botonNoBorra = true, zoomFijo = true, pantallaEncendida = false,
+        val ajustes = Ajustes(BotonLapiz.NADA, BotonLapiz.DESHACER, haySegundo = true, botonNoBorra = true, zoomFijo = true, pantallaEncendida = false,
             dosDedos = AccionToque.NADA, tresDedos = AccionToque.DESHACER,
             hojaNueva = Papel(TipoPapel.PUNTOS, 50f, 0x80112233.toInt(), 2f, 0xFFFFFAEE.toInt()),
             favoritos = AjustesFavoritos(visible = false, plegada = true, horizontal = true, x = 0.3f, y = 0.123f))
@@ -39,6 +39,11 @@ class AjustesTest {
         assertEquals(AccionToque.DESHACER to AccionToque.REHACER, guardado.dosDedos to guardado.tresDedos)
         val apagado = Ajustes.deTexto("""{"dosDedos":"NADA","tresDedos":"SALTAR"}""")
         assertEquals("se apagan por separado", AccionToque.NADA to AccionToque.REHACER, apagado.dosDedos to apagado.tresDedos)
+    }
+
+    @Test fun elSegundoBotonNoHaceNadaHastaElegirlo() {
+        assertEquals(BotonLapiz.NADA, Ajustes.deTexto("""{"boton":"BORRADOR"}""").segundoBoton)
+        assertEquals("el primero no deshace", BotonLapiz.BORRADOR, Ajustes.deTexto("""{"boton":"DESHACER"}""").boton)
     }
 
     /** En la 0.16.0 el ajuste se entendía al revés: quien lo encendió se quedó sin el botón. */

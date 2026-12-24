@@ -8,7 +8,7 @@ Dos reglas por encima de todas: **nada añade trabajo mientras el lápiz se muev
 
 | Momento | Qué se hace | Dónde |
 |---|---|---|
-| Flota sobre la hoja | Comparar unos números para saber si se sostiene el botón (`FiltroLapiz`), sin crear objetos. Con el borrador, mover su círculo, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
+| Flota sobre la hoja | Comparar unos números para saber si se sostiene un botón (`FiltroLapiz`, `PulsacionLapiz`), sin crear objetos. Si el segundo botón deshace, se deshace aquí, una vez por pulsación. Con el borrador, mover su círculo, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
 | Se apoya | Detener lo que se movía, hacer activa la hoja que hay debajo (solo cuentas), elegir pincel (ya preparado), anotar el toque en un sitio ya reservado (`RegistroLapiz`) y empezar el trazo | `alBajar` |
 | Cada punto | Anotarlo en el medidor, predecir el siguiente y entregarlo a `androidx.ink`. **Nada más** | `alMover` |
 | Se levanta | Cerrar el trazo | `alLevantar`, `soltar` |

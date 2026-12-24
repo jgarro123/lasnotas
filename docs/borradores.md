@@ -30,10 +30,11 @@ Se borra por tres caminos: el borrador elegido en la barra o la nube, el botón 
 | Se suelta el botón a mitad | Se deja de borrar ahí. Rodeando, se anula, salvo que se suelte en los últimos 150 ms |
 
 - **Por qué 30 ms:** es más que un rebote del contacto y menos que pulsar y tocar deprisa. La 0.16.0 pedía 120 y Juan se quedó sin poder borrar con el botón. Sin medir con su lápiz.
+- **El segundo botón sigue la misma regla** si se elige para borrar. Con los dos pulsados, si alguno borra, se borra. De fábrica no hace nada.
 - **La punta sigue la misma regla.** Hay lápices que avisan de su botón como si fuera la punta: no se distinguen, y no hace falta.
 - **El círculo del borrador** aparece en el aire solo cuando ya se le cree: si se ve, va a borrar. Rodeando no hay círculo.
 - **Si la punta no convence y se escribe,** la tinta recibe una copia de cada aviso que dice «lápiz», para no perder la presión. Un lápiz normal no pasa por ahí.
-- **Último recurso:** «Apagar el borrado con el botón», en la configuración (la tuerca). Con eso, ni el botón ni la punta borran. Viene apagado. En la 0.16.0 se llamaba «El lápiz nunca borra solo» y se entendía al revés: al actualizar vuelve a apagado.
+- **Último recurso:** «Apagar el borrado con el botón», en la configuración (la tuerca). Con eso, ni los botones ni la punta borran. Viene apagado. En la 0.16.0 se llamaba «El lápiz nunca borra solo» y se entendía al revés: al actualizar vuelve a apagado.
 - **Deshacer:** lo borrado en un toque vuelve con un solo paso.
 
 **Límite.** Si el botón se pulsa de verdad al agarrar el lápiz, la app recibe lo mismo que cuando se pulsa a propósito. Eso solo lo evita el último recurso.
