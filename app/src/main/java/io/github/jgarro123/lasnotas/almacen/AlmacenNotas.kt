@@ -105,17 +105,43 @@ class AlmacenNotas(
     @Synchronized
     fun renombrarCuaderno(id: String, nombre: String) = cambiarCuaderno(id) { it.copy(nombre = limpiar(nombre)) }
 
-    @Synchronized
     fun moverCarpeta(id: String, a: String?) {
-        exigirCarpeta(a)
-        require(biblioteca.ruta(a).none { it.id == id }) { "Una carpeta no puede ir dentro de sí misma." }
-        cambiarCarpeta(id) { it.copy(carpetaId = a) }
+        mover(mapOf(id to a))
     }
 
-    @Synchronized
     fun moverCuaderno(id: String, a: String?) {
-        exigirCarpeta(a)
-        cambiarCuaderno(id) { it.copy(carpetaId = a) }
+        mover(mapOf(id to a))
+    }
+
+    /**
+     * Lleva cada carpeta o cuaderno a la carpeta que se indica (null: la raíz). Es un solo guardado: se mueven todos o
+     * ninguno. Lo que ya estaba en su sitio no cambia.
+     *
+     * @return dónde estaba lo que se movió. Con eso mismo se deshace.
+     */
+    @Synchronized
+    fun mover(destinos: Map<String, String?>): Map<String, String?> {
+        val b = biblioteca
+        val antes = LinkedHashMap<String, String?>()
+        val carpetas = HashMap<String, Carpeta>()
+        val cuadernos = HashMap<String, Cuaderno>()
+        for ((id, a) in destinos) {
+            exigirCarpeta(a)
+            val carpeta = b.carpetas[id]
+            val cuaderno = b.cuadernos[id]
+            require((carpeta ?: cuaderno)?.let { it.borradoEn == null } == true) { "Algo de lo elegido ya no está. No se movió nada." }
+            val desde = if (carpeta != null) carpeta.carpetaId else cuaderno?.carpetaId
+            if (desde == a) continue
+            antes[id] = desde
+            if (carpeta != null) carpetas[id] = tocar(carpeta).copy(carpetaId = a)
+            else if (cuaderno != null) cuadernos[id] = tocar(cuaderno).copy(carpetaId = a)
+        }
+        if (antes.isEmpty()) return antes
+        val nueva = b.copy(carpetas = b.carpetas + carpetas, cuadernos = b.cuadernos + cuadernos)
+        // El camino hasta la raíz se detiene al repetirse: si aún queda carpeta por encima, es un círculo.
+        require(carpetas.keys.none { nueva.ruta(it).last().carpetaId in nueva.carpetas }) { "Una carpeta no puede ir dentro de sí misma." }
+        guardar(nueva)
+        return antes
     }
 
     @Synchronized
@@ -204,8 +230,45 @@ class AlmacenNotas(
         // Conserva su aspecto aunque el cuaderno nuevo tenga otro tipo de hoja.
         exigirContenido(actual)
         traer(id) // fuera de su cuaderno ya no se sabría que se puede reponer
-        val movida = tocar(actual).copy(cuadernoId = cuadernoId, papel = excepcion(biblioteca.papelDe(actual), cuadernoId))
-        guardar(biblioteca.copy(paginas = biblioteca.paginas + colocar(movida, posicion)))
+        guardar(biblioteca.copy(paginas = biblioteca.paginas + colocar(enCuaderno(actual, cuadernoId), posicion)))
+    }
+
+    private fun enCuaderno(p: PaginaGuardada, cuadernoId: String) =
+        tocar(p).copy(cuadernoId = cuadernoId, papel = excepcion(biblioteca.papelDe(p), cuadernoId))
+
+    /** Dónde estaba una hoja que se pasó a otro cuaderno: lo que hace falta para devolverla. */
+    class LugarDePagina(val paginaId: String, val cuadernoId: String, val orden: Int)
+
+    /**
+     * Pasa una hoja al final de otro cuaderno. Solo cambia su ficha: las demás hojas de los dos cuadernos no se tocan.
+     * Las de MI lector no salen ni entra ninguna: el libro busca sus enlaces en su cuaderno y ve todo lo que hay en él.
+     */
+    @Synchronized
+    fun pasarPagina(id: String, cuadernoId: String): LugarDePagina {
+        exigirCuaderno(cuadernoId)
+        val actual = pagina(id)
+        require(actual.borradoEn == null) { "La página está en la papelera." }
+        require(actual.cuadernoId != cuadernoId) { "La página ya está en ese cuaderno." }
+        require(!esEnlazado(actual.cuadernoId) && !esEnlazado(cuadernoId)) { "Las hojas de MI lector se quedan en su cuaderno." }
+        exigirContenido(actual)
+        traer(id)
+        // Detrás también de las de la papelera: si vuelven, no se mezclan con ella.
+        val orden = (biblioteca.paginas.values.filter { it.cuadernoId == cuadernoId }.maxOfOrNull { it.orden } ?: -1) + 1
+        guardar(biblioteca.copy(paginas = biblioteca.paginas + (id to enCuaderno(actual, cuadernoId).copy(orden = orden))))
+        return LugarDePagina(id, actual.cuadernoId, actual.orden)
+    }
+
+    /** Deshace [pasarPagina]. Si entre tanto otra hoja ocupó su número, entra justo antes que ella. */
+    @Synchronized
+    fun devolverPagina(lugar: LugarDePagina) {
+        exigirCuaderno(lugar.cuadernoId)
+        val actual = pagina(lugar.paginaId)
+        exigirContenido(actual)
+        val vuelta = enCuaderno(actual, lugar.cuadernoId)
+        val hojas = biblioteca.paginasDe(lugar.cuadernoId).filter { it.id != actual.id }
+        val cambios = if (hojas.none { it.orden == lugar.orden }) mapOf(actual.id to vuelta.copy(orden = lugar.orden))
+        else colocar(vuelta, hojas.count { it.orden < lugar.orden })
+        guardar(biblioteca.copy(paginas = biblioteca.paginas + cambios))
     }
 
     @Synchronized

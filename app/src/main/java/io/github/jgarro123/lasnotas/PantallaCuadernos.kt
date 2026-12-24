@@ -33,7 +33,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -49,10 +51,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +92,7 @@ private sealed interface Dialogo {
     data object NuevoCuaderno : Dialogo
     data object NuevaCarpeta : Dialogo
     class Renombrar(val ficha: Ficha) : Dialogo
-    class Mover(val ficha: Ficha) : Dialogo
+    class Mover(val ids: Set<String>) : Dialogo
 }
 
 /** La pantalla de inicio: carpetas, cuadernos y papelera. */
@@ -100,6 +104,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
             actualizador.alEscribir()
             Arranque.terminar()
             libreta.eleccion.cancelar()
+            if (libreta.movida?.cuadernos?.isEmpty() == true) libreta.movida = null
         }
     }
     if (escribiendo) return
@@ -173,14 +178,25 @@ private fun Contenido(
     val elegirImagen = selectorDeImagen(libreta)
     val nuevoCuaderno = { dialogo = Dialogo.NuevoCuaderno }
     val nuevaCarpeta = { dialogo = Dialogo.NuevaCarpeta }
+    val mudanza = rememberSaveable(aqui?.id, saver = Mudanza.Guardador) { Mudanza() }
+    val hayPiezas = carpetas.isNotEmpty() || cuadernos.isNotEmpty()
+    SideEffect {
+        mudanza.sirve = biblioteca::puedenIr
+        mudanza.alSoltar = libreta::mover
+        mudanza.conservar((carpetas + cuadernos).mapTo(HashSet()) { it.id })
+    }
+    BackHandler(enabled = mudanza.eligiendo) { mudanza.terminar() }
 
     BoxWithConstraints {
         val medidas = Medidas(maxWidth)
         key(aqui?.id) { // cada carpeta empieza desde arriba
+            val lista = rememberLazyGridState()
+            DesplazarAlLlevar(mudanza, lista)
             LazyVerticalGrid(
                 GridCells.Fixed(12),
-                Modifier.fillMaxSize(),
-                contentPadding = WindowInsets.safeDrawing.add(WindowInsets(medidas.margen, 8.dp, medidas.margen, 32.dp)).asPaddingValues(),
+                Modifier.fillMaxSize().llevaPiezas(mudanza),
+                lista,
+                contentPadding = WindowInsets.safeDrawing.add(WindowInsets(medidas.margen, 8.dp, medidas.margen, if (mudanza.eligiendo) 112.dp else 32.dp)).asPaddingValues(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
@@ -194,12 +210,14 @@ private fun Contenido(
                             Pildora("Nuevo cuaderno", nuevoCuaderno)
                             Pildora("Importar PDF", importar)
                             if (libreta.paquete.marcha == null) Pildora("Importar notas", importarNotas)
+                            if (hayPiezas) Pildora("Elegir varios") { mudanza.elegir() }
                         }
                     } else {
                         val madre = biblioteca.carpetas[aqui.carpetaId]
                         CabeceraCarpeta(
                             aqui, biblioteca, detalles[aqui.id].orEmpty(), obras.getValue(aqui.id), madre?.nombre ?: "Inicio", medidas,
-                            { libreta.carpeta = madre?.id }, opcionesDeImagen(aqui.id, aqui.imagen, libreta, elegirImagen),
+                            { libreta.carpeta = madre?.id }, opcionesDeImagen(aqui.id, aqui.imagen, libreta, elegirImagen) +
+                                (if (hayPiezas) listOf("Elegir varios" to { mudanza.elegir() }) else emptyList()),
                         ) {
                             TextButton(importar) { Text("Importar PDF") }
                             TextButton(nuevaCarpeta) { Text("Nueva carpeta") }
@@ -209,10 +227,10 @@ private fun Contenido(
                 items(carpetas, { it.id }, { GridItemSpan(medidas.carpeta) }) { carpeta ->
                     val detalle = detalles[carpeta.id].orEmpty()
                     Pieza(
-                        carpeta.nombre, detalle, "Abrir la carpeta ${carpeta.nombre}. $detalle", FORMA_CARPETA, { libreta.carpeta = carpeta.id },
+                        mudanza, carpeta.id, true, carpeta.nombre, detalle, "Abrir la carpeta ${carpeta.nombre}. $detalle", FORMA_CARPETA, { libreta.carpeta = carpeta.id },
                         listOf("Cambiar nombre" to { dialogo = Dialogo.Renombrar(carpeta) }) +
                             opcionesDeImagen(carpeta.id, carpeta.imagen, libreta, elegirImagen) + listOf(
-                            "Mover" to { dialogo = Dialogo.Mover(carpeta) },
+                            "Mover" to { dialogo = Dialogo.Mover(setOf(carpeta.id)) },
                             "Mandar a la papelera" to { libreta.cambiar { it.borrarCarpeta(carpeta.id) } },
                         ),
                     ) {
@@ -232,10 +250,10 @@ private fun Contenido(
                     val suyas = paginas[cuaderno.id].orEmpty()
                     val detalle = paginasEnLetras(suyas.size)
                     Pieza(
-                        cuaderno.nombre, detalle, "Abrir ${cuaderno.nombre}. $detalle", FORMA_CUADERNO, { libreta.abrirCuaderno(cuaderno.id, pagina) },
+                        mudanza, cuaderno.id, false, cuaderno.nombre, detalle, "Abrir ${cuaderno.nombre}. $detalle", FORMA_CUADERNO, { libreta.abrirCuaderno(cuaderno.id, pagina) },
                         listOf("Cambiar nombre" to { dialogo = Dialogo.Renombrar(cuaderno) }) +
                             opcionesDeImagen(cuaderno.id, cuaderno.imagen, libreta, elegirImagen) + listOf(
-                            "Mover" to { dialogo = Dialogo.Mover(cuaderno) },
+                            "Mover" to { dialogo = Dialogo.Mover(setOf(cuaderno.id)) },
                             "Exportar a PDF" to { exportacion.elegir(biblioteca, cuaderno.id) },
                             "Mandar a la papelera" to { libreta.cambiar { it.borrarCuaderno(cuaderno.id) } },
                         ),
@@ -256,6 +274,7 @@ private fun Contenido(
                     }
                 }
             }
+            CapaDeMover(mudanza, biblioteca, aqui, libreta, pagina) { dialogo = Dialogo.Mover(it) }
         }
     }
 
@@ -273,10 +292,12 @@ private fun Contenido(
                 if (d.ficha is Carpeta) it.renombrarCarpeta(d.ficha.id, nombre) else it.renombrarCuaderno(d.ficha.id, nombre)
             }
         }
-        is Dialogo.Mover -> ElegirCarpeta(biblioteca, d.ficha, cerrar) { destino ->
-            libreta.cambiar {
-                if (d.ficha is Carpeta) it.moverCarpeta(d.ficha.id, destino) else it.moverCuaderno(d.ficha.id, destino)
-            }
+        is Dialogo.Mover -> ElegirDestino(
+            "Mover ${biblioteca.loQueSeLleva(d.ids)} a…", remember(biblioteca, d.ids) { biblioteca.carpetasPara(d.ids) },
+            "No hay otra carpeta. Crea una primero.", cerrar,
+        ) { destino ->
+            mudanza.terminar()
+            libreta.mover(d.ids, destino)
         }
     }
 }
@@ -381,6 +402,9 @@ private fun opcionesDeImagen(id: String, actual: String?, libreta: Libreta, eleg
 /** Una carpeta o un cuaderno: su imagen y, debajo, su nombre y sus opciones. */
 @Composable
 private fun Pieza(
+    mudanza: Mudanza,
+    id: String,
+    esCarpeta: Boolean,
     titulo: String,
     detalle: String,
     descripcion: String,
@@ -388,18 +412,24 @@ private fun Pieza(
     abrir: () -> Unit,
     opciones: List<Pair<String, () -> Unit>>,
     imagen: @Composable () -> Unit,
-) = Column {
+) = Column(Modifier.pieza(mudanza, id, proporcion, esCarpeta)) {
+    val elegida = mudanza.elegidos?.let { id in it }
+    val toque = if (elegida == null) Modifier.clickable(role = Role.Button, onClick = abrir)
+    else Modifier.toggleable(elegida, role = Role.Checkbox) { mudanza.alternar(id) }
     Box(
-        Modifier.fillMaxWidth().aspectRatio(proporcion).clip(RectangleShape).clickable(role = Role.Button, onClick = abrir)
-            .semantics { contentDescription = descripcion },
-    ) { imagen() }
+        Modifier.fillMaxWidth().aspectRatio(proporcion).clip(RectangleShape).then(toque)
+            .semantics { contentDescription = if (elegida == null) descripcion else "$titulo. $detalle" },
+    ) {
+        imagen()
+        if (elegida != null) MarcaElegida(elegida)
+    }
     Row(Modifier.padding(top = 8.dp)) {
         Column(Modifier.weight(1f).padding(top = 4.dp)) {
             Text(titulo, style = nombre, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(detalle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         var menu by remember { mutableStateOf(false) }
-        Box {
+        if (elegida != null) Box(Modifier.size(BOTON)) else Box {
             BotonIcono(Iconos.Mas, "Opciones de $titulo") { menu = true }
             DropdownMenu(menu, { menu = false }) {
                 opciones.forEach { (texto, accion) ->
@@ -497,34 +527,5 @@ private fun PedirNombre(titulo: String, inicial: String, cerrar: () -> Unit, ace
             }, enabled = nombre.isNotBlank()) { Text("Aceptar") }
         },
         dismissButton = { TextButton(cerrar) { Text("Cancelar") } },
-    )
-}
-
-@Composable
-private fun ElegirCarpeta(biblioteca: Biblioteca, ficha: Ficha, cerrar: () -> Unit, elegir: (String?) -> Unit) {
-    // Una carpeta no puede ir dentro de sí misma ni de lo que contiene.
-    val destinos = remember(biblioteca) {
-        biblioteca.carpetas.values
-            .filter { c -> biblioteca.carpetaVisible(c.id) && biblioteca.ruta(c.id).none { it.id == ficha.id } }
-            .map { c -> c.id to biblioteca.ruta(c.id).reversed().joinToString(" › ") { it.nombre } }
-            .sortedBy { it.second.lowercase() }
-    }
-    AlertDialog(
-        onDismissRequest = cerrar,
-        title = { Text("Mover «${ficha.nombre(biblioteca)}» a…") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                items(listOf(null to "Inicio") + destinos) { (id, nombre) ->
-                    Text(
-                        nombre,
-                        Modifier.fillMaxWidth().clickable {
-                            cerrar()
-                            elegir(id)
-                        }.padding(12.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(cerrar) { Text("Cancelar") } },
     )
 }
