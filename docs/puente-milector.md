@@ -29,9 +29,10 @@ Un cuaderno del libro o de un capítulo reúne notas de muchos pasajes. Cada una
 
 **Pedirlo.** `ABRIR_NOTA` admite `enlaceId` y `enlaceTexto`: van juntos, y solo con `general` o `capitulo`. Si no, se rechaza la petición. El texto admite 2000 caracteres; se anuncia con `cita-completa` en `funciones`, y sin eso MI lector manda 300.
 
-`enlaceLetra` es opcional y se anuncia con `letra-cita`: el id de la letra con que se lee el libro, como en el catálogo de MI lector (`newsreader`, `literata`…). Si no cumple `[a-z0-9-]{1,40}` se ignora ese dato y la petición sigue.
+`enlaceLetra` es opcional y se anuncia con `letra-cita`: el id de la letra con que se lee el libro, como en el catálogo de MI lector (`newsreader`, `literata`…). MI lector lo manda siempre que lee ese anuncio. Si no cumple `[a-z0-9-]{1,40}` se ignora ese dato, y si es de una letra que aquí no está se usa la de siempre: la nota se abre igual.
 
-- Si el enlace ya está en el cuaderno, se abre su hoja y se señala un momento. No cambia nada, tampoco su texto.
+- Si el enlace ya está en el cuaderno, se abre su hoja y se señala un momento. No cambia nada, tampoco su texto. Vale igual si se ve como cuadrito: no se añade otra cita.
+- **Con copias de un enlace** se va a la primera cita de todo el cuaderno, en orden de lectura, y si no hay ninguna, al primer cuadrito. Las hojas activas van antes que la papelera: un cuadrito a la vista gana a una cita borrada. `laQueVale` lo decide en `abrirConEnlace` y en la hoja abierta, y MI lector sigue la misma regla.
 - Si no está, se pone debajo de lo último escrito, en la última hoja que no sea de un PDF, con unos 5 cm libres debajo. Si no caben, va en la hoja en blanco del final. Se decide con la hoja ya abierta y el lápiz levantado: nunca tapa nada.
 - Queda el lápiz elegido y la hoja colocada en ese sitio. «Deshacer» lo quita.
 - Si se borró aquí, pedirlo otra vez lo crea de nuevo. Si su hoja está en la papelera, se pregunta si restaurarla.
@@ -61,7 +62,8 @@ Un cuaderno del libro o de un capítulo reúne notas de muchos pasajes. Cada una
 
 - Lo dice el campo `cuadro`, con el lado del cuadrito. `x`, `y`, `ancho`, `alto` y `tamano` siguen siendo los de **la cita**, con su esquina de arriba a la izquierda donde está la del cuadrito. Por eso, al volver, la cita recupera sus medidas; solo se corre lo justo para no salirse de la hoja.
 - Va siempre por delante de las imágenes y de lo demás que no es tinta, aunque se pusiera antes. Uno diminuto se puede tocar igual.
-- No abre un tramo en la espina de MI lector.
+- No abre un tramo en la espina de MI lector. Si se pliega una cita con algo escrito debajo, allí pasa a la nota anterior; vuelve a su sitio al mostrar la cita.
+- `izquierda`, `arriba`, `ancho` y `alto` son los del cuadrito dibujado, recortado a la hoja, y no los del área que se toca. Moverlo, cambiar su tamaño o su forma cambia la `marca` de la página y la del cuaderno.
 
 **Con una versión anterior** no se pierde nada, tampoco si mueve o agranda la etiqueta: reescribe los campos que conoce y no toca `cita`, `letra` ni `cuadro`. Por eso el formato no sube. Mientras tanto ve un cuadrito como su cita entera, en el mismo sitio, y si la mueve se mueve también el cuadrito. De la 0.17 a la 0.20 la cita se ve además sin raya, sin cursiva y a dos renglones.
 
@@ -77,7 +79,7 @@ La franja sobre la hoja muestra la cita, o el texto del enlace pedido, y «Volve
 |---|---|
 | `/notas` | `cuadernoId`, `estado`, `marca`. En los extras: `contrato`, `instalacionId` y `funciones`, con lo añadido después, separado por comas (`enlaces,cita-completa,letra-cita,enlace-cuadro`) |
 | `/notas/{cuadernoId}` | `paginaId`, `marca`, `escrita`, `estado`. Primero las activas, en orden |
-| `/notas/{cuadernoId}/enlaces` | `enlaceId`, `paginaId`, `izquierda`, `arriba`, `ancho`, `alto`, `estado`, `forma`. La forma es `cita` o `cuadro` y se anuncia con `enlace-cuadro`. Las medidas son las de lo que se ve, de 0 a 1 sobre la imagen completa, con lo ampliado y sin lo que se salga; uno que queda entero fuera no aparece. Primero las hojas activas, en orden de lectura; con copias de un enlace vale la primera |
+| `/notas/{cuadernoId}/enlaces` | `enlaceId`, `paginaId`, `izquierda`, `arriba`, `ancho`, `alto`, `estado`, `forma`. La forma es `cita` o `cuadro` y se anuncia con `enlace-cuadro`. Las medidas son las de lo que se ve, de 0 a 1 sobre la imagen completa, con lo ampliado y sin lo que se salga; uno que queda entero fuera no aparece. Primero las hojas activas, en orden de lectura; con copias de un enlace salen todas |
 | `/paginas/{paginaId}?ancho=1600` | La imagen WebP, o `FileNotFoundException("ocupada")` |
 
 - Mientras se escribe, o si el disco tarda, todo responde «ocupada» y hay que reintentar. En las consultas llega como `IllegalStateException("ocupada")`.

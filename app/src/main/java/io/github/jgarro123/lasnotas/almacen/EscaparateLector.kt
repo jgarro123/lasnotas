@@ -36,7 +36,7 @@ class EscaparateLector(private val almacen: AlmacenNotas) {
             .map { Hoja(it.id, it.borradoEn != null, marca(it), it.versionContenido > 0) }
     }
 
-    /** Dónde está cada enlace al libro. Con copias de uno, salen todas y vale la primera. */
+    /** Dónde está cada enlace al libro. Con copias de uno, salen todas: ver [laQueVale]. */
     fun enlaces(cuadernoId: String): List<EnlacePuesto> = if (esEnlazado(cuadernoId)) almacen.enlacesDe(cuadernoId) else emptyList()
 
     /** Una página y su marca, o null si no se puede ver. Cuenta el cuaderno en el que está ahora, no el de antes. */

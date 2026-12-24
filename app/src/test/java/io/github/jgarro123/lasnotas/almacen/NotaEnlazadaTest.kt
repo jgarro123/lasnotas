@@ -1,5 +1,7 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.Limites
+import io.github.jgarro123.lasnotas.Recuadro
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -365,6 +367,75 @@ class NotaEnlazadaTest {
         nueva()
         almacen.anotar(pagina, quitar("o"))
         nueva()
+    }
+
+    private fun cuadro(id: String, enlaceId: String, y: Float) = citaConLetra(id, enlaceId, y = y).conOtraForma(Limites(0f, 0f, 1000f, 1414f))!!
+
+    @Test fun `plegar, mover o agrandar un cuadrito cambia las marcas de la hoja y del cuaderno`() {
+        val pagina = enlazar()
+        val hojas = HashSet<String>()
+        val cuadernos = HashSet<String>()
+        val plegado = cuadro("o", "nota-1", 700f)
+        val marco = plegado.marco!!
+        for (o in listOf(
+            citaConLetra("o", "nota-1", y = 700f), plegado, plegado.con(marco.copy(centroX = 800f)),
+            plegado.con(marco.copy(ancho = 60f, alto = 60f)),
+        )) {
+            almacen.anotar(pagina, poner(o))
+            assertTrue(hojas.add(escaparate.hojas(general).single().marca))
+            assertTrue(cuadernos.add(escaparate.notas().single().marca))
+        }
+    }
+
+    @Test fun `con una letra desconocida o imposible la nota se abre igual`() {
+        for ((i, letra) in listOf("letra-del-futuro", "No Vale", "").withIndex()) {
+            val p = peticion("general", general, enlaceId = "nota-$i", enlaceTexto = "adarga antigua", enlaceLetra = letra)
+            assertEquals("adarga antigua", p.enlace!!.texto)
+            assertTrue(enlazar(p) in almacen.biblioteca.paginas)
+        }
+    }
+
+    @Test fun `con copias se va a la primera cita y, si no hay, al primer cuadrito`() {
+        val una = enlazar()
+        val dos = almacen.crearPagina(general).id
+        val tres = almacen.crearPagina(general).id
+        almacen.anotar(dos, poner(cuadro("b", "nota-1", 300f)))
+        assertEquals("solo como cuadrito", dos, enlazar())
+        almacen.anotar(una, poner(cuadro("a", "nota-1", 300f)))
+        assertEquals("el primer cuadrito", una, enlazar())
+        almacen.anotar(tres, poner(citaConLetra("c", "nota-1", y = 900f)))
+        assertEquals("una cita, aunque vaya después", tres, enlazar())
+        almacen.anotar(dos, poner(enlace("d", "nota-1", y = 900f))) // también una de las de antes
+        assertEquals("la primera cita", dos, enlazar())
+        assertEquals("elegir no cambia nada", 4, escaparate.enlaces(general).size)
+        assertEquals(setOf(una, dos, tres), almacen.biblioteca.paginas.keys)
+    }
+
+    @Test fun `un cuadrito a la vista gana a una cita de la papelera`() {
+        val una = enlazar()
+        val dos = almacen.crearPagina(general).id
+        almacen.anotar(una, poner(citaConLetra("a", "nota-1")))
+        almacen.anotar(dos, poner(cuadro("b", "nota-1", 300f)))
+        almacen.borrarPagina(una)
+        assertEquals(dos, enlazar())
+        almacen.crearPagina(general)
+        almacen.borrarPagina(dos)
+        // Las dos borradas: se pregunta, y la que se restaura es la de la cita.
+        assertEquals(NotaPedida.HojaEnPapelera, almacen.abrirConEnlace(conEnlace()))
+        assertEquals(una, enlazar(restaurar = true))
+        assertTrue(almacen.biblioteca.paginas.getValue(dos).borradoEn != null)
+    }
+
+    @Test fun `las medidas de un cuadrito son las de lo que se ve, recortadas a la hoja`() {
+        val pagina = enlazar()
+        val base = cuadro("o", "nota-1", 700f)
+        fun medidas(x: Float, y: Float, lado: Float): List<Float> {
+            almacen.anotar(pagina, poner(base.con(Recuadro.entre(x, y, x + lado, y + lado))))
+            return escaparate.enlaces(general).single().let { listOf(it.izquierda, it.arriba, it.ancho, it.alto) }
+        }
+        fun cerca(esperadas: List<Double>, reales: List<Float>) = esperadas.zip(reales).forEach { (a, b) -> assertEquals("$reales", a, b.toDouble(), 0.0001) }
+        cerca(listOf(0.5, 700 / 1414.0, 0.02, 20 / 1414.0), medidas(500f, 700f, 20f)) // ni la cita ni el área que se toca
+        cerca(listOf(0.98, 1400 / 1414.0, 0.02, 14 / 1414.0), medidas(980f, 1400f, 40f))
     }
 
     // --- Lo que puede ver MI lector ---

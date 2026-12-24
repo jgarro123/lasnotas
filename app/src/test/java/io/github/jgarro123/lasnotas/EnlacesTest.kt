@@ -6,6 +6,7 @@ import io.github.jgarro123.lasnotas.almacen.Etiqueta
 import io.github.jgarro123.lasnotas.almacen.FECHA
 import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.Operacion
 import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
@@ -13,8 +14,10 @@ import io.github.jgarro123.lasnotas.almacen.Texto
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
 import io.github.jgarro123.lasnotas.almacen.alturaDeRaya
 import io.github.jgarro123.lasnotas.almacen.citaConLetra
+import io.github.jgarro123.lasnotas.almacen.conOtraForma
 import io.github.jgarro123.lasnotas.almacen.enlacesDe
 import io.github.jgarro123.lasnotas.almacen.imagen
+import io.github.jgarro123.lasnotas.almacen.laQueVale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -138,6 +141,36 @@ class EnlacesTest {
         assertEquals(primera.paginaId, pagina.hoja!!.paginaId)
         assertEquals(0, primera.cambios)
         assertEquals(primera.paginaId, pagina.senal!!.paginaId)
+    }
+
+    private fun puestaEn(id: String, y: Float, cuadro: Boolean) = Objeto(id, FECHA, Recuadro(300f, y, 400f, 40f), nota).let {
+        if (cuadro) it.conOtraForma(Limites(0f, 0f, 1000f, 1414f))!! else it
+    }
+
+    /** Con el cuaderno abierto se elige la misma copia que al abrirlo, esté donde esté la hoja activa. */
+    @Test fun conCopiasVaALaPrimeraCitaYSiNoHayAlPrimerCuadrito() {
+        fun comprobar(esperada: Int, y: Float, vararg copias: List<Objeto>) {
+            cuaderno = almacen.crearCuaderno("Otro").id
+            pagina = Pagina()
+            val hojas = copias.map { suyas ->
+                hoja(suyas).also { h -> if (suyas.isNotEmpty()) almacen.anotar(h.paginaId, listOf(Operacion.Poner(suyas))) }
+            }
+            for (activa in hojas) {
+                mostrar(*hojas.toTypedArray())
+                pagina.activar(activa)
+                assertTrue(pedir())
+                assertEquals(hojas[esperada].paginaId, pagina.hoja!!.paginaId)
+                assertEquals(y, pagina.senal!!.donde.arriba, 0.05f)
+                assertEquals("no se añade ni se cambia nada", listOf(0), hojas.map { it.cambios }.distinct())
+            }
+            val enDisco = almacen.enlacesDe(cuaderno).laQueVale { it.cuadro }!!
+            assertEquals(hojas[esperada].paginaId, enDisco.paginaId)
+            assertEquals(y / 1414, enDisco.arriba, 0.0001f)
+        }
+        comprobar(1, 280f, emptyList(), listOf(puestaEn("a", 300f, cuadro = true))) // solo como cuadrito
+        comprobar(0, 280f, listOf(puestaEn("a", 300f, cuadro = true)), listOf(puestaEn("b", 500f, cuadro = true)))
+        comprobar(1, 480f, listOf(puestaEn("a", 300f, cuadro = true)), listOf(puestaEn("b", 500f, cuadro = false)), listOf(puestaEn("c", 200f, cuadro = false)))
+        comprobar(0, 880f, listOf(puestaEn("a", 300f, cuadro = true), puestaEn("b", 900f, cuadro = false))) // en la misma hoja
     }
 
     @Test fun unoQueQuedaEnteroFueraNoCuentaYSePoneOtroALaVista() {

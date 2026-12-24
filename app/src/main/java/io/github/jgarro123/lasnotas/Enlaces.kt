@@ -7,6 +7,7 @@ import io.github.jgarro123.lasnotas.almacen.Texto
 import io.github.jgarro123.lasnotas.almacen.conOtraForma
 import io.github.jgarro123.lasnotas.almacen.enOrdenDeLectura
 import io.github.jgarro123.lasnotas.almacen.esEnlazado
+import io.github.jgarro123.lasnotas.almacen.laQueVale
 import java.time.Instant
 import java.util.UUID
 import kotlin.math.max
@@ -45,11 +46,13 @@ fun medirEnlace(enlace: Enlace, maximo: Float): Pair<Float, Float> {
 }
 
 /** Uno que queda entero fuera de la hoja no cuenta, igual que en `enlacesDe`: señalarlo no mostraría nada. */
-private fun Hoja<Trazo>.enlace(id: String): Objeto? = objetos.enOrdenDeLectura().find { objeto ->
+private fun Hoja<Trazo>.enlaces(id: String): List<Objeto> = objetos.enOrdenDeLectura().filter { objeto ->
     val l = objeto.marco?.limites()
     (objeto.contenido as? Enlace)?.enlaceId == id && l != null &&
         l.derecha > zona.izquierda && l.izquierda < zona.derecha && l.abajo > zona.arriba && l.arriba < zona.abajo
 }
+
+private val Objeto.esCuadro get() = (contenido as? Enlace)?.esCuadro == true
 
 /** Con una letra que ocupe muchísimo, ni una hoja vacía bastaría: antes que no poner el enlace, se encoge. */
 private val REDUCCIONES = listOf(1f, 0.8f, 0.6f, 0.5f)
@@ -69,10 +72,11 @@ private fun Hoja<Trazo>.marcoPara(enlace: Enlace, medir: (Enlace, Float) -> Pair
 fun Pagina.atenderEnlace(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, Float> = ::medirEnlace): Boolean {
     val activa = hoja ?: return false
     objetoElegido = null
-    val hojas = listOf(activa) + cargadas.values.filter { it !== activa }.sortedBy { tira.indiceDe(it.paginaId) }
-    val conEnlace = hojas.find { it.enlace(enlace.enlaceId) != null }
-    val destino = conEnlace ?: hojas.find { it === activa && it.marcoPara(enlace, medir) != null } ?: estreno ?: return false
-    if (conEnlace == null) {
+    // Todas en el orden del cuaderno, también la activa: con copias se elige la misma que en `abrirConEnlace`.
+    val hojas = (cargadas.values + activa).distinct().sortedBy { tira.indiceDe(it.paginaId) }
+    val puesta = hojas.flatMap { hoja -> hoja.enlaces(enlace.enlaceId).map { hoja to it } }.laQueVale { (_, copia) -> copia.esCuadro }
+    val destino = puesta?.first ?: activa.takeIf { it.marcoPara(enlace, medir) != null } ?: estreno ?: return false
+    if (puesta == null) {
         val (puesto, marco) = REDUCCIONES.asSequence().map { enlace.copy(tamano = (enlace.tamano * it).coerceIn(Texto.TAMANOS)) }
             .firstNotNullOfOrNull { menor -> destino.marcoPara(menor, medir)?.let { menor to it } } ?: return false
         if (destino !== activa) saltar(destino)
@@ -81,7 +85,7 @@ fun Pagina.atenderEnlace(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, F
         saltar(destino)
     }
     herramienta = Herramienta.LAPIZ
-    destino.enlace(enlace.enlaceId)?.marco?.let { senalar(it.limites()) }
+    (puesta?.second ?: destino.enlaces(enlace.enlaceId).firstOrNull())?.marco?.let { senalar(it.limites()) }
     return true
 }
 

@@ -218,8 +218,14 @@ internal fun List<Objeto>.enOrdenDeLectura() =
     filter { it.marco != null }.sortedWith(compareBy({ it.marco!!.limites().arriba }, { it.marco!!.limites().izquierda }))
 
 /**
+ * De varias copias de un enlace en orden de lectura, a cuál se va: la primera que se ve como cita y, si no hay, el primer
+ * cuadrito. MI lector sigue la misma regla.
+ */
+internal fun <T> List<T>.laQueVale(esCuadro: (T) -> Boolean): T? = firstOrNull { !esCuadro(it) } ?: firstOrNull()
+
+/**
  * Los enlaces de un cuaderno: primero los de las hojas activas, en orden de lectura, y después los de la papelera. Si
- * hay copias de uno, vale el primero. Lo que se sale de la hoja se recorta, y uno que queda entero fuera no está: no se
+ * hay copias de uno salen todas: cuál vale lo dice [laQueVale]. Lo que se sale de la hoja se recorta, y uno que queda entero fuera no está: no se
  * ve ni se puede tocar. Una hoja que no se puede leer no oculta las demás.
  */
 fun AlmacenNotas.enlacesDe(cuadernoId: String): List<EnlacePuesto> {
@@ -251,7 +257,9 @@ fun AlmacenNotas.abrirConEnlace(p: PeticionNota, crear: Boolean = false, restaur
     val abierta = abrirNota(p, crear, restaurar)
     val enlace = p.enlace
     if (abierta !is NotaPedida.Lista || enlace == null) return abierta
-    val puesto = enlacesDe(p.cuadernoId).find { it.enlaceId == enlace.enlaceId }
+    // Un cuadrito a la vista gana a una cita de la papelera.
+    val (borrados, activos) = enlacesDe(p.cuadernoId).filter { it.enlaceId == enlace.enlaceId }.partition { it.enPapelera }
+    val puesto = activos.laQueVale { it.cuadro } ?: borrados.laQueVale { it.cuadro }
     if (puesto != null) {
         if (puesto.enPapelera && !restaurar) return NotaPedida.HojaEnPapelera
         if (puesto.enPapelera) restaurarPagina(puesto.paginaId)
