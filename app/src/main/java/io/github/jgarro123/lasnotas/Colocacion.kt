@@ -3,6 +3,16 @@ package io.github.jgarro123.lasnotas
 import io.github.jgarro123.lasnotas.almacen.Lado
 
 /**
+ * De -1 a 1, hacia dónde y con cuánta fuerza se desplazan las hojas al arrastrar algo hasta [zona] del borde. Crece
+ * poco a poco: cerca del borde se puede soltar con calma.
+ */
+fun empuje(donde: Float, inicio: Float, fin: Float, zona: Float): Float {
+    val hondo = maxOf(inicio + zona - donde, donde - (fin - zona), 0f)
+    val fuerza = minOf(hondo / zona, 1f)
+    return if (donde < (inicio + fin) / 2) -fuerza * fuerza else fuerza * fuerza
+}
+
+/**
  * Dónde cae cada hoja en la pantalla. Son solo cuentas, sin Android, para poder probar que el trazo queda
  * justo donde se apoya el lápiz.
  *
@@ -73,6 +83,17 @@ class Colocacion {
 
     /** El punto de la hoja activa que hay bajo ese píxel. */
     fun aPagina(x: Float, y: Float) = Punto((x - origenX) / escala, (y - origenY) / escala)
+
+    /** De las unidades de la hoja [i] a las de la activa: la escala y dónde cae su 0,0. A los lados todas empiezan igual. */
+    fun respectoALaActiva(i: Int): Pair<Float, Float> = escalaDe(i) / escala to ((origenDe(i) - origenY) / escala).toFloat()
+
+    /** Un punto contado desde la hoja activa, que puede caer fuera de ella: qué hoja hay a esa altura y dónde cae en ella. */
+    fun desdeLaActiva(p: Punto): Pair<Int, Punto>? {
+        if (indice < 0 || ancho == 0) return null
+        val y = origenY + p.y * escala
+        val i = tira.en(enTira(y))
+        return i to Punto(p.x * escala / escalaDe(i), ((y - origenDe(i)) / escalaDe(i)).toFloat())
+    }
 
     /** Qué hoja hay bajo ese píxel, sea o no la activa, y en qué punto suyo. Null si es la mesa. */
     fun hojaEn(x: Float, y: Float): Pair<Int, Punto>? {

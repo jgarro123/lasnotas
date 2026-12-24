@@ -44,6 +44,34 @@ class ColocacionTest {
         assertEquals(40f, primera.origenY, 0.5f)
     }
 
+    @Test fun loArrastradoFueraDeSuHojaCaeDondeSeVe() {
+        for (activa in hojas.indices) for (aumento in listOf(0.5f, 1f, 4f)) for (destino in hojas.indices) {
+            val s = en(hojas[activa].id)
+            s.mover(800f, 900f, 640f, 700f, aumento / s.aumento)
+            val (px, py) = s.pixel(destino, 250f, 300f)
+            val (i, punto) = s.desdeLaActiva(s.aPagina(px.toFloat(), py.toFloat()))!!
+            assertEquals(destino, i)
+            assertEquals(250f, punto.x, 0.5f)
+            assertEquals(300f, punto.y, 0.5f)
+            // Y al revés, para dibujar encima de otra hoja con las cuentas de la activa.
+            val (escala, abajo) = s.respectoALaActiva(destino)
+            val enActiva = s.aPagina(px.toFloat(), py.toFloat())
+            assertEquals(enActiva.x, 250f * escala, 0.5f)
+            assertEquals(enActiva.y, 300f * escala + abajo, 0.5f)
+        }
+    }
+
+    @Test fun lasHojasSoloSeEmpujanCercaDelBorde() {
+        fun en(y: Float) = empuje(y, 40f, 2400f, 100f)
+        assertEquals(0f, en(1200f), 0f)
+        assertEquals(0f, en(145f), 0f)
+        assertEquals(0f, en(2299f), 0f)
+        assertEquals(-0.25f, en(90f), 0.001f)
+        assertEquals(0.25f, en(2350f), 0.001f)
+        assertEquals("tapado por la barra o fuera, lo mismo", -1f, en(-30f), 0f)
+        assertEquals(1f, en(2500f), 0f)
+    }
+
     @Test fun elTrazoCaeDondeSeApoyaEnCualquierHoja() {
         val puntos = listOf(0f to 0f, 250f to 300f, -200f to 400f, -480f to -700f, 1400f to 90f, 60f to 1900f)
         for (inicial in hojas.indices) for (aumento in listOf(0.4f, 1f, 3.7f, 8f)) for (destino in hojas.indices) {

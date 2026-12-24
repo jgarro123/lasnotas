@@ -19,6 +19,12 @@ interface Mesa {
     /** La hoja lista de la que más se ve. */
     val masVisible: Hoja<Trazo>? get() = pagina.hoja
 
+    /** Qué hoja hay a la altura de un punto que puede caer fuera de la activa, y dónde cae en ella. La hoja es null si no está lista. */
+    fun lugarDe(punto: Punto): Pair<Hoja<Trazo>?, Punto> = pagina.hoja to punto
+
+    /** Cómo pasar de las unidades de esa hoja a las de la activa: la escala y cuánto más abajo empieza. Null si no se ve. */
+    fun respectoALaActiva(id: String): Pair<Float, Float>? = if (pagina.hoja?.paginaId == id) 1f to 0f else null
+
     /** Vuelve a dibujar lo que pinta la herramienta. */
     fun redibujar()
 
@@ -42,6 +48,9 @@ interface Utensilio {
 
     /** El toque no valía (era la palma, o empezó un gesto): se descarta lo que iba haciendo. */
     fun cancelar()
+
+    /** Lleva algo que puede ir a otra hoja: cerca del borde de la pantalla, las hojas se desplazan. */
+    val lleva: Boolean get() = false
 
     /** Se cambió de herramienta o de página: no debe quedar nada a la vista. */
     fun guardar() = cancelar()

@@ -107,6 +107,14 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         override val masVisible: Hoja<Trazo>?
             get() = if (sitio.indice < 0) null else sitio.visibles.sortedByDescending(sitio::seVe)
                 .firstNotNullOfOrNull { this@LienzoView.pagina.cargadas[sitio.tira.hojas[it].id] }
+        override fun lugarDe(punto: Punto): Pair<Hoja<Trazo>?, Punto> {
+            val (i, en) = sitio.desdeLaActiva(punto) ?: return super.lugarDe(punto)
+            return this@LienzoView.pagina.cargadas[sitio.tira.hojas[i].id] to en
+        }
+        override fun respectoALaActiva(id: String): Pair<Float, Float>? {
+            val i = sitio.tira.indiceDe(id)
+            return if (sitio.indice < 0 || i !in sitio.visibles) null else sitio.respectoALaActiva(i)
+        }
         override val tocaUnDedo get() = puntero != NINGUNO && !escribeElLapiz
         override fun redibujar() = this@LienzoView.invalidate()
         override fun redibujarTrazos() {
@@ -356,7 +364,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (sitio.indice < 0 || pagina.hoja == null) return
         for (i in sitio.visibles) {
             val ficha = sitio.tira.hojas[i]
-            if (ficha.id in pagina.cargadas) continue
+            if (ficha.id in pagina.cargadas && ficha.id in deseadas) continue // cargada para «Deshacer» puede no tener capa
             val arriba = sitio.arribaDe(i).toFloat()
             val abajo = sitio.abajoDe(i).toFloat()
             papelVacio.color = ficha.colorHoja
@@ -806,8 +814,60 @@ class LienzoView(context: Context, private val pagina: Pagina) :
                     enPagina(evento.getHistoricalX(i, h), evento.getHistoricalY(i, h), utensilio::mover)
                 }
                 enPagina(evento.getX(i), evento.getY(i), utensilio::mover)
+                if (utensilio.lleva) empujarDesde(evento.getX(i), evento.getY(i))
             }
         }
+    }
+
+    // --- Llevar algo hasta el borde de la pantalla desplaza las hojas. Solo con una herramienta que lleve algo: nunca al escribir. ---
+
+    private var empujaX = 0f
+    private var empujaY = 0f
+    private var empujando = false
+    private var ultimoEmpuje = 0L
+
+    private fun empujarDesde(x: Float, y: Float) {
+        empujaX = x
+        empujaY = y
+        if (empujando || fuerzaX() == 0f && fuerzaY() == 0f) return
+        empujando = true
+        ultimoEmpuje = SystemClock.uptimeMillis()
+        postOnAnimation(empujar)
+    }
+
+    private fun fuerzaX() = empuje(empujaX, 0f, width.toFloat(), BORDE * densidad)
+    private fun fuerzaY() = empuje(empujaY, sitio.margenArriba, height - sitio.margenAbajo, BORDE * densidad)
+
+    private val empujar = object : Runnable {
+        override fun run() {
+            val utensilio = enUso?.takeIf { it.lleva }
+            val ahora = SystemClock.uptimeMillis()
+            val paso = VELOCIDAD_BORDE * densidad * (ahora - ultimoEmpuje).coerceAtMost(50) / 1000f
+            ultimoEmpuje = ahora
+            empujando = utensilio != null && desplazar(-fuerzaX() * paso, -fuerzaY() * paso)
+            if (!empujando || utensilio == null) return
+            enPagina(empujaX, empujaY, utensilio::mover) // el lápiz sigue quieto, pero sobre otro punto
+            postOnAnimation(this)
+        }
+    }
+
+    /**
+     * Falso si no hay nada más que desplazar. No pasa de las hojas ya listas: con el lápiz apoyado no llegan otras,
+     * y no se puede soltar nada en ellas.
+     */
+    private fun desplazar(dx: Float, dy: Float): Boolean {
+        val x = sitio.origenX
+        val y = sitio.origenY
+        sitio.origenX += dx
+        sitio.origenY += dy
+        sitio.limitar()
+        val asoma = sitio.tira.en(sitio.enTira(if (dy < 0) height.toFloat() else 0f))
+        if (dy != 0f && sitio.tira.hojas[asoma].id !in pagina.cargadas) sitio.origenY = y
+        if (sitio.origenX == x && sitio.origenY == y) return false
+        porAclarar = true
+        recienEncuadrada = false
+        actualizarMatrices()
+        return true
     }
 
     private inline fun enPagina(x: Float, y: Float, usar: (Float, Float) -> Unit) {
@@ -1086,6 +1146,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
         /** Lo que recorre el dedo hasta saber si va de lado o hacia abajo, en dp. */
         const val DECIDE = 12f
+
+        // En dp: a qué distancia del borde empiezan a desplazarse las hojas, y cuánto por segundo en el mismo borde.
+        const val BORDE = 56f
+        const val VELOCIDAD_BORDE = 900f
 
         /** Cuánto se puede fallar el borde de la hoja al empezar a escribir, en dp. */
         const val HOLGURA = 16f

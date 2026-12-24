@@ -23,6 +23,11 @@ interface Guardable {
     fun aGuardado(orden: Long): TrazoGuardado
 }
 
+internal enum class ClasePaso { TRAZOS, OBJETOS, MARGEN }
+
+/** Un paso de «Deshacer». [traslado]: si lo hecho también cambió otra hoja. */
+class Paso<T : Guardable> internal constructor(internal val clase: ClasePaso, internal val traslado: Traslado<T>? = null)
+
 /** La página abierta: lo que se ve, su historial y la conexión con el disco. Todo cambio se guarda. */
 class Hoja<T : Guardable>(
     val paginaId: String,
@@ -57,9 +62,8 @@ class Hoja<T : Guardable>(
     private var siguienteOrdenObjetos = (objetosIniciales.maxOfOrNull { it.orden } ?: -1) + 1
 
     /** A cuál de los historiales pertenece cada paso: «Deshacer» los recorre como uno solo. */
-    private enum class De { TRAZOS, OBJETOS, MARGEN }
-    private val hechos = ArrayDeque<De>()
-    private val deshechos = ArrayDeque<De>()
+    private val hechos = ArrayDeque<Paso<T>>()
+    private val deshechos = ArrayDeque<Paso<T>>()
 
     // De qué margen a cuál fue cada cambio.
     private val margenesHechos = ArrayDeque<Pair<Margen, Margen>>()
@@ -84,9 +88,9 @@ class Hoja<T : Guardable>(
     val puedeDeshacer get() = hechos.isNotEmpty()
     val puedeRehacer get() = deshechos.isNotEmpty()
 
-    fun agregar(nuevos: List<T>) {
+    fun agregar(nuevos: List<T>, traslado: Traslado<T>? = null) {
         nuevos.forEach { ordenes[it.id] = siguienteOrden++ }
-        registrar(historial.agregar(nuevos))
+        registrar(historial.agregar(nuevos), traslado)
     }
 
     /** Queda encima de los demás objetos. */
@@ -117,38 +121,69 @@ class Hoja<T : Guardable>(
     /** Un cambio de tamaño es un paso más: antes de deshacerlo se deshace lo que se escribió después en lo ampliado. */
     fun anotarMargen(antes: Margen, despues: Margen) {
         margenesHechos.addLast(antes to despues)
-        anotarPaso(De.MARGEN)
+        anotarPaso(ClasePaso.MARGEN)
     }
 
     /** No se pudo guardar: ese paso no llegó a ocurrir. Si después se hizo algo más, se queda: deshacerlo no hará nada. */
     fun olvidarMargen(antes: Margen, despues: Margen) {
-        if (hechos.lastOrNull() != De.MARGEN || margenesHechos.last() != antes to despues) return
+        if (hechos.lastOrNull()?.clase != ClasePaso.MARGEN || margenesHechos.last() != antes to despues) return
         hechos.removeLast()
         margenesHechos.removeLast()
     }
 
-    fun borrar(quitar: Set<T>) = registrar(historial.borrar(quitar))
+    /** [despuesDe]: en el disco no se borran hasta que esa hoja, que los recibe, esté guardada. */
+    fun borrar(quitar: Set<T>, traslado: Traslado<T>? = null, despuesDe: Hoja<T>? = null) =
+        registrar(historial.borrar(quitar), traslado, despuesDe)
 
-    fun deshacer() {
+    // --- Lo que pasó a otra hoja, o vino de ella. Lo coordina Traslado.kt ---
+
+    internal val trasladoHecho get() = hechos.lastOrNull()?.traslado
+    internal val trasladoDeshecho get() = deshechos.lastOrNull()?.traslado
+
+    /** Las hojas que hacen falta para deshacer o rehacer lo de esta. */
+    internal val parejas get() = (hechos + deshechos).mapNotNullTo(HashSet()) { it.traslado?.otra(paginaId) }
+
+    internal fun tiene(t: Traslado<T>): Boolean {
+        val suyos = t.de(paginaId).toHashSet()
+        return trazos.any { it in suyos }
+    }
+
+    /**
+     * Pone o quita su parte de [t]. Si el paso del traslado es el que toca, se deshace o se rehace; si después se hizo
+     * algo más, es un paso nuevo, enlazado también. Lo que se cambió por su cuenta mientras tanto no se toca.
+     */
+    internal fun alinear(t: Traslado<T>, poner: Boolean, despuesDe: Hoja<T>? = null) {
+        val actuales = trazos.toHashSet()
+        val mueve = t.de(paginaId).filter { (it in actuales) != poner }
+        when {
+            mueve.isEmpty() -> Unit
+            trasladoHecho === t -> deshacer(despuesDe)
+            trasladoDeshecho === t -> rehacer(despuesDe)
+            poner -> registrar(historial.agregar(mueve), t) // con el orden que tenían
+            else -> registrar(historial.borrar(mueve.toSet()), t, despuesDe)
+        }
+    }
+
+    fun deshacer(despuesDe: Hoja<T>? = null) {
         val paso = hechos.removeLastOrNull() ?: return
         deshechos.addLast(paso)
-        when (paso) {
-            De.TRAZOS -> guardar(historial.deshacer())
-            De.OBJETOS -> guardarObjetos(historialObjetos.deshacer())
-            De.MARGEN -> margenesHechos.removeLast().let {
+        when (paso.clase) {
+            ClasePaso.TRAZOS -> guardar(historial.deshacer(), despuesDe)
+            ClasePaso.OBJETOS -> guardarObjetos(historialObjetos.deshacer())
+            ClasePaso.MARGEN -> margenesHechos.removeLast().let {
                 margenesDeshechos.addLast(it)
                 alVolverMargen?.invoke(it.first)
             }
         }
     }
 
-    fun rehacer() {
+    fun rehacer(despuesDe: Hoja<T>? = null) {
         val paso = deshechos.removeLastOrNull() ?: return
         hechos.addLast(paso)
-        when (paso) {
-            De.TRAZOS -> guardar(historial.rehacer())
-            De.OBJETOS -> guardarObjetos(historialObjetos.rehacer())
-            De.MARGEN -> margenesDeshechos.removeLast().let {
+        when (paso.clase) {
+            ClasePaso.TRAZOS -> guardar(historial.rehacer(), despuesDe)
+            ClasePaso.OBJETOS -> guardarObjetos(historialObjetos.rehacer())
+            ClasePaso.MARGEN -> margenesDeshechos.removeLast().let {
                 margenesHechos.addLast(it)
                 alVolverMargen?.invoke(it.second)
             }
@@ -159,19 +194,19 @@ class Hoja<T : Guardable>(
 
     private fun orden(trazo: T) = ordenes[trazo.id] ?: trazo.ordenGuardado ?: 0L
 
-    private fun registrar(cambio: Cambio<T>?) {
-        if (cambio != null) anotarPaso(De.TRAZOS)
-        guardar(cambio)
+    private fun registrar(cambio: Cambio<T>?, traslado: Traslado<T>? = null, despuesDe: Hoja<T>? = null) {
+        if (cambio != null) anotarPaso(ClasePaso.TRAZOS, traslado)
+        guardar(cambio, despuesDe)
     }
 
     private fun registrarObjetos(cambio: Cambio<Objeto>?) {
-        if (cambio != null) anotarPaso(De.OBJETOS)
+        if (cambio != null) anotarPaso(ClasePaso.OBJETOS)
         guardarObjetos(cambio)
     }
 
     /** Lo que quede deshecho en el otro historial ya no se alcanza: manda esta lista. */
-    private fun anotarPaso(de: De) {
-        hechos.addLast(de)
+    private fun anotarPaso(clase: ClasePaso, traslado: Traslado<T>? = null) {
+        hechos.addLast(Paso(clase, traslado))
         deshechos.clear()
     }
 
@@ -183,12 +218,12 @@ class Hoja<T : Guardable>(
         sesion.cambiar(salen, cambio.entraron) { emptyList() }
     }
 
-    private fun guardar(cambio: Cambio<T>?) {
+    private fun guardar(cambio: Cambio<T>?, despuesDe: Hoja<T>? = null) {
         if (cambio == null) return
         val salen = cambio.salieron.filter { it.seGuarda }.map { it.id }
         val entran = cambio.entraron.filter { it.seGuarda }.map { it to orden(it) }
         if (salen.isEmpty() && entran.isEmpty()) return
         cambios++
-        sesion.cambiar(salen) { entran.map { (trazo, orden) -> trazo.aGuardado(orden) } }
+        sesion.cambiar(salen, despuesDe = despuesDe?.sesion) { entran.map { (trazo, orden) -> trazo.aGuardado(orden) } }
     }
 }

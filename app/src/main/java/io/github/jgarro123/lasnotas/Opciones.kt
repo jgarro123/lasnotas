@@ -47,7 +47,7 @@ private fun OpcionesLazo(pagina: Pagina) {
     val trazos = seleccion.trazos
     if (trazos.isEmpty()) {
         if (seleccion.hayCopia) Pildora {
-            if (seleccion.esperandoSitio) Text("Toca donde quieras pegar", Modifier.padding(start = 8.dp))
+            if (seleccion.esperandoSitio) Text(if (seleccion.hojaDelCorte != null) "Toca a dónde quieres llevarlo" else "Toca donde quieras pegar", Modifier.padding(start = 8.dp))
             TextButton(seleccion::pegar) { Text("Pegar") }
             if (seleccion.esperandoSitio) BotonIcono(Iconos.Quitar, "No pegar") { seleccion.noEsperar() }
         }

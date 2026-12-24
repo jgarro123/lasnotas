@@ -3,6 +3,7 @@ package io.github.jgarro123.lasnotas
 import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -14,6 +15,7 @@ import kotlin.math.hypot
 /**
  * Rodea trazos para seleccionarlos. Lo seleccionado se mueve arrastrándolo, cambia de tamaño por las
  * esquinas y gira con el control de fuera. Un toque fuera lo suelta.
+ * Arrastrándolo también se lleva a otra hoja.
  * Tras copiar o cortar, un toque dice dónde se pega.
  */
 class Lazo(private val mesa: Mesa) : Utensilio {
@@ -28,8 +30,17 @@ class Lazo(private val mesa: Mesa) : Utensilio {
      */
     private inner class Vuelo(val trazos: List<Trazo>, val ladoGiro: Control, var marco: Recuadro) {
         val conjunto = trazos.toHashSet()
+        private val inicial = marco
         var cambio = Transformacion(marco, marco)
-        val matriz = Matrix()
+            private set
+        private val matriz = Matrix()
+
+        fun llevar(nuevo: Recuadro) {
+            marco = nuevo
+            cambio = Transformacion(inicial, nuevo)
+            matriz.setValues(cambio.valores())
+        }
+
         private val aPantalla = Matrix().apply { setScale(escala, escala) }
         private val nodo = RenderNode("seleccion").apply {
             clipToBounds = false
@@ -68,6 +79,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
     private var vuelo: Vuelo? = null
         get() = field?.takeIf { it.trazos === seleccion.trazos }
     private var brillo: Brillo? = null
+    private var brilloDelCorte: Brillo? = null
 
     private val dp get() = mesa.dp
 
@@ -82,6 +94,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         strokeJoin = Paint.Join.ROUND
     }
     private val resplandor = Paint(linea).apply { color = AZUL and 0x00FFFFFF or 0x59000000 }
+    private val velo = Paint(linea)
     private val relleno = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val borde = Path()
 
@@ -101,7 +114,9 @@ class Lazo(private val mesa: Mesa) : Utensilio {
     override fun agarra(x: Float, y: Float) = controlEn(x, y) != null
 
     override fun bajar(x: Float, y: Float) {
+        val antes = mesa.pagina.hoja
         seleccion.terminar()
+        if (mesa.pagina.hoja !== antes) return // lo que se llevaba acaba de llegar a otra hoja, y este toque se contó en la de antes
         val marco = seleccion.recuadro?.let(::marcoDe)
         val control = controlEn(x, y)
         if (marco != null && control != null) agarre = Agarre(control, marco, x, y)
@@ -122,24 +137,35 @@ class Lazo(private val mesa: Mesa) : Utensilio {
             actual = Vuelo(seleccion.trazos, ladoGiro(desde.marco), desde.marco).also { vuelo = it }
             mesa.redibujarTrazos()
         }
-        var marco = desde.marco.arrastrado(desde.control, desde.x, desde.y, x, y, MINIMO * dp)
-        val hoja = mesa.pagina.hoja
-        if (desde.control == Control.DENTRO && hoja != null) {
-            // Nada se puede dejar fuera de la hoja, donde no se volvería a encontrar.
-            marco = hoja.zona.retener(marco)
-        }
-        actual.marco = marco
-        actual.cambio = Transformacion(desde.marco, marco)
-        actual.matriz.setValues(actual.cambio.valores())
+        // Puede salirse de la hoja: al soltar se ve en cuál queda.
+        actual.llevar(desde.marco.arrastrado(desde.control, desde.x, desde.y, x, y, MINIMO * dp))
         mesa.redibujar()
+    }
+
+    override val lleva get() = agarre?.control == Control.DENTRO && vuelo != null
+
+    /** Queda en la hoja donde cae su centro o, entre dos, en la más cercana. Si no está lista, no sale de la suya. */
+    private fun soltar(movido: Vuelo) {
+        val hoja = mesa.pagina.hoja ?: return
+        val recuadro = movido.cambio.de(seleccion.recuadro ?: return)
+        val (destino, punto) = mesa.lugarDe(Punto(recuadro.centroX, recuadro.centroY))
+        if (destino == null || destino === hoja) {
+            // Nada se puede dejar fuera de la hoja, donde no se volvería a encontrar.
+            movido.llevar(hoja.zona.retener(movido.marco))
+            seleccion.transformar(movido.cambio)
+        } else {
+            seleccion.trasladar(recuadro.enOtraHoja(hoja.ancho, destino.ancho).paraCopiaEn(punto, destino.zona), destino)
+        }
     }
 
     override fun levantar() {
         val rodeado = camino
         val movido = if (agarre != null) vuelo else null
+        val cambiaDeSitio = lleva
         camino = null
         agarre = null
         when {
+            movido != null && cambiaDeSitio -> soltar(movido)
             movido != null -> seleccion.transformar(movido.cambio)
             rodeado == null -> Unit
             rodeado.esToque -> if (seleccion.esperandoSitio) seleccion.pegarEn(rodeado.inicio) else seleccion.quitar()
@@ -167,6 +193,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
     // --- Dibujo ---
 
     override fun dibujar(canvas: Canvas) {
+        dibujarLoCortado(canvas)
         camino?.takeIf { !it.esToque }?.let { return it.dibujar(canvas, dp, linea) }
         val volando = vuelo
         if (volando != null) {
@@ -184,18 +211,48 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         dibujarMarco(canvas, marco, ladoGiro(marco))
     }
 
+    /** Un velo del color del papel, encima: la hoja no se repinta, y al pegar o arrepentirse solo hay que quitarlo. */
+    private fun dibujarLoCortado(canvas: Canvas) {
+        val recuadro = seleccion.recuadroDelCorte
+        val id = seleccion.hojaDelCorte
+        if (recuadro == null || id == null) {
+            brilloDelCorte = null
+            return
+        }
+        val trazos = seleccion.cortados
+        val (escalaDeEsa, abajo) = mesa.respectoALaActiva(id) ?: return
+        val lineas = brilloDelCorte?.takeIf { it.trazos === trazos } ?: Brillo(trazos).also { brilloDelCorte = it }
+        velo.color = (mesa.pagina.cargadas[id]?.colorHoja ?: Color.WHITE) and 0x00FFFFFF or VELO
+        canvas.save()
+        canvas.translate(0f, abajo)
+        canvas.scale(escalaDeEsa, escalaDeEsa)
+        for ((grosor, camino) in lineas.lineas) {
+            velo.strokeWidth = grosor + 4 * dp
+            canvas.drawPath(camino, velo)
+        }
+        linea.strokeWidth = 1.5f * dp / escalaDeEsa
+        linea.pathEffect = DashPathEffect(floatArrayOf(6 * dp, 5 * dp), 0f)
+        trazarBorde(recuadro.holgado(10 * dp))
+        canvas.drawPath(borde, linea)
+        linea.pathEffect = null
+        canvas.restore()
+    }
+
+    private fun trazarBorde(marco: Recuadro) {
+        borde.rewind()
+        marco.esquinas().forEachIndexed { i, p -> if (i == 0) borde.moveTo(p.x, p.y) else borde.lineTo(p.x, p.y) }
+        borde.close()
+    }
+
     private fun dibujarMarco(canvas: Canvas, marco: Recuadro, ladoGiro: Control) {
         linea.strokeWidth = 1.5f * dp
-        val esquinas = marco.esquinas()
-        borde.rewind()
-        esquinas.forEachIndexed { i, p -> if (i == 0) borde.moveTo(p.x, p.y) else borde.lineTo(p.x, p.y) }
-        borde.close()
+        trazarBorde(marco)
         canvas.drawPath(borde, linea)
 
         val giro = marco.posicion(Control.GIRO, SEPARACION * dp, ladoGiro)
         val lado = marco.posicion(ladoGiro)
         canvas.drawLine(lado.x, lado.y, giro.x, giro.y, linea)
-        for (p in esquinas + giro) {
+        for (p in marco.esquinas() + giro) {
             canvas.drawCircle(p.x, p.y, 6 * dp, relleno)
             canvas.drawCircle(p.x, p.y, 6 * dp, linea)
         }
@@ -211,6 +268,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
     // En dp: miden lo mismo con cualquier ampliación.
     private companion object {
         const val AZUL = 0xFF1E88E5.toInt()
+        const val VELO = 0xB3000000.toInt()
         const val RADIO = 22f
         const val SEPARACION = 34f
         const val QUIETO = 4f

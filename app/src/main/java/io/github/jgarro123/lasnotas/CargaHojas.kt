@@ -60,7 +60,7 @@ class CargaHojas(
     }
 
     private fun sobra(hoja: Hoja<Trazo>) =
-        hoja.paginaId !in deseadas && hoja !== pagina.hoja && hoja !== pagina.estreno && pagina.cargadas[hoja.paginaId] === hoja
+        hoja.paginaId !in deseadas && hoja !== pagina.hoja && hoja !== pagina.estreno && hoja.paginaId !in pagina.sujetas && pagina.cargadas[hoja.paginaId] === hoja
 
     private fun soltarLejanas() {
         for (hoja in pagina.cargadas.values.filter(::sobra)) {
