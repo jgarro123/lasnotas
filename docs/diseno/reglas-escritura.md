@@ -62,7 +62,7 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 - Qué animación sale en cada sitio, a qué velocidad y con qué descanso está en `secuencias/apps/las-notas.json`; los dibujos, en `secuencias/biblioteca`. No se tocan a mano los de `assets`: se ejecuta `node secuencias/montar.mjs`.
 - En la franja empieza la orca. Después sale otra al azar, sin repetir la misma dos veces seguidas: con dos, se alternan. Para sumar una, se mete en la biblioteca, se añade su nombre a `animaciones` y se ejecuta `montar.mjs`.
 - La franja mide siempre lo mismo. La animación que no cabe en 400 × 80 se ve entera y apoyada abajo, llenando el alto: con una escala entera, las orcas que soplan quedaban en la mitad en una pantalla de 2560 × 1600.
-- Las orcas que soplan (`orcas-isla`) y el salto con espuma (`orca-salto`) salen de fotogramas de dos videos que parecen de otras personas. Su autoría y su permiso están sin confirmar, y **no se publican hasta que Juan lo decida**.
+- Las orcas que soplan (`orcas-isla`) y el salto con espuma (`orca-salto`) se hicieron con herramientas a partir de fotogramas de dos videos de orcas. Juan decidió publicarlas el 24-12-2026; no consta un permiso de quienes grabaron los videos.
 - La orca que salta la hizo Juan con Codex (OpenAI), como los pinceles, y valen las mismas condiciones. Aquí solo se redujo a su tamaño original y se igualó la altura del agua.
 - El descanso entre saltos son imágenes vacías al principio de cada una: así, al terminar la entrada, no salta dos veces seguidas.
 

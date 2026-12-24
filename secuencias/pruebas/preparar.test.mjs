@@ -104,7 +104,7 @@ test("un sitio puede turnar varias, y las que se quitan no se quedan", () => {
     montar({ sitios: { arriba: { ...sitio, animaciones: ["orca", "orcas-isla"] } } }, d);
     assert.deepEqual(readdirSync(d), ["arriba-orca", "arriba-orcas-isla", "arriba.json", "otro-sitio"]);
     assert.deepEqual(leer("arriba.json"), { ancho: 400, alto: 80, animaciones: [{ carpeta: "arriba-orca" }, { carpeta: "arriba-orcas-isla", entera: true }] });
-    for (const [n, ancho, alto, porSegundo, fotogramas] of [["orca", 400, 80, 6, 20], ["orcas-isla", 805, 261, 12, 192]]) {
+    for (const [n, ancho, alto, porSegundo, fotogramas] of [["orca", 400, 80, 6, 20], ["orcas-isla", 805, 261, 20, 200]]) {
       const f = leerFicha(leer(`arriba-${n}`, "secuencia.json"));
       assert.deepEqual([f.ancho, f.alto, f.porSegundo, f.fotogramas, f.bucle], [ancho, alto, porSegundo, fotogramas, false], "en un turno todas terminan");
     }
