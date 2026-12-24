@@ -22,6 +22,8 @@ import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Recorte
 import io.github.jgarro123.lasnotas.almacen.Reducida
 import io.github.jgarro123.lasnotas.almacen.Texto
+import io.github.jgarro123.lasnotas.almacen.alturaDeRaya
+import io.github.jgarro123.lasnotas.almacen.deEtiqueta
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -201,6 +203,11 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
     }
     private val fondoEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Enlace.FONDO }
     private val tintaEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Enlace.TINTA }
+    private val rayaEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = Etiqueta.GROSOR_RAYA
+        color = Enlace.RAYA
+    }
     private val flecha by lazy {
         Path().apply {
             for (forma in Etiqueta.FORMA_FLECHA) {
@@ -319,12 +326,15 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
 
     private fun dibujar(lienzo: Canvas, objeto: Objeto) {
         val marco = objeto.marco ?: return
+        val enlace = objeto.contenido as? Enlace
+        if (enlace != null) hoja?.zona?.let { h ->
+            alturaDeRaya(enlace, marco, h)?.let { y -> lienzo.drawLine(h.izquierda, y, h.derecha, y, rayaEnlace) }
+        }
         lienzo.save()
         lienzo.translate(marco.centroX, marco.centroY)
         lienzo.rotate((marco.giro * 180 / PI).toFloat())
         zona.set(-marco.ancho / 2, -marco.alto / 2, marco.ancho / 2, marco.alto / 2)
         val texto = objeto.contenido as? Texto
-        val enlace = objeto.contenido as? Enlace
         val cargada = cargadas[objeto.imagen]
         when {
             texto != null -> {
@@ -356,7 +366,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         lienzo.restore()
         lienzo.translate(Etiqueta.TEXTO * s, 0f)
         val ancho = (zona.width() - Etiqueta.SOBRA * s).coerceAtLeast(1f)
-        maquetar(LetrasAndroid.cortar(enlace.letra, ancho, Enlace.RENGLONES), ancho).draw(lienzo)
+        maquetar(LetrasAndroid.deEtiqueta(enlace, ancho, zona.height()), ancho).draw(lienzo)
     }
 
     private companion object {

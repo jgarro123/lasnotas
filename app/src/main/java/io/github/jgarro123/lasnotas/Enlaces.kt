@@ -17,9 +17,9 @@ import kotlin.math.min
 
 /** Del borde del original a la etiqueta. */
 private const val MARGEN = 70f
-private const val ANCHO_MAXIMO = 620f
+private const val ANCHO_MAXIMO = 860f
 
-/** Entre lo último escrito y la etiqueta. */
+/** Entre lo último escrito y la etiqueta. En medio queda su raya. */
 private const val AIRE = 50f
 
 /** Lo que debe quedar libre debajo para escribir con comodidad: unos 5 cm en un A4. */
@@ -34,13 +34,12 @@ internal fun alturaParaEnlace(zona: Limites, ocupado: Limites?, alto: Float): Fl
     return arriba.takeIf { it + alto + PARA_ESCRIBIR <= zona.abajo }
 }
 
-/** Ancho y alto de la etiqueta, sin pasar de [maximo] a lo ancho. */
+/** Ancho y alto de una etiqueta nueva, con la cita entera, sin pasar de [maximo] a lo ancho. */
 fun medirEnlace(enlace: Enlace, maximo: Float): Pair<Float, Float> {
     val s = enlace.tamano
     val paraTexto = (maximo - Etiqueta.SOBRA * s).coerceAtLeast(s)
-    val texto = LetrasAndroid.cortar(enlace.letra, paraTexto, Enlace.RENGLONES)
-    val ancho = anchoNatural(texto, paraTexto)
-    return ancho + Etiqueta.SOBRA * s to maquetar(texto, ancho).height + 2 * Etiqueta.ARRIBA * s
+    val ancho = anchoNatural(enlace.letra, paraTexto)
+    return ancho + Etiqueta.SOBRA * s to maquetar(enlace.letra, ancho).height + 2 * Etiqueta.ARRIBA * s
 }
 
 /** Uno que queda entero fuera de la hoja no cuenta, igual que en `enlacesDe`: señalarlo no mostraría nada. */
@@ -49,6 +48,9 @@ private fun Hoja<Trazo>.enlace(id: String): Objeto? = objetos.enOrdenDeLectura()
     (objeto.contenido as? Enlace)?.enlaceId == id && l != null &&
         l.derecha > zona.izquierda && l.izquierda < zona.derecha && l.abajo > zona.arriba && l.arriba < zona.abajo
 }
+
+/** Con una letra que ocupe muchísimo, ni una hoja vacía bastaría: antes que no poner el enlace, se encoge. */
+private val REDUCCIONES = listOf(1f, 0.8f, 0.6f, 0.5f)
 
 /** Dónde iría [enlace] en esta hoja, o null si no cabe o es de un PDF. */
 private fun Hoja<Trazo>.marcoPara(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, Float>): Recuadro? {
@@ -69,9 +71,10 @@ fun Pagina.atenderEnlace(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, F
     val conEnlace = hojas.find { it.enlace(enlace.enlaceId) != null }
     val destino = conEnlace ?: hojas.find { it === activa && it.marcoPara(enlace, medir) != null } ?: estreno ?: return false
     if (conEnlace == null) {
-        val marco = destino.marcoPara(enlace, medir) ?: return false
+        val (puesto, marco) = REDUCCIONES.asSequence().map { enlace.copy(tamano = enlace.tamano * it) }
+            .firstNotNullOfOrNull { menor -> destino.marcoPara(menor, medir)?.let { menor to it } } ?: return false
         if (destino !== activa) saltar(destino)
-        agregarObjeto(Objeto(UUID.randomUUID().toString(), Instant.now().toString(), marco, enlace))
+        agregarObjeto(Objeto(UUID.randomUUID().toString(), Instant.now().toString(), marco, puesto))
     } else if (destino !== activa) {
         saltar(destino)
     }

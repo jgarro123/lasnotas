@@ -1,5 +1,6 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.Limites
 import io.github.jgarro123.lasnotas.Recuadro
 import io.github.jgarro123.lasnotas.Transformacion
 import kotlin.math.PI
@@ -10,29 +11,50 @@ import kotlin.math.sin
 /**
  * Una etiqueta con una cita que lleva a su pasaje en MI lector (docs/puente-milector.md). [enlaceId] es el de la
  * entrada en el cuaderno del libro. Guarda su [libroId] para seguir sirviendo si acaba en otro cuaderno.
+ *
+ * [completa]: muestra la cita entera, en cursiva, con una raya encima. Las de antes se cortan a [RENGLONES] y se ven
+ * siempre como el día que se pusieron: si crecieran, taparían lo escrito debajo.
  */
-data class Enlace(val enlaceId: String, val libroId: String, val texto: String, val tamano: Float = TAMANO) : Contenido {
-    /** La cita como texto. Al dibujarla se corta a [RENGLONES]. */
-    val letra get() = Texto(texto, tamano, TINTA)
+data class Enlace(
+    val enlaceId: String,
+    val libroId: String,
+    val texto: String,
+    val tamano: Float = TAMANO,
+    val completa: Boolean = false,
+) : Contenido {
+    val letra get() = Texto(texto, tamano, TINTA, cursiva = completa)
 
     companion object {
         const val TAMANO = 22f
         const val RENGLONES = 2
-        const val MAXIMO_TEXTO = 300
+
+        /** Lo que admitían las primeras etiquetas. Es también lo que queda en `texto` para una versión anterior. */
+        const val MAXIMO_CORTO = 300
+
+        const val TAMANO_COMPLETA = 17f
+        const val MAXIMO_TEXTO = 2000
 
         /** Vino sobre un vino muy claro: se lee en cualquier hoja, y encima se puede escribir con tinta oscura. */
         const val TINTA = 0xFF4C042C.toInt()
         const val FONDO = 0xFFF5E6EC.toInt()
 
+        /** El de la raya: ni tan claro ni tan oscuro que se pierda en una hoja blanca o en una negra. */
+        const val RAYA = 0xFF9A7584.toInt()
+
         private val ID = Regex("[a-z0-9-]{1,100}")
 
         /** Null si algo no cumple el acuerdo: los ids vuelven a otra app. */
-        fun de(enlaceId: String, libroId: String, texto: String, tamano: Float = TAMANO): Enlace? {
+        fun de(
+            enlaceId: String, libroId: String, texto: String, tamano: Float = TAMANO, completa: Boolean = false,
+        ): Enlace? {
             if (!ID.matches(enlaceId) || !ID.matches(libroId) || texto.isBlank() || !tamano.isFinite()) return null
-            return Enlace(enlaceId, libroId, texto.take(MAXIMO_TEXTO), tamano.coerceIn(Texto.TAMANOS))
+            return Enlace(enlaceId, libroId, texto.hasta(if (completa) MAXIMO_TEXTO else MAXIMO_CORTO), tamano.coerceIn(Texto.TAMANOS), completa)
         }
     }
 }
+
+/** Como `take`, sin dejar medio emoji al final. */
+internal fun String.hasta(maximo: Int) = take(maximo).let { if (it.length < length && it.last().isHighSurrogate()) it.dropLast(1) else it }
 
 /** Las medidas de la etiqueta, en alturas de letra. */
 object Etiqueta {
@@ -48,6 +70,12 @@ object Etiqueta {
     const val SOBRA = TEXTO + LADO
     const val ESQUINA = 0.5f
 
+    /** De la etiqueta a la raya que la separa de la nota anterior. */
+    const val HASTA_RAYA = 1.2f
+
+    /** En unidades de página: es igual de fina en todas. */
+    const val GROSOR_RAYA = 1.5f
+
     /** «↗» en un cuadro de 1 x 1. Se dibuja: muchas letras no la tienen, y como emoji no saldría en las copias. */
     val FORMA_FLECHA = listOf(
         floatArrayOf(0.25f, 0f, 1f, 0f, 1f, 0.75f, 0.84f, 0.75f, 0.84f, 0.16f, 0.25f, 0.16f),
@@ -55,15 +83,37 @@ object Etiqueta {
     )
 }
 
-/** La etiqueta como formas: el fondo y, encima, la flecha y las letras. */
-internal fun piezasDe(enlace: Enlace, marco: Recuadro, letras: Letras): List<Pieza> {
+/**
+ * A qué altura va la raya de esta etiqueta, o null si no lleva o cae fuera de la hoja. Cruza la hoja entera y sigue
+ * recta aunque la etiqueta se gire: al moverla solo importa a qué altura está.
+ */
+internal fun alturaDeRaya(enlace: Enlace, marco: Recuadro, zona: Limites): Float? {
+    if (!enlace.completa) return null
+    val y = marco.limites().arriba - Etiqueta.HASTA_RAYA * enlace.tamano
+    return y.takeIf { it > zona.arriba && it < zona.abajo }
+}
+
+/**
+ * El texto tal como se ve en su etiqueta. Uno completo no se corta: si en esta tableta ocupara más que donde se puso,
+ * por tener otra letra, se encoge lo justo para no salirse sobre lo escrito.
+ */
+internal fun Letras.deEtiqueta(enlace: Enlace, anchoTexto: Float, altoMarco: Float): Texto =
+    if (enlace.completa) encajar(enlace.letra, anchoTexto, altoMarco - 2 * Etiqueta.ARRIBA * enlace.tamano)
+    else cortar(enlace.letra, anchoTexto, Enlace.RENGLONES)
+
+/** La etiqueta como formas: su raya, el fondo y, encima, la flecha y las letras. [zona]: la hoja entera. */
+internal fun piezasDe(enlace: Enlace, marco: Recuadro, letras: Letras, zona: Limites): List<Pieza> {
     val s = enlace.tamano
     val anchoTexto = (marco.ancho - Etiqueta.SOBRA * s).coerceAtLeast(1f)
-    val texto = letras.cortar(enlace.letra, anchoTexto, Enlace.RENGLONES)
+    val texto = letras.deEtiqueta(enlace, anchoTexto, marco.alto)
+    val raya = alturaDeRaya(enlace, marco, zona)?.let { y ->
+        Pieza.Lineas(Enlace.RAYA, Etiqueta.GROSOR_RAYA, floatArrayOf(zona.izquierda, y, zona.derecha, y))
+    }
     fun FloatArray.puesta(x: Float, y: Float, escala: Float = 1f) = FloatArray(size) { i -> this[i] * escala + if (i % 2 == 0) x else y }
     val flecha = Etiqueta.FORMA_FLECHA.map { it.puesta(Etiqueta.LADO * s, Etiqueta.ARRIBA * s + 0.25f * s, Etiqueta.FLECHA * s) }
     val renglones = letras.de(texto, anchoTexto).map { it.puesta(Etiqueta.TEXTO * s, Etiqueta.ARRIBA * s) }
-    return listOf(
+    return listOfNotNull(
+        raya,
         Pieza.Formas(Enlace.FONDO, listOf(cuadroRedondo(marco.ancho, marco.alto, Etiqueta.ESQUINA * s)).enSuSitio(marco)),
         Pieza.Formas(Enlace.TINTA, (flecha + renglones).enSuSitio(marco)),
     )

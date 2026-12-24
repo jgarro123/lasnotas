@@ -56,7 +56,7 @@ class PeticionNota private constructor(
 
     companion object {
         private const val MAXIMO_NOMBRE = 200
-        private const val MAXIMO_CITA = 300
+        internal const val MAXIMO_CITA = 300
 
         /** [texto] da cada dato por su clave. Lanza [PeticionInvalida], con un mensaje para mostrar. */
         fun leer(contrato: Int, yaVista: Boolean, texto: (clave: String) -> String?): PeticionNota {
@@ -79,7 +79,7 @@ class PeticionNota private constructor(
             // Van juntos, y solo en un cuaderno que reúne varios pasajes.
             val (enlaceId, enlaceTexto) = texto("enlaceId") to limpio("enlaceTexto")
             val conEnlace = enlaceId != null || texto("enlaceTexto") != null
-            val enlace = if (conEnlace) Enlace.de(enlaceId.orEmpty(), libroId, enlaceTexto.orEmpty()) else null
+            val enlace = if (conEnlace) Enlace.de(enlaceId.orEmpty(), libroId, enlaceTexto.orEmpty(), Enlace.TAMANO_COMPLETA, completa = true) else null
             exigir(!conEnlace || enlace != null && tipo != TipoNota.PASAJE)
             return PeticionNota(tipo!!, cuaderno, libroId, yaVista, libro, nombre, limpio("cita")?.take(MAXIMO_CITA), portada, enlace)
                 .also { p -> exigir(p.carpetas.all { ID.matches(it.first) }) }

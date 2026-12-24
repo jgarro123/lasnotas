@@ -219,6 +219,84 @@ class ObjetosTest {
         }
     }
 
+    // --- La cita entera y su raya ---
+
+    private val larga = "palabra ".repeat(250).take(2000)
+
+    @Test
+    fun `la cita entera sobrevive al guardado y las etiquetas de antes siguen igual`() {
+        almacen.anotar(p, poner(enlace("vieja", "nota-1"), cita("nueva", "nota-2", larga, orden = 1)))
+        almacen.consolidar(p)
+        reabrir()
+        val (vieja, nueva) = almacen.leerPagina(p).objetos
+        assertEquals(Enlace("nota-1", "libro-1", "adarga antigua", 22f, completa = false), vieja.contenido)
+        assertTrue(!JSONObject(vieja.json).has("cita"))
+        assertEquals(Enlace("nota-2", "libro-1", larga, 17f, completa = true), nueva.contenido)
+        // Mover una vieja no la convierte.
+        val movida = vieja.con(vieja.marco!!.copy(centroY = 900f))
+        assertEquals(vieja.contenido, movida.contenido)
+        assertTrue(!JSONObject(movida.json).has("cita"))
+    }
+
+    /** Lo que hace la 0.20 al mover o agrandar: vuelve a escribir los campos que conoce y no toca los demás. */
+    private fun comoVersionAnterior(o: Objeto) = JSONObject(o.json).let {
+        Objeto(it.put("texto", it.getString("texto").take(300)).put("tamano", 20).put("y", 900).toString())
+    }
+
+    @Test
+    fun `una version anterior no pierde ni la cita ni el enlace, aunque mueva la etiqueta`() {
+        val original = cita("o", "nota-1", larga)
+        // Lo que ella entiende es una etiqueta de las suyas, con el comienzo de la cita.
+        val suTexto = JSONObject(original.json).getString("texto")
+        assertEquals(larga.take(300), suTexto)
+        assertEquals(3, JSONObject(String(Formato.descomprimir(Formato.pagina(ContenidoPagina("p", "c", 1, FECHA, listOf(trazo("a")), objetos = listOf(original)))))).getInt("formato"))
+        val devuelta = comoVersionAnterior(original)
+        assertEquals(Enlace("nota-1", "libro-1", larga, 20f, completa = true), devuelta.contenido)
+        assertEquals(900f, devuelta.marco!!.centroY)
+    }
+
+    @Test
+    fun `una cita danada deja la etiqueta con su texto corto`() {
+        val json = cita("o", "nota-1", larga).json
+        for (malo in listOf(7, " ", JSONObject.NULL)) {
+            val enlace = Objeto(JSONObject(json).put("cita", malo).toString()).contenido as Enlace
+            assertEquals(false, enlace.completa)
+            assertEquals(300, enlace.texto.length)
+        }
+        assertEquals("a", "a😀".hasta(2)) // no se parte un emoji
+        assertEquals("a😀", "a😀".hasta(3))
+    }
+
+    @Test
+    fun `solo las nuevas llevan raya, de lado a lado de la hoja y encima de la etiqueta`() {
+        fun rayas(objeto: Objeto, margen: Margen = Margen.NADA) =
+            piezasDe(ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(objeto), margen = margen)).filterIsInstance<Pieza.Lineas>()
+        assertEquals(0, rayas(enlace("o", "nota-1")).size)
+        val nueva = cita("o", "nota-1") // la etiqueta empieza en 180
+        assertArrayEquals(floatArrayOf(0f, 159.6f, 1000f, 159.6f), rayas(nueva).single().extremos, 0.01f)
+        assertArrayEquals(floatArrayOf(-500f, 159.6f, 1000f, 159.6f), rayas(nueva, Margen(izquierda = 500f)).single().extremos, 0.01f)
+        // Se mueve con ella, y sigue recta aunque la etiqueta se gire: queda encima de su punto más alto.
+        val movida = nueva.con(nueva.marco!!.copy(centroX = 800f, centroY = 700f))
+        assertArrayEquals(floatArrayOf(0f, 659.6f, 1000f, 659.6f), rayas(movida).single().extremos, 0.01f)
+        val girada = nueva.con(Recuadro(500f, 700f, 400f, 40f, (PI / 2).toFloat()))
+        assertArrayEquals(floatArrayOf(0f, 479.6f, 1000f, 479.6f), rayas(girada).single().extremos, 0.05f)
+        assertEquals("pegada al borde no hay dónde ponerla", 0, rayas(cita("o", "nota-1", y = 30f)).size)
+        val svg = dibujarSvg(ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(nueva)), ContornoSimple)
+        assertTrue("M0 159.6L1000 159.6" in svg)
+    }
+
+    @Test
+    fun `la cita entera se encaja y la de antes se corta`() {
+        val pedidos = ArrayList<String>()
+        val letras = object : Letras {
+            override fun de(texto: Texto, ancho: Float) = emptyList<FloatArray>().also { pedidos += "${texto.texto.length} ${texto.cursiva}" }
+            override fun cortar(texto: Texto, ancho: Float, renglones: Int) = texto.also { pedidos += "cortar $renglones" }
+            override fun encajar(texto: Texto, ancho: Float, alto: Float) = texto.also { pedidos += "encajar" }
+        }
+        piezasDe(ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(enlace("v", "nota-1"), cita("n", "nota-2", larga, orden = 1))), letras)
+        assertEquals(listOf("cortar 2", "14 false", "encajar", "${larga.length} true"), pedidos)
+    }
+
     // --- Diario ---
 
     @Test

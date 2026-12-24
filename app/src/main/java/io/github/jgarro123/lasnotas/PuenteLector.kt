@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import io.github.jgarro123.lasnotas.almacen.CONTRATO
 import io.github.jgarro123.lasnotas.almacen.PeticionInvalida
 import io.github.jgarro123.lasnotas.almacen.PeticionNota
+import io.github.jgarro123.lasnotas.almacen.hasta
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -73,8 +74,11 @@ data class Origen(val libroId: String?, val cita: String?, val enlaceId: String?
     fun aTexto(): String = JSONObject().putOpt("libroId", libroId).putOpt("cita", cita).putOpt("enlaceId", enlaceId).toString()
 
     companion object {
-        /** Con un enlace no llega la cita: es su texto. */
-        fun de(p: PeticionNota) = Origen(p.libroId, p.cita ?: p.enlace?.texto, p.enlace?.enlaceId)
+        /** Con un enlace no llega la cita: es el comienzo de su texto. Entero no cabría en la franja sin tapar la hoja. */
+        fun de(p: PeticionNota) = Origen(p.libroId, p.cita ?: p.enlace?.texto?.let(::paraLaFranja), p.enlace?.enlaceId)
+
+        private fun paraLaFranja(texto: String) =
+            if (texto.length <= PeticionNota.MAXIMO_CITA) texto else texto.hasta(PeticionNota.MAXIMO_CITA - 1).trimEnd() + "…"
 
         fun deTexto(texto: String?): Origen = try {
             val datos = JSONObject(texto ?: "{}")

@@ -10,6 +10,7 @@ import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.Texto
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
+import io.github.jgarro123.lasnotas.almacen.alturaDeRaya
 import io.github.jgarro123.lasnotas.almacen.enlacesDe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -153,6 +154,50 @@ class EnlacesTest {
         assertEquals(44f, (nuevo.contenido as Enlace).tamano, 0.05f)
     }
 
+    private val entera = Enlace("nota-9", "libro-1", "x".repeat(2000), Enlace.TAMANO_COMPLETA, completa = true)
+
+    @Test fun unaCitaLarguisimaVaALaHojaSiguienteSiNoDejaSitio() {
+        mostrar(hoja(listOf(texto(500f)))) // acaba en 520: 570 + 600 + 260 no caben en 1414
+        assertTrue(pagina.atenderEnlace(entera) { _, _ -> 860f to 600f })
+        assertEquals("estreno", pagina.hoja!!.paginaId)
+        assertEquals(Recuadro.entre(70f, 70f, 930f, 670f), marco())
+        assertEquals(entera, pagina.objetos.single().contenido)
+        // La siguiente va debajo, y su raya queda entre las dos.
+        assertTrue(pagina.atenderEnlace(entera.copy(enlaceId = "nota-10")) { _, _ -> 860f to 60f })
+        val nueva = pagina.objetos.last()
+        val raya = alturaDeRaya(nueva.contenido as Enlace, nueva.marco!!, pagina.hoja!!.zona)!!
+        assertTrue(raya > 670f && raya < nueva.marco!!.limites().arriba)
+        pagina.deshacer() // la raya es suya: se va con ella
+        assertEquals(listOf("nota-9"), almacen.enlacesDe(cuaderno).map { it.enlaceId })
+    }
+
+    @Test fun siNiEnUnaHojaVaciaCabeSeEncogeAntesQueNoPonerla() {
+        mostrar(hoja(listOf(texto(1300f))))
+        assertTrue(pagina.atenderEnlace(entera) { e, _ -> 860f to e.tamano * 70 }) // 1190 de alto a su tamaño
+        assertEquals(13.6f, (pagina.objetos.single().contenido as Enlace).tamano, 0.01f)
+        assertEquals(entera.texto, (pagina.objetos.single().contenido as Enlace).texto)
+    }
+
+    @Test fun alMoverlaOAgrandarlaSuRayaVaConElla() {
+        mostrar(hoja())
+        pagina.atenderEnlace(entera) { _, _ -> 400f to 40f }
+        val antes = pagina.objetos.single()
+        fun raya(o: Objeto) = alturaDeRaya(o.contenido as Enlace, o.marco!!, pagina.hoja!!.zona)!!
+        val bajada = arrastrado(antes, Control.DENTRO, 100f, 80f, 100f, 380f, pagina.hoja!!)
+        assertEquals(raya(antes) + 300f, raya(bajada), 0.05f)
+        assertEquals(antes.contenido, bajada.contenido)
+        val l = bajada.marco!!.limites()
+        val grande = arrastrado(bajada, Control.ABAJO_DERECHA, l.derecha, l.abajo, l.derecha + 400f, l.abajo + 40f, pagina.hoja!!)
+        assertEquals(34f, (grande.contenido as Enlace).tamano, 0.05f)
+        assertEquals(entera.texto, (grande.contenido as Enlace).texto)
+    }
+
+    @Test fun laRayaSeDistingueEnCualquierHojaBlancaONegra() {
+        for (hoja in listOf(0xFFFFFFFF.toInt(), 0xFFFFFAEE.toInt(), 0xFF202020.toInt(), 0xFF000000.toInt())) {
+            assertTrue("%08X".format(hoja), contraste(Enlace.RAYA, hoja) >= 3f)
+        }
+    }
+
     /** La señal lleva los dos colores de la etiqueta: uno se distingue en una hoja blanca y el otro en una negra. */
     @Test fun laSenalSeDistingueEnCualquierHoja() {
         for (hoja in listOf(0xFFFFFFFF.toInt(), 0xFFFFFAEE.toInt(), 0xFF808080.toInt(), 0xFF202020.toInt(), 0xFF000000.toInt())) {
@@ -167,6 +212,8 @@ class EnlacesTest {
         fun recordado(p: PeticionNota) = Origen.deTexto(Origen.de(p).aTexto())
         val id = "0b8f1c52-6a1e-4c0a-9f3e-2d7b5a9c1e44"
         assertEquals(Origen("libro-1", "adarga antigua", id), recordado(pedida("enlaceId" to id, "enlaceTexto" to "adarga antigua")))
+        val deLarga = recordado(pedida("enlaceId" to id, "enlaceTexto" to "x".repeat(2000)))
+        assertEquals("x".repeat(299) + "…", deLarga.cita) // la franja no puede tapar la hoja
         assertEquals(Origen("libro-1", "una cita"), recordado(pedida("cita" to "una cita"))) // sin enlace, como siempre
         assertEquals(Origen("libro-1", null), Origen.deTexto("""{"libroId":"libro-1"}""")) // lo guardado por una versión anterior
         assertEquals(Origen(null, null), Origen.deTexto(null))

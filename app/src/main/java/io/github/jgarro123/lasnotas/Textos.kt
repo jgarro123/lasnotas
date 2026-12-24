@@ -1,6 +1,7 @@
 package io.github.jgarro123.lasnotas
 
 import android.graphics.Path
+import android.graphics.Typeface
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.util.LruCache
@@ -19,11 +20,14 @@ fun maquetar(texto: Texto, ancho: Float): StaticLayout = synchronized(maquetas) 
     maquetas.get(texto to ancho) ?: crearMaqueta(texto, ancho).also { maquetas.put(texto to ancho, it) }
 }
 
+private val CURSIVA: Typeface by lazy { Typeface.create(Typeface.DEFAULT, Typeface.ITALIC) }
+
 private fun crearMaqueta(texto: Texto, ancho: Float): StaticLayout {
     // Medida lineal: los renglones se parten igual con cualquier ampliación.
     val pintura = TextPaint(TextPaint.ANTI_ALIAS_FLAG or TextPaint.LINEAR_TEXT_FLAG or TextPaint.SUBPIXEL_TEXT_FLAG).apply {
         textSize = texto.tamano
         color = texto.color
+        if (texto.cursiva) typeface = CURSIVA
     }
     return StaticLayout.Builder.obtain(texto.texto, 0, texto.texto.length, pintura, ceil(ancho).toInt().coerceAtLeast(1))
         .setIncludePad(false)
@@ -43,6 +47,7 @@ fun Recuadro.conAlto(nuevo: Float): Recuadro {
 }
 
 private val cortados = LruCache<Triple<Texto, Float, Int>, Texto>(100)
+private val encajados = LruCache<Triple<Texto, Float, Float>, Texto>(100)
 
 /** La forma de las letras que muestra el lienzo. Los emojis son imágenes, no formas, y no salen. */
 object LetrasAndroid : Letras {
@@ -64,6 +69,22 @@ object LetrasAndroid : Letras {
         return texto.copy(texto = "…")
     }
 
+    override fun encajar(texto: Texto, ancho: Float, alto: Float): Texto = synchronized(encajados) {
+        val clave = Triple(texto, ancho, alto)
+        encajados.get(clave) ?: encajado(texto, ancho, alto).also { encajados.put(clave, it) }
+    }
+
+    private fun encajado(texto: Texto, ancho: Float, alto: Float): Texto {
+        // Casi siempre cabe tal cual: el alto se midió con esta misma letra. Medio punto es del redondeo.
+        if (maquetar(texto, ancho).height <= alto + 0.5f) return texto
+        var intento = texto
+        while (intento.tamano > MINIMO_LETRA) {
+            intento = intento.copy(tamano = intento.tamano * 0.98f)
+            if (crearMaqueta(intento, ancho).height <= alto + 0.5f) break
+        }
+        return intento
+    }
+
     override fun de(texto: Texto, ancho: Float): List<FloatArray> {
         val maqueta = maquetar(texto, ancho)
         val camino = Path()
@@ -76,6 +97,8 @@ object LetrasAndroid : Letras {
         }
     }
 }
+
+private const val MINIMO_LETRA = 2f
 
 /**
  * `Path.approximate` da todos los contornos seguidos, como avance, x, y… Donde uno acaba y empieza otro
