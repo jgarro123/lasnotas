@@ -128,6 +128,7 @@ class Pagina : ViewModel() {
         set(nueva) {
             if (nueva == elegida) return
             seleccion.quitar()
+            seleccion.noEsperar()
             elegida = nueva
             alCambiarHerramienta?.invoke()
         }
@@ -330,8 +331,15 @@ class Pagina : ViewModel() {
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }
     fun anotarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { anotarMargen(antes, despues) }
     fun olvidarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { olvidarMargen(antes, despues) }
-    fun deshacer() = cambiar { deshacer() }
-    fun rehacer() = cambiar { rehacer() }
+    fun deshacer() {
+        cambiar { deshacer() }
+        seleccion.noEsperar() // pudo volver lo cortado: un toque no debe pegarlo otra vez
+    }
+
+    fun rehacer() {
+        cambiar { rehacer() }
+        seleccion.noEsperar()
+    }
 
     // --- Imágenes y textos ---
 

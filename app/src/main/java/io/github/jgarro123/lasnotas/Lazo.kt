@@ -14,6 +14,7 @@ import kotlin.math.hypot
 /**
  * Rodea trazos para seleccionarlos. Lo seleccionado se mueve arrastrándolo, cambia de tamaño por las
  * esquinas y gira con el control de fuera. Un toque fuera lo suelta.
+ * Tras copiar o cortar, un toque dice dónde se pega.
  */
 class Lazo(private val mesa: Mesa) : Utensilio {
     private val seleccion get() = mesa.pagina.seleccion
@@ -141,7 +142,7 @@ class Lazo(private val mesa: Mesa) : Utensilio {
         when {
             movido != null -> seleccion.transformar(movido.cambio)
             rodeado == null -> Unit
-            rodeado.esToque -> seleccion.quitar()
+            rodeado.esToque -> if (seleccion.esperandoSitio) seleccion.pegarEn(rodeado.inicio) else seleccion.quitar()
             else -> elegir(rodeado.dentro(mesa.pagina.trazos))
         }
         mesa.redibujar()

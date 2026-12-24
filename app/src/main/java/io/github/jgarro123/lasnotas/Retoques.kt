@@ -51,6 +51,39 @@ private fun PincelGuardado.conColor(color: Int): PincelGuardado {
     return PincelGuardado(JSONObject(json).put("color", "#%08X".format(nuevo)).toString())
 }
 
+/** El mismo, contado en otra hoja. Todas se ven igual de anchas: así no cambia de tamaño a la vista. */
+fun Recuadro.enOtraHoja(anchoDe: Float, anchoA: Float): Recuadro {
+    val f = anchoA / anchoDe
+    return if (f == 1f) this else Recuadro(centroX * f, centroY * f, ancho * f, alto * f, giro)
+}
+
+private fun Recuadro.escalaParaCaber(hoja: Limites): Float {
+    val l = limites()
+    fun cabe(medida: Float, espacio: Float) = if (medida > espacio) espacio / medida else 1f
+    return min(cabe(l.ancho, hoja.ancho), cabe(l.alto, hoja.alto))
+}
+
+/** Movido lo justo para que nada quede fuera. */
+fun Recuadro.dentroDe(hoja: Limites): Recuadro {
+    val l = limites()
+    fun mover(desde: Float, hasta: Float, inicio: Float, fin: Float) = when {
+        hasta - desde >= fin - inicio -> (inicio + fin - desde - hasta) / 2
+        desde < inicio -> inicio - desde
+        hasta > fin -> fin - hasta
+        else -> 0f
+    }
+    return copy(
+        centroX = centroX + mover(l.izquierda, l.derecha, hoja.izquierda, hoja.derecha),
+        centroY = centroY + mover(l.arriba, l.abajo, hoja.arriba, hoja.abajo),
+    )
+}
+
+/** Una copia con el centro en [punto], entera dentro de la hoja. Si no cabe, se reduce. */
+fun Recuadro.paraCopiaEn(punto: Punto, hoja: Limites): Recuadro {
+    val escala = escalaParaCaber(hoja)
+    return copy(punto.x, punto.y, ancho * escala, alto * escala).dentroDe(hoja)
+}
+
 /**
  * Dónde poner una copia: en el mismo sitio si está a la vista y, si no, en el centro de lo que se ve.
  * [vez] cuenta las que ya hay en esta hoja: cada una queda un poco corrida para que no se tapen.
@@ -58,8 +91,7 @@ private fun PincelGuardado.conColor(color: Int): PincelGuardado {
  */
 fun Recuadro.paraCopia(visible: Limites, hoja: Limites, vez: Int): Recuadro {
     val l = limites()
-    fun cabe(medida: Float, espacio: Float) = if (medida > espacio) espacio / medida else 1f
-    val escala = min(cabe(l.ancho, hoja.ancho), cabe(l.alto, hoja.alto))
+    val escala = escalaParaCaber(hoja)
     val aLaVista = escala == 1f && l.izquierda >= visible.izquierda && l.derecha <= visible.derecha &&
         l.arriba >= visible.arriba && l.abajo <= visible.abajo
     val x = if (aLaVista) centroX else (visible.izquierda + visible.derecha) / 2
@@ -67,7 +99,7 @@ fun Recuadro.paraCopia(visible: Limites, hoja: Limites, vez: Int): Recuadro {
     val corrido = CORRIDO * (vez % 10)
     fun correr(centro: Float, medida: Float, fin: Float) =
         if (centro + medida * escala / 2 + corrido <= fin) centro + corrido else centro - corrido
-    return copy(correr(x, l.ancho, visible.derecha), correr(y, l.alto, visible.abajo), ancho * escala, alto * escala)
+    return copy(correr(x, l.ancho, visible.derecha), correr(y, l.alto, visible.abajo), ancho * escala, alto * escala).dentroDe(hoja)
 }
 
 private const val CORRIDO = 24f

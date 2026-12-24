@@ -46,7 +46,11 @@ private fun OpcionesLazo(pagina: Pagina) {
     val seleccion = pagina.seleccion
     val trazos = seleccion.trazos
     if (trazos.isEmpty()) {
-        if (seleccion.hayCopia) Pildora { TextButton(seleccion::pegar) { Text("Pegar aquí") } }
+        if (seleccion.hayCopia) Pildora {
+            if (seleccion.esperandoSitio) Text("Toca donde quieras pegar", Modifier.padding(start = 8.dp))
+            TextButton(seleccion::pegar) { Text("Pegar") }
+            if (seleccion.esperandoSitio) BotonIcono(Iconos.Quitar, "No pegar") { seleccion.noEsperar() }
+        }
         return
     }
     var eligiendoColor by remember { mutableStateOf(false) }

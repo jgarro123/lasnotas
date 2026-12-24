@@ -33,13 +33,21 @@ class Seleccion(private val pagina: Pagina) {
     /** La pone el lazo del lienzo que esté abierto. */
     var mesa: Mesa? = null
 
-    private class Copia(val trazos: List<Trazo>, val recuadro: Recuadro) {
+    private class Copia(val trazos: List<Trazo>, val recuadro: Recuadro, val anchoHoja: Float) {
         /** Cuántas hay ya en cada hoja. */
         val veces = HashMap<String, Int>()
     }
 
     private var copia by mutableStateOf<Copia?>(null)
     val hayCopia get() = copia != null
+
+    /** Se acaba de copiar o cortar: el siguiente toque dice dónde se pega. Solo uno, para no pegar sin querer. */
+    var esperandoSitio by mutableStateOf(false)
+        private set
+
+    fun noEsperar() {
+        esperandoSitio = false
+    }
 
     private class Encargo(val tarea: FutureTask<List<Trazo?>>, val aplicar: (List<Trazo?>) -> Unit)
 
@@ -78,27 +86,46 @@ class Seleccion(private val pagina: Pagina) {
         pagina.borrar(trazos.toSet())
     }
 
-    fun copiar() = copiar(quedan = 1)
+    /** Suelta lo seleccionado: así el siguiente toque solo puede querer decir una cosa. */
+    fun copiar() {
+        if (copiar(quedan = 1)) esperarSitio()
+    }
 
     fun cortar() {
-        copiar(quedan = 0)
+        if (!copiar(quedan = 0)) return
         borrar()
+        esperarSitio()
     }
 
-    private fun copiar(quedan: Int) {
+    private fun esperarSitio() {
+        quitar()
+        esperandoSitio = true
+    }
+
+    private fun copiar(quedan: Int): Boolean {
         terminar()
-        val hoja = pagina.hoja ?: return
-        copia = Copia(trazos, recuadro ?: return).also { it.veces[hoja.paginaId] = quedan }
+        val hoja = pagina.hoja ?: return false
+        copia = Copia(trazos, recuadro ?: return false, hoja.ancho).also { it.veces[hoja.paginaId] = quedan }
+        return true
     }
 
+    /** Sin decir dónde: en la hoja que más se ve, que puede no ser la activa. */
     fun pegar() {
+        mesa?.masVisible?.let(pagina::activar)
+        pegar { recuadro, hoja, vez -> recuadro.paraCopia(mesa?.visible ?: hoja.zona, hoja.zona, vez) }
+    }
+
+    /** Con el centro en ese punto de la hoja activa, o lo más cerca que quepa. */
+    fun pegarEn(punto: Punto) = pegar { recuadro, hoja, _ -> recuadro.paraCopiaEn(punto, hoja.zona) }
+
+    private fun pegar(donde: (Recuadro, Hoja<Trazo>, vez: Int) -> Recuadro) {
         terminar()
+        noEsperar()
         val copia = copia ?: return
         val hoja = pagina.hoja ?: return
         val vez = copia.veces[hoja.paginaId] ?: 0
         copia.veces[hoja.paginaId] = vez + 1
-        val visible = mesa?.visible ?: hoja.zona
-        agregar(copia.trazos, copia.recuadro, copia.recuadro.paraCopia(visible, hoja.zona, vez))
+        agregar(copia.trazos, copia.recuadro, donde(copia.recuadro.enOtraHoja(copia.anchoHoja, hoja.ancho), hoja, vez))
     }
 
     fun duplicar() {
@@ -131,6 +158,7 @@ class Seleccion(private val pagina: Pagina) {
     private fun poner(nuevos: List<Trazo>, nuevoRecuadro: Recuadro?) {
         trazos = if (nuevoRecuadro == null) emptyList() else nuevos
         recuadro = if (nuevos.isEmpty()) null else nuevoRecuadro
+        if (recuadro != null) noEsperar()
         redibujar()
     }
 
