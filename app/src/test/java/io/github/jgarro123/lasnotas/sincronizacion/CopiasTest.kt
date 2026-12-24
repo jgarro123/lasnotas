@@ -41,12 +41,12 @@ class CopiasTest {
         var retenidos = emptySet<String>()
 
         /** Todo se abre de nuevo cada vez, como si la app se hubiera reiniciado. */
-        fun copias() = Copias(
+        fun copias(): Copias = Copias(
             almacen, remoto, File(temporal.root, "$nombre/copias.json"), { ahora }, { puedeSeguir() }, { sincronizador(null).olvidar(it) },
         )
 
-        fun sincronizador(copias: Copias? = copias()) = Sincronizador(
-            almacen, remoto, File(temporal.root, "$nombre/sync.json"), puedeSeguir = { puedeSeguir() }, retenidos = { retenidos }, copias = copias,
+        fun sincronizador(conCopias: Copias? = copias()): Sincronizador = Sincronizador(
+            almacen, remoto, File(temporal.root, "$nombre/sync.json"), puedeSeguir = { puedeSeguir() }, retenidos = { retenidos }, copias = conCopias,
         )
 
         fun sincronizar() = sincronizador().sincronizar()
@@ -400,7 +400,7 @@ class CopiasTest {
     @Test
     fun `con el Drive de una version anterior solo se anade la copia`() {
         a.paginaCon(2)
-        a.sincronizador(copias = null).sincronizar()
+        a.sincronizador(conCopias = null).sincronizar()
         val antes = remoto.listar()
         remoto.subidas.clear()
         assertEquals(Historial.Hecha(lasDiez, null), a.historial())
@@ -419,11 +419,11 @@ class CopiasTest {
             assertFalse(ruta == Rutas.BIBLIOTECA || ruta.startsWith("dibujos/") || ruta.startsWith("pdf/"))
         }
         val copias = remoto.listar().filter { it.ruta.startsWith("copias/") }
-        assertEquals(0, (a.sincronizador(copias = null).sincronizar() as Resultado.Terminado).subidos)
+        assertEquals(0, (a.sincronizador(conCopias = null).sincronizar() as Resultado.Terminado).subidos)
         val b = Tableta("b")
-        assertEquals(Resultado.Recuperado(1, 0, emptyList()), b.sincronizador(copias = null).recuperar())
+        assertEquals(Resultado.Recuperado(1, 0, emptyList()), b.sincronizador(conCopias = null).recuperar())
         assertEquals(a.trazos(p), b.trazos(p))
-        b.sincronizador(copias = null).sincronizar()
+        b.sincronizador(conCopias = null).sincronizar()
         assertTrue(remoto.listar().containsAll(copias))
     }
 
