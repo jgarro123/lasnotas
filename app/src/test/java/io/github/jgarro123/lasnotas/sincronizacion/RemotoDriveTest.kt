@@ -122,6 +122,25 @@ class RemotoDriveTest {
         assertTrue("Química.pdf" in simulado.nombres())
     }
 
+    @Test fun lasCopiasVanEnSuCarpetaYElContenidoDentro() {
+        val r = remoto()
+        r.guardar("c", RutasCopia.contenido("0".repeat(64)), "c", byteArrayOf(1))
+        r.guardar("l", "copias/lista/x", "l", byteArrayOf(2))
+        fun madre(id: String) = simulado.archivos.getValue(id).ficha.getJSONArray("parents").getString(0)
+        fun nombre(id: String) = simulado.archivos.getValue(id).ficha.getString("name")
+        assertEquals("contenido", nombre(madre("c")))
+        assertEquals(madre("l"), madre(madre("c")))
+        assertEquals("copias", nombre(madre("l")))
+        assertEquals("Las notas", nombre(madre(madre("l"))))
+        assertEquals(listOf("c", "l"), remoto().listar().map { it.id }) // las carpetas no son archivos
+    }
+
+    /** Google no admite más de 124 bytes entre el nombre de la propiedad y su valor. */
+    @Test fun losNombresDeLasCopiasCabenEnLaPropiedad() {
+        val lista = RutasCopia.lista(java.time.Instant.EPOCH, "0".repeat(12), 999_999_999, 999_999_999)
+        for (ruta in listOf(lista, RutasCopia.contenido("0".repeat(64)))) assertTrue("lasnotas$ruta".toByteArray().size <= 124)
+    }
+
     @Test fun ignoraLoDeOtrasAppsYLeeTodasLasPaginas() {
         val r = remoto()
         repeat(3) { r.guardar("a$it", "paginas/a$it.json.gz", "a$it", byteArrayOf(it.toByte())) }

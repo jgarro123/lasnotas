@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +25,7 @@ import io.github.jgarro123.lasnotas.almacen.Biblioteca
 import io.github.jgarro123.lasnotas.sincronizacion.AvisoCopia
 import io.github.jgarro123.lasnotas.sincronizacion.EstadoCopia
 import io.github.jgarro123.lasnotas.sincronizacion.avisoDeCopia
+import io.github.jgarro123.lasnotas.sincronizacion.textoDeAlerta
 import java.time.Instant
 
 /**
@@ -55,6 +57,37 @@ fun TarjetaCopia(aviso: AvisoCopia?, resolver: () -> Unit) {
             Text(aviso.titulo, style = MaterialTheme.typography.titleMedium)
             Text(aviso.texto)
             Button(resolver) { Text(aviso.boton) }
+        }
+    }
+}
+
+/** Entre una copia y la siguiente faltan notas. Se queda hasta que el usuario la atienda. */
+@Composable
+fun TarjetaAlerta(verCopias: () -> Unit) {
+    val alerta = Drive.copia.alerta ?: return
+    Card(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        colors = CardDefaults.cardColors(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Revisa tus notas: falta algo", style = MaterialTheme.typography.titleMedium)
+            Text(textoDeAlerta(alerta, Instant.now()))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (Drive.correo != null) Button(verCopias) { Text("Ver las copias") }
+                TextButton(Drive::alertaVista) { Text("Fui yo, está bien") }
+            }
+        }
+    }
+}
+
+@Composable
+fun TarjetaTrayendo() {
+    if (!Drive.trayendo) return
+    Card(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Trayendo tus notas de la copia…", style = MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text("Lo que tienes ahora no cambia. Si se corta, puedes empezar de nuevo.")
         }
     }
 }

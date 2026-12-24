@@ -26,6 +26,10 @@ data class EstadoCopia(
     val problema: Problema? = null,
     val problemaDesde: Instant? = null,
     val faltaron: Int = 0,
+    /** De cuándo es la última copia con fecha. */
+    val conFecha: Instant? = null,
+    /** Hasta que el usuario diga que la vio. */
+    val alerta: Alerta? = null,
 ) {
     fun hayPendiente(actual: String?) = actual != null && actual != marca
 
@@ -42,8 +46,16 @@ data class EstadoCopia(
      */
     fun alTerminar(r: Resultado, copiado: String?, actual: String?, empezo: Instant, ahora: Instant): EstadoCopia = when (r) {
         is Resultado.Terminado ->
-            if (r.avisos.isEmpty()) EstadoCopia(ahora, copiado, if (actual == copiado) null else empezo)
-            else con(Problema.FALTARON, ahora).copy(marca = null, faltaron = r.avisos.size)
+            when {
+                r.avisos.isNotEmpty() -> con(Problema.FALTARON, ahora).copy(marca = null, faltaron = r.avisos.size)
+                // Lo último sí está a salvo; lo que no cabe es la copia con fecha.
+                (r.historial as? Historial.NoDisponible)?.motivo == Motivo.SIN_ESPACIO ->
+                    con(Problema.SIN_ESPACIO, ahora).copy(completa = ahora, marca = null)
+                else -> copy(
+                    completa = ahora, marca = copiado, pendienteDesde = if (actual == copiado) null else empezo,
+                    problema = null, problemaDesde = null, faltaron = 0,
+                )
+            }.con(r.historial)
         is Resultado.NoDisponible -> when (r.motivo) {
             Motivo.SIN_CONEXION, Motivo.OCUPADO -> this
             Motivo.SESION -> con(Problema.SESION, ahora)
@@ -58,6 +70,16 @@ data class EstadoCopia(
         is Resultado.Pausado -> this
     }.alCambiar(actual, ahora)
 
+    private fun con(h: Historial?): EstadoCopia {
+        if (h !is Historial.Hecha) return this
+        val nueva = h.alerta ?: return copy(conFecha = h.fecha)
+        // Si aún no vio la anterior, la copia buena sigue siendo la de entonces.
+        val junta = alerta?.let {
+            Alerta(it.buena, it.vaciadas + nueva.vaciadas, it.desaparecidas + nueva.desaparecidas, it.menos + nueva.menos)
+        } ?: nueva
+        return copy(conFecha = h.fecha, alerta = junta)
+    }
+
     fun alFallar(ahora: Instant) = con(Problema.ERROR, ahora)
 
     private fun con(p: Problema, ahora: Instant) =
@@ -66,16 +88,26 @@ data class EstadoCopia(
     fun aTexto(): String = JSONObject()
         .putOpt("completa", completa?.toString()).putOpt("marca", marca).putOpt("pendienteDesde", pendienteDesde?.toString())
         .putOpt("problema", problema?.name).putOpt("problemaDesde", problemaDesde?.toString()).put("faltaron", faltaron)
+        .putOpt("conFecha", conFecha?.toString())
+        .putOpt("alerta", alerta?.let {
+            JSONObject().put("buena", it.buena.toString()).put("vaciadas", it.vaciadas)
+                .put("desaparecidas", it.desaparecidas).put("menos", it.menos)
+        })
         .toString()
 
     companion object {
         /** Lo que no se entienda cuenta como que nunca se copió: ante la duda, se avisa. */
         fun deTexto(texto: String): EstadoCopia = try {
             val json = JSONObject(texto)
-            fun fecha(clave: String) = json.optString(clave).takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            fun fecha(clave: String, en: JSONObject = json) =
+                en.optString(clave).takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
             EstadoCopia(
                 fecha("completa"), json.optString("marca").ifEmpty { null }, fecha("pendienteDesde"),
                 Problema.entries.find { it.name == json.optString("problema") }, fecha("problemaDesde"), json.optInt("faltaron"),
+                fecha("conFecha"),
+                json.optJSONObject("alerta")?.let { a ->
+                    fecha("buena", a)?.let { Alerta(it, a.optInt("vaciadas"), a.optInt("desaparecidas"), a.optInt("menos")) }
+                },
             )
         } catch (_: JSONException) {
             EstadoCopia()
@@ -163,6 +195,18 @@ fun avisoDeCopia(
             )
         }
     }
+}
+
+/** Qué falta de golpe y qué se puede hacer. */
+fun textoDeAlerta(a: Alerta, ahora: Instant, zona: ZoneId = ZoneId.systemDefault()): String {
+    fun hojas(n: Int) = if (n == 1) "1 hoja" else "$n hojas"
+    val partes = buildList {
+        if (a.vaciadas > 0) add(hojas(a.vaciadas) + if (a.vaciadas == 1) " que tenía algo escrito está casi vacía o no se puede leer." else " que tenían algo escrito están casi vacías o no se pueden leer.")
+        if (a.desaparecidas > 0) add(hojas(a.desaparecidas) + if (a.desaparecidas == 1) " ya no está ni en la papelera." else " ya no están ni en la papelera.")
+        if (a.menos > 0) add("Hay ${hojas(a.menos)} menos a la vista.")
+    }
+    return partes.joinToString(" ") + " Si no fuiste tú, puedes traerlas de una copia anterior, que sigue en Drive. " +
+        "La última que las tenía se hizo ${desdeCuando(a.buena, ahora, zona)}."
 }
 
 /** «hoy», «ayer» o la fecha. */

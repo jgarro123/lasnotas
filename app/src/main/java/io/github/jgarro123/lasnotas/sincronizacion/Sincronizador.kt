@@ -40,7 +40,12 @@ object Rutas {
 
 sealed interface Resultado {
     /** Ciclo completo. Lo que mencione [avisos] se reintenta en el siguiente. */
-    data class Terminado(val subidos: Int, val avisos: List<String>) : Resultado
+    data class Terminado(
+        val subidos: Int,
+        val avisos: List<String>,
+        /** Qué pasó con la copia con fecha, que se hace después. Null si no se intentó. */
+        val historial: Historial? = null,
+    ) : Resultado
 
     /** Se detuvo para no estorbar al lápiz; el siguiente ciclo sigue donde quedó. */
     data class Pausado(val subidos: Int) : Resultado
@@ -73,6 +78,8 @@ class Sincronizador(
     private val reducidas: Reducidas = Reducidas { null },
     /** Cuadernos que esperan permiso para subir. Mientras sigan intactos, para Drive no existen. */
     private val retenidos: () -> Set<String> = { emptySet() },
+    /** Las copias con fecha. Sin ellas solo se tiene lo último. */
+    private val copias: Copias? = null,
 ) {
     private val estado = EstadoSync(archivoEstado)
 
@@ -103,7 +110,14 @@ class Sincronizador(
             e?.marca != s.marca || porId[e.id]?.huella != e.huella
         }
         reservar(pendientes, porId.keys)
-        subir(pendientes)
+        val r = subir(pendientes)
+        if (r !is Resultado.Terminado || copias == null) return@proteger r
+        r.copy(
+            historial = copias.hacer(biblioteca, existentes) { p ->
+                // Lo que se acaba de subir ya tiene su huella. Lo que falló se lee del disco.
+                estado.entradas[Rutas.trazos(p.id)]?.takeIf { it.marca == marca(p.versionContenido) }?.huella
+            },
+        )
     }
 
     /**
@@ -203,6 +217,18 @@ class Sincronizador(
         EstadoSync.Entrada(archivo.id)
     }
 
+    /**
+     * Estas páginas van a entrar con el contenido de otro día y quizá con un número de versión que ya se subió.
+     * Se olvida lo que se sabía de ellas, para que se vuelvan a subir sobre los mismos archivos.
+     */
+    @Synchronized
+    fun olvidar(paginas: Collection<String>) {
+        for (ruta in paginas.flatMap { listOf(Rutas.trazos(it), Rutas.dibujo(it)) }) {
+            estado.entradas[ruta]?.let { estado.entradas[ruta] = EstadoSync.Entrada(it.id) }
+        }
+        estado.guardar()
+    }
+
     private fun proteger(ciclo: () -> Resultado): Resultado = try {
         val cuenta = remoto.cuenta()
         if (estado.cuenta != null && estado.cuenta != cuenta) {
@@ -220,7 +246,8 @@ class Sincronizador(
 
     private fun hayQueRecuperar(existentes: List<ArchivoRemoto>): Boolean {
         // Instalación nueva y Drive con notas: subir ahora podría tapar las que ya había.
-        if (estado.entradas.isEmpty()) return existentes.isNotEmpty()
+        // Las copias con fecha no cuentan: nunca se tapan, y si solo quedan ellas no hay nada que combinar.
+        if (estado.entradas.isEmpty()) return existentes.any { !it.ruta.startsWith(RutasCopia.PREFIJO) }
         val conocidas = estado.entradas.values.mapNotNullTo(HashSet()) { it.huella }
         return existentes.filter { it.ruta == Rutas.BIBLIOTECA && it.huella !in conocidas }.any { archivo ->
             val copia = try {

@@ -38,6 +38,7 @@ notas/
   documentos/{sha256}.pdf    los PDF importados, tal como llegaron
   imagenes/{sha256}.jpg      las imágenes insertadas, tal como llegaron (o .png, .webp, .heic…)
   conflictos/                versiones que perdieron al combinar dos copias
+  restauracion/              solo mientras se trae una copia con fecha
   importadas/{id}.json.gz    hojas de un paquete que nadie ha cambiado: importar-notas.md
   importacion/               hojas de un paquete aún sin cuaderno
 ```
@@ -154,6 +155,8 @@ El SVG contiene el contorno relleno de cada trazo. Hoy se calcula de forma aprox
 Las notas/
   datos/     biblioteca.json.gz · {paginaId}.json.gz · {paginaId}.svg · {cuaderno} (original).pdf
   PDF/       Nombre del cuaderno.pdf
+  copias/    una lista por cada copia con fecha
+    contenido/   lo que mencionan, una vez cada cosa
 ```
 
 La app reconoce cada archivo por su id de Drive y por `appProperties.ruta` (por ejemplo, `paginas/{id}.json.gz`), no por el nombre visible: moverlo o renombrarlo en Drive no rompe nada.
@@ -191,6 +194,53 @@ La tarjeta de los cuadernos sale de ahí y de la hora, sin preguntar a Drive: ap
 | En Drive hay notas que no están aquí | Siempre, hasta que se decida |
 
 Los importados que esperan permiso se dicen abajo, en una línea. Nada de esto se calcula mientras hay una hoja abierta.
+
+### Copias con fecha
+
+`datos/` tiene solo lo último: si un fallo vacía una hoja, la copia de esa hoja también queda vacía. Las copias con fecha guardan cómo era todo en un momento, y **nada posterior las cambia**.
+
+```
+copias/contenido/{sha256}.json.gz                              una página, o la lista de páginas de un cuaderno
+copias/lista/{fecha UTC}_{resumen}_{cuadernos}_{páginas}.json.gz   qué contenidos forman la copia
+```
+
+Son nombres lógicos (`appProperties.ruta`), como los demás.
+
+- **El nombre de un contenido es su huella.** Lo que no cambió ya está y no se vuelve a subir. Cada subida usa un id nuevo: ningún archivo de `copias/` se reemplaza nunca, y `AlmacenRemoto` sigue sin poder borrar.
+- **La lista sube al final.** Si se corta antes, no hay copia; lo ya subido se aprovecha en la siguiente.
+- **Una por hora como mucho, y solo si algo cambió.** Si se escribe antes de que pase la hora, se programa otra pasada para cuando se cumpla.
+- **La lista apunta a los cuadernos y cada cuaderno a sus páginas.** Así, tocar una hoja sube tres archivos y no la biblioteca entera.
+- **Los PDF importados y las imágenes no se repiten:** ya se guardan por su huella en `datos/`. Aquí solo se mencionan.
+- **Se copian los bytes tal como están**, sin interpretarlos: una hoja dañada no impide copiar las demás. Si a una le falta su contenido, se dice al traerla.
+- También van los archivos de `conflictos/`, y los cuadernos y páginas de la papelera. No va lo importado que espera permiso.
+- La fecha, los cuadernos y las páginas van en el nombre: para elegir una copia no hay que bajar nada.
+
+**Lo que no cubre:** lo escrito y perdido dentro de la misma hora, si no llegó a entrar en ninguna copia.
+
+**Versiones anteriores.** Hasta la 0.20.0 solo miran rutas que son exactamente `biblioteca.json.gz`, `paginas/…`, `documentos/…` o que empiezan por `dibujos/`, `pdf/` e `imagenes/`. Las de aquí empiezan todas por `copias/`, así que las ignoran: no piden recuperar por ellas, ni las recuperan, ni las cambian. Lo comprueba `CopiasTest`.
+
+**Si de golpe falta algo.** Cada copia se compara con la anterior (`IndiceCopias`, en la tablet). Se avisa si una hoja con 20 trazos o más pierde el 90 % o no se puede leer, si una hoja desaparece sin pasar por la papelera, o si se ven 10 hojas menos y son al menos la cuarta parte. La copia nueva se hace igual, porque la anterior nunca se toca.
+
+**Volver a una fecha.** Se elige la copia y qué cuadernos traer; los que están igual no se ofrecen.
+
+- Entran en una carpeta nueva, «Copia del…», con sus subcarpetas. **No cambia ninguna ficha de las que hay.**
+- Un cuaderno del que aún existe algo entra como uno nuevo, con otros ids. Uno del que no queda nada vuelve con los suyos: así las notas de MI lector lo encuentran.
+- Todo se baja y se prepara en `restauracion/`, y entra con una sola escritura de la biblioteca. Un corte lo deja como estaba.
+- Si una página que vuelve con su id tiene en `datos/` otro contenido que no está en ninguna copia, ese contenido se guarda antes en `conflictos/`.
+
+**Cuánto crece.** Es un cálculo, no una medida: con trazos simulados de 40 puntos, una hoja de 300 trazos ocupa unos 100 KB, una de 800, 260 KB, y una de 1500, 480 KB.
+
+| Uso | Al año |
+|---|---|
+| 3 hojas al día, cada una en 2 copias | unos 0,4 GB |
+| 5 hojas al día, cada una en 3 copias | unos 1 GB |
+| 10 hojas llenas al día, cada una en 4 copias | unos 5 GB |
+
+Las dos primeras filas suponen 175 KB por versión de una hoja, y la última, 350 KB. Las listas suman poco: 28 KB cada una con 400 cuadernos, unos 80 MB al año con 8 copias diarias. La primera copia ocupa otra vez lo que ocupen las páginas, sin sus PDF ni imágenes.
+
+Con los 15 GB gratuitos alcanza para años con un uso normal. Si algún día falta espacio, lo propuesto, **sin construir**, es conservar todas las del último mes y luego una por semana, y que el usuario borre las sobrantes a mano o con una confirmación clara.
+
+**Para MI lector.** Sirve la misma idea: contenido con nombre de su huella, una lista fechada que sube al final, nada se reemplaza, y al volver a una fecha lo antiguo entra aparte. Tres cosas a cuidar allí: su carpeta oculta (`appDataFolder`) se borra si se quita la app de Drive, así que las copias deberían ir en la carpeta visible; escriben varios dispositivos, y cada uno debe hacer sus propias copias; y las versiones publicadas no deben confundir las rutas nuevas con las suyas.
 
 ### Recuperar (tablet nueva o reinstalación)
 

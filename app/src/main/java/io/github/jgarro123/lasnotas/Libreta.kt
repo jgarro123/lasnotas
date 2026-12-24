@@ -23,6 +23,7 @@ import io.github.jgarro123.lasnotas.almacen.PeticionNota
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.SinContenido
 import io.github.jgarro123.lasnotas.almacen.abrirConEnlace
+import io.github.jgarro123.lasnotas.sincronizacion.Copias
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -368,6 +369,14 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     /** Junta las notas de Drive con las de aquí. Ocupa la libreta entera: nadie puede escribir mientras tanto. */
     fun recuperar(contexto: Context) = enDisco({ Drive.recuperar(contexto.applicationContext, it) }) {
         aviso = Drive.mensaje(it)
+        Drive.programar(getApplication())
+    }
+
+    /** Trae cuadernos de una copia con fecha a una carpeta nueva y la abre. Lo que hay ahora no cambia. */
+    fun traerCopia(vista: Copias.Vista, elegidos: Set<String>) = enDisco({ Drive.traerCopia(getApplication(), it, vista, elegidos) }) {
+        aviso = textoDeTraida(it)
+        enPapelera = false
+        carpeta = it.carpetaId
         Drive.programar(getApplication())
     }
 

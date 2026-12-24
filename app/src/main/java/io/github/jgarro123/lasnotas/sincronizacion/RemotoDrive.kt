@@ -120,7 +120,7 @@ class RemotoDrive(
                 .put("id", id)
                 .put("name", nombre)
                 .put("mimeType", tipo(ruta))
-                .put("parents", JSONArray().put(carpeta(if (ruta.startsWith("pdf/")) PDF else DATOS)))
+                .put("parents", JSONArray().put(carpeta(carpetaDe(ruta))))
                 .put("appProperties", JSONObject().put(PROPIEDAD, ruta))
             try {
                 subir("POST", "", ficha)
@@ -137,6 +137,13 @@ class RemotoDrive(
         return ArchivoRemoto(id, ruta, huella)
     }
 
+    private fun carpetaDe(ruta: String) = when {
+        ruta.startsWith("pdf/") -> PDF
+        ruta.startsWith(RutasCopia.CONTENIDO) -> CONTENIDO
+        ruta.startsWith(RutasCopia.PREFIJO) -> COPIAS
+        else -> DATOS
+    }
+
     private fun carpeta(clave: String): String = carpetas.getOrPut(clave) {
         val id = reservarIds(1).single()
         val ficha = JSONObject()
@@ -144,7 +151,7 @@ class RemotoDrive(
             .put("name", NOMBRES.getValue(clave))
             .put("mimeType", "application/vnd.google-apps.folder")
             .put("appProperties", JSONObject().put(PROPIEDAD, clave))
-        if (clave != RAIZ) ficha.put("parents", JSONArray().put(carpeta(RAIZ)))
+        if (clave != RAIZ) ficha.put("parents", JSONArray().put(carpeta(if (clave == CONTENIDO) COPIAS else RAIZ)))
         try {
             pedir("POST", "$API/files?fields=id", JSON, ficha.toString().toByteArray())
         } catch (e: Rechazo) {
@@ -247,7 +254,9 @@ class RemotoDrive(
         const val RAIZ = "carpeta:raiz"
         const val DATOS = "carpeta:datos"
         const val PDF = "carpeta:pdf"
-        val NOMBRES = mapOf(RAIZ to "Las notas", DATOS to "datos", PDF to "PDF")
+        const val COPIAS = "carpeta:copias"
+        const val CONTENIDO = "carpeta:copias/contenido"
+        val NOMBRES = mapOf(RAIZ to "Las notas", DATOS to "datos", PDF to "PDF", COPIAS to "copias", CONTENIDO to "contenido")
     }
 }
 
