@@ -117,10 +117,39 @@ class FiltroLapizTest {
 
     @Test fun conLaGarantiaNiElBotonNiLaPuntaBorran() {
         for (boton in BotonLapiz.entries) for (senal in Senal.entries) for (elegida in Herramienta.entries) {
-            val usada = Ajustes(boton = boton, botonNoBorra = true).herramientaCon(senal, elegida)
+            val usada = Ajustes(boton = boton, segundoBoton = boton, botonNoBorra = true).herramientaCon(senal, elegida)
             assertEquals("$boton $senal $elegida", elegida == Herramienta.BORRADOR && usada == elegida, usada == Herramienta.BORRADOR)
         }
         assertEquals("el lazo sigue", Herramienta.LAZO, Ajustes(BotonLapiz.LAZO, botonNoBorra = true).herramientaCon(Senal.BOTON, Herramienta.LAPIZ))
+    }
+
+    @Test fun elSegundoBotonPasaPorElMismoFiltro() {
+        val con = Ajustes(segundoBoton = BotonLapiz.BORRADOR)
+        var t = flotar(Senal.NADA, 1000, 400)
+        assertEquals("aparece justo al tocar", Herramienta.LAPIZ, usada(Senal.SEGUNDO, t + 8, con))
+        t = flotar(Senal.SEGUNDO, t + 8, 48)
+        assertEquals(Herramienta.BORRADOR, usada(Senal.SEGUNDO, t + 8, con))
+        assertEquals("sin él, nunca", Herramienta.LAPIZ, usada(Senal.NADA, t + 8, con))
+    }
+
+    @Test fun conElBotonQueBorraPulsadoSiempreSeBorra() {
+        for (primero in BotonLapiz.DEL_PRIMERO) for (segundo in BotonLapiz.entries) {
+            val con = Ajustes(boton = primero, segundoBoton = segundo)
+            fun borra(uno: Boolean, dos: Boolean) = con.herramientaCon(con.senalDe(false, uno, dos), Herramienta.LAPIZ) == Herramienta.BORRADOR
+            val nombre = "$primero $segundo"
+            assertFalse(nombre, borra(uno = false, dos = false))
+            assertEquals(nombre, primero == BotonLapiz.BORRADOR, borra(uno = true, dos = false))
+            assertEquals(nombre, segundo == BotonLapiz.BORRADOR, borra(uno = false, dos = true))
+            assertEquals(nombre, primero == BotonLapiz.BORRADOR || segundo == BotonLapiz.BORRADOR, borra(uno = true, dos = true))
+        }
+    }
+
+    @Test fun elSegundoSinUsoNoEstorbaAlPrimero() {
+        for (segundo in listOf(BotonLapiz.NADA, BotonLapiz.DESHACER)) {
+            val con = Ajustes(segundoBoton = segundo)
+            assertEquals(Senal.NADA, con.senalDe(punta = false, boton = false, segundo = true))
+            assertEquals(Senal.BOTON, con.senalDe(punta = false, boton = true, segundo = true))
+        }
     }
 
     @Test fun elBotonPuedeNoHacerNada() {
@@ -149,8 +178,10 @@ class FiltroLapizTest {
         assertTrue("apareció justo al tocar" in registro.anotar(Senal.BOTON, Duda.BREVE).titulo())
         assertTrue("no avisó antes" in registro.anotar(Senal.PUNTA, Duda.SIN_VUELO).titulo())
         assertTrue("el botón no borre" in registro.anotar(Senal.PUNTA).titulo())
-        assertEquals("Escribió", registro.anotar(Senal.NADA).titulo())
-        assertFalse(registro.anotar(Senal.NADA).quisoBorrar)
+        assertEquals("Borró por el segundo botón del lápiz", registro.anotar(Senal.SEGUNDO, usada = Herramienta.BORRADOR).titulo())
+        val normal = registro.anotar(Senal.NADA).also { it.ajuste = BotonLapiz.NADA }
+        assertEquals("Escribió", normal.titulo())
+        assertFalse(normal.quisoBorrar)
     }
 
     @Test fun elRegistroReutilizaSusSitios() {

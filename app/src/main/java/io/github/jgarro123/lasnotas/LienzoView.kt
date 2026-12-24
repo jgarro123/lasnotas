@@ -69,6 +69,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private var trazo: InProgressStrokeId? = null
 
     private val filtro = FiltroLapiz()
+    private val pulsacion = PulsacionLapiz()
 
     /** La señal del lápiz que se creyó en este toque. */
     private var creida = Senal.NADA
@@ -566,7 +567,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         escribeElLapiz = esLapiz
         // Recibe cada punto en cuanto llega, sin esperar al siguiente fotograma.
         requestUnbufferedDispatch(evento)
-        borraElBoton = creida == Senal.BOTON && usada == Herramienta.BORRADOR && pagina.herramienta != Herramienta.BORRADOR
+        borraElBoton = (creida == Senal.BOTON || creida == Senal.SEGUNDO) && usada == Herramienta.BORRADOR && pagina.herramienta != Herramienta.BORRADOR
         botonSueltoDesde = 0
         enUso = utensilios[usada]
         val utensilio = enUso
@@ -606,9 +607,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         return true
     }
 
-    private fun senalDe(evento: MotionEvent, i: Int) = Senal.de(
+    private fun senalDe(evento: MotionEvent, i: Int) = pagina.ajustes.senalDe(
         punta = evento.getToolType(i) == MotionEvent.TOOL_TYPE_ERASER,
-        boton = botonPulsado(evento),
+        boton = evento.buttonState and PRIMER_BOTON != 0,
+        segundo = evento.buttonState and SEGUNDO_BOTON != 0,
     )
 
     /** Una vez por toque: con cada punto no se anota nada. */
@@ -625,7 +627,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             it.cambiosAntes = filtro.cambios
             it.elegida = pagina.herramienta
             it.usada = usada
-            it.ajuste = pagina.ajustes.boton
+            it.ajuste = pagina.ajustes.usoDe(senal)
             it.botonNoBorra = pagina.ajustes.botonNoBorra
             it.botones = evento.buttonState
         }
@@ -644,7 +646,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
      */
     private fun seSoltoElBoton(evento: MotionEvent): Boolean {
         if (!borraElBoton) return false
-        if (botonPulsado(evento)) {
+        if (evento.buttonState and mascaraDe(creida) != 0) {
             botonSueltoDesde = 0
             return false
         }
@@ -748,11 +750,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     /** Con el botón se escribe con el pincel de antes o, desde otra herramienta, con el elegido. */
     private fun pincelPara(senal: Senal): AjustePincel {
         val actual = pagina.estuche.actual
-        val anterior = senal == Senal.BOTON && pagina.ajustes.boton == BotonLapiz.ULTIMO_PINCEL && pagina.herramienta == Herramienta.LAPIZ
+        val anterior = pagina.ajustes.usoDe(senal) == BotonLapiz.ULTIMO_PINCEL && pagina.herramienta == Herramienta.LAPIZ
         return if (anterior) pagina.pincelesUsados.antesDe(actual) else actual
     }
-
-    private fun botonPulsado(evento: MotionEvent) = evento.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0
 
     @SuppressLint("WrongConstant") // el tipo de la palma existe, pero no es público
     internal fun esPalma(evento: MotionEvent, i: Int) =
@@ -944,9 +944,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         gestos.lapiz(evento.eventTime)
         if (evento.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
             filtro.salir(evento.eventTime)
+            pulsacion.salir()
             cursor.ocultar()
             return true
         }
+        if (pagina.ajustes.segundoBoton == BotonLapiz.DESHACER &&
+            pulsacion.flotar(evento.buttonState and SEGUNDO_BOTON != 0, evento.eventTime) && pagina.puedeDeshacer
+        ) pagina.deshacer()
         val senal = senalDe(evento, 0)
         filtro.flotar(senal, evento.eventTime)
         val usada = pagina.ajustes.herramientaCon(filtro.creer(senal, evento.eventTime), pagina.herramienta)

@@ -93,6 +93,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 | **Mover la hoja con un dedo** | Con deslizamiento al soltar | Pequeño | Hecho |
 | Deshacer con dos dedos | Toque con dos dedos deshace; con tres, rehace. Cada uno se apaga en la configuración | Pequeño | Hecho |
 | Botón del lápiz a tu gusto | Borrador, lazo, último pincel o nada | Pequeño | Hecho |
+| Segundo botón del lápiz | Borrador, lazo, último pincel, deshacer o nada. Se puede elegir cuando «Probar los botones» lo detecta ([cómo](botones-lapiz.md)) | Medio | Hecho, falta probarlo |
 | Que el lápiz no borre sin querer | Solo si el botón o la punta ya venían en el aire, y se puede impedir del todo ([cómo](borradores.md#que-el-lápiz-no-borre-sin-querer)) | Medio | Hecho, falta probarlo |
 | Barra de una línea | Fija arriba y con todas las herramientas; ya no se pone a un lado | Medio | Hecho |
 | Barra flotante de favoritos | Los instrumentos guardados a un toque, sobre la hoja | Medio | Hecho |

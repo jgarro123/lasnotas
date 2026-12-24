@@ -5,12 +5,18 @@ import io.github.jgarro123.lasnotas.almacen.Papel
 import org.json.JSONException
 import org.json.JSONObject
 
-/** Qué se usa mientras se mantiene pulsado el botón del lápiz. */
+/** Qué se usa mientras se mantiene pulsado un botón del lápiz. */
 enum class BotonLapiz(val nombre: String, val herramienta: Herramienta?) {
     BORRADOR("Borrador", Herramienta.BORRADOR),
     LAZO("Lazo", Herramienta.LAZO),
     ULTIMO_PINCEL("Último pincel", Herramienta.LAPIZ),
-    NADA("Nada", null),
+    /** Una vez por pulsación, y solo para el segundo botón: ver [PulsacionLapiz]. */
+    DESHACER("Deshacer", null),
+    NADA("Nada", null);
+
+    companion object {
+        val DEL_PRIMERO = entries - DESHACER
+    }
 }
 
 /** Lo que hace un toque breve con varios dedos. Hoy solo se enciende o se apaga; se guarda así para poder elegirlo. */
@@ -19,8 +25,11 @@ enum class AccionToque { NADA, DESHACER, REHACER }
 /** Cómo le gusta escribir al usuario. Se conserva al cerrar la app. */
 data class Ajustes(
     val boton: BotonLapiz = BotonLapiz.BORRADOR,
+    val segundoBoton: BotonLapiz = BotonLapiz.NADA,
+    /** La prueba de botones lo detectó alguna vez: esta tablet sí avisa de él. */
+    val haySegundo: Boolean = false,
     /**
-     * Ni el botón ni la punta borran: solo el borrador elegido en la barra. En la 0.16.0 se guardaba como
+     * Ni los botones ni la punta borran: solo el borrador elegido en la barra. En la 0.16.0 se guardaba como
      * «lapizNoBorra», con un nombre que se entendía al revés: aquello no se lee, y el botón vuelve a borrar.
      */
     val botonNoBorra: Boolean = false,
@@ -35,6 +44,8 @@ data class Ajustes(
 ) {
     fun aTexto(): String = JSONObject()
         .put("boton", boton.name)
+        .put("segundoBoton", segundoBoton.name)
+        .put("haySegundo", haySegundo)
         .put("botonNoBorra", botonNoBorra)
         .put("zoomFijo", zoomFijo)
         .put("dosDedos", dosDedos.name)
@@ -54,7 +65,9 @@ data class Ajustes(
             }
             val base = Ajustes()
             return Ajustes(
-                boton = BotonLapiz.entries.find { it.name == json.optString("boton") } ?: base.boton,
+                boton = BotonLapiz.DEL_PRIMERO.find { it.name == json.optString("boton") } ?: base.boton,
+                segundoBoton = BotonLapiz.entries.find { it.name == json.optString("segundoBoton") } ?: base.segundoBoton,
+                haySegundo = json.optBoolean("haySegundo", base.haySegundo),
                 botonNoBorra = json.optBoolean("botonNoBorra", base.botonNoBorra),
                 zoomFijo = json.optBoolean("zoomFijo", base.zoomFijo),
                 dosDedos = json.accion("dosDedos", base.dosDedos),

@@ -9,6 +9,7 @@ HSPLio/github/jgarro123/lasnotas/CursorLapiz**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/MedidorLapiz**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/Gestos**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/FiltroLapiz**;->**(**)**
+HSPLio/github/jgarro123/lasnotas/PulsacionLapiz**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/RegistroLapiz**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/Pagina**;->**(**)**
 HSPLio/github/jgarro123/lasnotas/Trazo**;->**(**)**

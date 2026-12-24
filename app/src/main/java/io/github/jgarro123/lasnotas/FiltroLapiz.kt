@@ -2,12 +2,28 @@ package io.github.jgarro123.lasnotas
 
 /** Lo que dice el lápiz de sí mismo, además de dónde está. */
 enum class Senal(val nombre: String) {
-    NADA("nada"), BOTON("botón pulsado"), PUNTA("punta de borrador");
+    NADA("nada"), BOTON("botón pulsado"), SEGUNDO("segundo botón pulsado"), PUNTA("punta de borrador")
+}
 
-    companion object {
-        /** Algunos lápices avisan de su botón como si fuera la punta: no se distinguen, y valen igual. */
-        fun de(punta: Boolean, boton: Boolean) = if (punta) PUNTA else if (boton) BOTON else NADA
-    }
+/**
+ * Lo que dice el lápiz, según lo que hace cada botón. Algunos avisan de uno como si fuera la punta: no se
+ * distinguen, y valen igual. El segundo solo cuenta si hay algo que usar mientras se mantiene; con los dos
+ * pulsados manda el primero, salvo que el que borra sea el segundo: con ese pulsado, siempre se borra.
+ */
+fun Ajustes.senalDe(punta: Boolean, boton: Boolean, segundo: Boolean): Senal = when {
+    punta -> Senal.PUNTA
+    segundo && segundoBoton.herramienta != null && (!boton || borraSoloElSegundo) -> Senal.SEGUNDO
+    boton -> Senal.BOTON
+    else -> Senal.NADA
+}
+
+private val Ajustes.borraSoloElSegundo get() = segundoBoton == BotonLapiz.BORRADOR && boton != BotonLapiz.BORRADOR
+
+/** Lo que se eligió para el botón de esa señal. */
+fun Ajustes.usoDe(senal: Senal): BotonLapiz = when (senal) {
+    Senal.BOTON -> boton
+    Senal.SEGUNDO -> segundoBoton
+    Senal.NADA, Senal.PUNTA -> BotonLapiz.NADA
 }
 
 /** Por qué no se hizo caso a la señal del lápiz. */
@@ -110,11 +126,7 @@ class FiltroLapiz {
 
 /** Con qué se usa un toque del lápiz, una vez creída su señal. [elegida]: la herramienta de la barra. */
 fun Ajustes.herramientaCon(senal: Senal, elegida: Herramienta): Herramienta {
-    val pedida = when (senal) {
-        Senal.NADA -> null
-        Senal.PUNTA -> Herramienta.BORRADOR
-        Senal.BOTON -> boton.herramienta
-    }
+    val pedida = if (senal == Senal.PUNTA) Herramienta.BORRADOR else usoDe(senal).herramienta
     return if (pedida == null || pedida == Herramienta.BORRADOR && botonNoBorra) elegida else pedida
 }
 
@@ -141,6 +153,8 @@ class RegistroLapiz(capacidad: Int = 40) {
 
         var elegida = Herramienta.LAPIZ
         var usada = Herramienta.LAPIZ
+
+        /** Lo que tiene elegido el botón que estaba pulsado. */
         var ajuste = BotonLapiz.NADA
         var botonNoBorra = false
 
@@ -153,7 +167,7 @@ class RegistroLapiz(capacidad: Int = 40) {
         var soltoElBoton = false
 
         val borro get() = usada == Herramienta.BORRADOR
-        val quisoBorrar get() = usada == Herramienta.BORRADOR || senal == Senal.PUNTA || senal == Senal.BOTON && ajuste == BotonLapiz.BORRADOR
+        val quisoBorrar get() = usada == Herramienta.BORRADOR || senal == Senal.PUNTA || ajuste == BotonLapiz.BORRADOR
     }
 
     private val toques = Array(capacidad) { Toque() }
@@ -193,18 +207,20 @@ fun RegistroLapiz.Toque.titulo(): String {
         Herramienta.LAZO -> "Usó el lazo"
         Herramienta.OBJETOS -> "Usó imágenes y texto"
     }
-    if (usada != elegida || usada == Herramienta.LAPIZ && senal == Senal.BOTON && duda == Duda.NINGUNA && ajuste == BotonLapiz.ULTIMO_PINCEL) {
-        return "$hizo por ${if (senal == Senal.PUNTA) "la punta de borrador" else "el botón"} del lápiz"
+    if (usada != elegida || usada == Herramienta.LAPIZ && duda == Duda.NINGUNA && ajuste == BotonLapiz.ULTIMO_PINCEL) {
+        return "$hizo por ${if (senal == Senal.PUNTA) "la punta de borrador" else botonDe(senal)} del lápiz"
     }
     if (borro) return "$hizo porque el borrador estaba elegido"
     if (!quisoBorrar) return hizo
-    val aviso = if (senal == Senal.PUNTA) "la punta" else "el botón"
+    val aviso = if (senal == Senal.PUNTA) "la punta" else botonDe(senal)
     return when {
         duda == Duda.SIN_VUELO -> "$hizo. Se ignoró $aviso: el lápiz no avisó antes de tocar"
         duda == Duda.BREVE -> "$hizo. Se ignoró $aviso: apareció justo al tocar"
         else -> "$hizo. Se ignoró $aviso: tienes puesto que el botón no borre"
     }
 }
+
+private fun botonDe(senal: Senal) = if (senal == Senal.SEGUNDO) "el segundo botón" else "el botón"
 
 fun RegistroLapiz.Toque.detalle(): String = buildList {
     if (conDedo) add("Fue con el dedo")
