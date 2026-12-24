@@ -323,7 +323,7 @@ class Pagina : ViewModel() {
     }
 
     /** [en]: la hoja donde se escribió, que puede no ser ya la abierta. */
-    fun agregar(nuevos: List<Trazo>, en: Hoja<Trazo>?) = cambiar(en) { agregar(nuevos) }
+    fun agregar(nuevos: List<Trazo>, en: Hoja<Trazo>?, traslado: Traslado<Trazo>? = null) = cambiar(en) { agregar(nuevos, traslado) }
     fun borrar(quitar: Set<Trazo>) = cambiar { borrar(quitar) }
     fun vaciar() = borrar(trazos.toSet())
 
@@ -331,13 +331,30 @@ class Pagina : ViewModel() {
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }
     fun anotarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { anotarMargen(antes, despues) }
     fun olvidarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { olvidarMargen(antes, despues) }
+    /** Pasan de una hoja cargada a otra en un solo paso de deshacer. */
+    fun trasladar(t: Traslado<Trazo>) {
+        val origen = cargadas[t.origen] ?: return
+        val destino = cargadas[t.destino] ?: return
+        cambiar(origen) { pasarTrazos(t, origen, destino) }
+        alCambiar?.invoke(destino)
+    }
+
+    /** Las que no se pueden soltar: en ellas está la otra mitad de algo que aún se puede deshacer. */
+    val sujetas: Set<String> get() = cargadas.values.flatMapTo(HashSet()) { it.parejas } + listOfNotNull(seleccion.hojaDelCorte)
+
+    private fun volverPaso(atras: Boolean) {
+        var otra: Hoja<Trazo>? = null
+        cambiar { otra = volver(atras) { cargadas[it] } }
+        otra?.let { alCambiar?.invoke(it) }
+    }
+
     fun deshacer() {
-        cambiar { deshacer() }
+        volverPaso(atras = true)
         seleccion.noEsperar() // pudo volver lo cortado: un toque no debe pegarlo otra vez
     }
 
     fun rehacer() {
-        cambiar { rehacer() }
+        volverPaso(atras = false)
         seleccion.noEsperar()
     }
 

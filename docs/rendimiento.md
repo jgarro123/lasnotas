@@ -44,6 +44,9 @@ Las hojas van una debajo de otra (`Tira`), y cada una tiene su capa (`CapaHoja`)
 
 **Sin medir en la tablet.** Hay que comparar con la 0.11.0: retraso con dos hojas llenas a la vista, primer trazo al pasar de una a otra y memoria en un PDF largo. Al bajar deprisa hacia una hoja muy llena puede haber un tirón la primera vez que aparece.
 
+- **Al arrastrar algo con el lazo hasta el borde**, las hojas se mueven en cada fotograma, como con el dedo. Solo ocurre si la herramienta lleva algo (`Utensilio.lleva`): con la tinta no se mira ni una vez.
+- **Una hoja con la otra mitad de un traslado** sigue cargada mientras se pueda deshacer, sin capa ni imágenes: solo ocupan memoria sus trazos.
+
 ### Las hojas muy llenas
 
 - **Lo que queda fuera de la pantalla se salta por bloques** de 100 trazos: cada uno lleva su caja (`cajaDe`), y Android descarta el que no la tiene a la vista. La app los entrega siempre todos, así que no puede faltar tinta por ir atrasada al arrastrar o ampliar. Si de un trazo no se sabe dónde acaba, su bloque se dibuja siempre.

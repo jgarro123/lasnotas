@@ -36,10 +36,16 @@ class Seleccion(private val pagina: Pagina) {
     private class Copia(val trazos: List<Trazo>, val recuadro: Recuadro, val anchoHoja: Float) {
         /** Cuántas hay ya en cada hoja. */
         val veces = HashMap<String, Int>()
+
+        /** Si se cortó, de qué hoja y en qué paso. Pegarlo en otra completa el traslado; las veces siguientes son copias. */
+        var corte: Pair<Hoja<Trazo>, Paso<Trazo>>? = null
     }
 
     private var copia by mutableStateOf<Copia?>(null)
     val hayCopia get() = copia != null
+
+    /** No se suelta: al pegar en otra, «Deshacer» debe poder devolverlo. */
+    val hojaDelCorte get() = copia?.corte?.first?.paginaId
 
     /** Se acaba de copiar o cortar: el siguiente toque dice dónde se pega. Solo uno, para no pegar sin querer. */
     var esperandoSitio by mutableStateOf(false)
@@ -94,6 +100,7 @@ class Seleccion(private val pagina: Pagina) {
     fun cortar() {
         if (!copiar(quedan = 0)) return
         borrar()
+        copia?.corte = pagina.hoja?.let { hoja -> hoja.ultimoPaso?.let { hoja to it } }
         esperarSitio()
     }
 
@@ -125,7 +132,12 @@ class Seleccion(private val pagina: Pagina) {
         val hoja = pagina.hoja ?: return
         val vez = copia.veces[hoja.paginaId] ?: 0
         copia.veces[hoja.paginaId] = vez + 1
-        agregar(copia.trazos, copia.recuadro, donde(copia.recuadro.enOtraHoja(copia.anchoHoja, hoja.ancho), hoja, vez))
+        agregar(copia.trazos, copia.recuadro, donde(copia.recuadro.enOtraHoja(copia.anchoHoja, hoja.ancho), hoja, vez)) { puestos ->
+            val (origen, paso) = copia.corte ?: return@agregar null
+            copia.corte = null
+            if (origen === hoja || pagina.cargadas[origen.paginaId] !== origen) return@agregar null
+            Traslado(origen.paginaId, copia.trazos, hoja.paginaId, puestos).takeIf { origen.enlazar(paso, it) }
+        }
     }
 
     fun duplicar() {
@@ -135,14 +147,32 @@ class Seleccion(private val pagina: Pagina) {
         agregar(trazos, actual, actual.paraCopia(hoja.zona, hoja.zona, vez = 1))
     }
 
-    private fun agregar(modelos: List<Trazo>, de: Recuadro, a: Recuadro) {
+    /** Lo lleva a otra hoja cargada, que pasa a ser la activa. [a]: donde queda, contado en ella. */
+    fun trasladar(a: Recuadro, destino: Hoja<Trazo>) {
+        terminar()
+        val origen = pagina.hoja ?: return
+        val viejos = trazos
+        val t = Transformacion(recuadro ?: return, a)
+        encargar({ viejos.map { it.retocado { datos -> datos.transformado(t) } } }) { nuevos ->
+            // Si alguno no se pudo rehacer, se queda donde estaba.
+            val pasan = viejos.zip(nuevos).filter { it.second != null }
+            val puestos = pasan.mapNotNull { it.second }
+            if (puestos.isEmpty() || pagina.cargadas[destino.paginaId] !== destino) return@encargar poner(viejos.toList(), recuadro)
+            pagina.trasladar(Traslado(origen.paginaId, pasan.map { it.first }, destino.paginaId, puestos))
+            pagina.activar(destino)
+            poner(puestos, a)
+        }
+    }
+
+    /** [traslado]: si con esto se completa uno. */
+    private fun agregar(modelos: List<Trazo>, de: Recuadro, a: Recuadro, traslado: (List<Trazo>) -> Traslado<Trazo>? = { null }) {
         val t = Transformacion(de, a)
         val ahora = Instant.now().toString()
         encargar({ modelos.map { it.retocado { datos -> datos.transformado(t).conCambios(creadoEn = ahora) } } }) { nuevos ->
             val puestos = nuevos.filterNotNull()
             if (puestos.isEmpty()) return@encargar
             poner(puestos, a)
-            pagina.agregar(puestos, pagina.hoja)
+            pagina.agregar(puestos, pagina.hoja, traslado(puestos))
         }
     }
 

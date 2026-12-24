@@ -49,6 +49,8 @@ Para reconocer escritura y formas existe ML Kit de Google: funciona sin internet
 ### Cómo funciona el lazo
 
 - **Qué selecciona:** un trazo entra si al menos la mitad de su longitud queda dentro (`Cerco.kt`). El lazo se cierra solo. Un toque fuera quita la selección; tocar encima no la mueve.
+- **Arrastrar a otra hoja:** lo seleccionado pasa por encima del borde y queda en la hoja donde cae su centro, entero dentro. Cerca del borde de la pantalla las hojas se desplazan, hasta donde hay hojas listas: para ir más lejos se suelta y se vuelve a coger. Si la de destino no está lista, no sale de la suya.
+- **Entre dos hojas** hay un paso en cada historial, enlazados (`Traslado.kt`): deshacer o rehacer en una pone de acuerdo a la otra, también con lo cortado y pegado. Mientras se pueda deshacer, ninguna de las dos se suelta de la memoria. En el disco primero se escribe la de destino; si falla, la de origen no borra nada.
 - **Al arrastrar** se mueve un dibujo grabado una sola vez. Los trazos se rehacen al soltar, desde sus puntos originales y en otro hilo (`Seleccion.kt`). Cualquier otro cambio de la página espera a que estén, así que «Deshacer» siempre revierte lo último.
 - **El tamaño** cambia sin deformar, y el grosor con él. Se guarda el grosor exacto, pero cada pincel dibuja dentro de sus límites: algo muy ampliado puede verse más fino de lo esperado.
 - **Al girar** no gira la punta de los pinceles con ángulo fijo, como el resaltador: el trazo puede cambiar un poco de ancho.

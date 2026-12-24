@@ -14,6 +14,7 @@ import kotlin.math.hypot
 /**
  * Rodea trazos para seleccionarlos. Lo seleccionado se mueve arrastrándolo, cambia de tamaño por las
  * esquinas y gira con el control de fuera. Un toque fuera lo suelta.
+ * Arrastrándolo también se lleva a otra hoja.
  * Tras copiar o cortar, un toque dice dónde se pega.
  */
 class Lazo(private val mesa: Mesa) : Utensilio {
@@ -28,8 +29,17 @@ class Lazo(private val mesa: Mesa) : Utensilio {
      */
     private inner class Vuelo(val trazos: List<Trazo>, val ladoGiro: Control, var marco: Recuadro) {
         val conjunto = trazos.toHashSet()
+        private val inicial = marco
         var cambio = Transformacion(marco, marco)
-        val matriz = Matrix()
+            private set
+        private val matriz = Matrix()
+
+        fun llevar(nuevo: Recuadro) {
+            marco = nuevo
+            cambio = Transformacion(inicial, nuevo)
+            matriz.setValues(cambio.valores())
+        }
+
         private val aPantalla = Matrix().apply { setScale(escala, escala) }
         private val nodo = RenderNode("seleccion").apply {
             clipToBounds = false
@@ -101,7 +111,9 @@ class Lazo(private val mesa: Mesa) : Utensilio {
     override fun agarra(x: Float, y: Float) = controlEn(x, y) != null
 
     override fun bajar(x: Float, y: Float) {
+        val antes = mesa.pagina.hoja
         seleccion.terminar()
+        if (mesa.pagina.hoja !== antes) return // lo que se llevaba acaba de llegar a otra hoja, y este toque se contó en la de antes
         val marco = seleccion.recuadro?.let(::marcoDe)
         val control = controlEn(x, y)
         if (marco != null && control != null) agarre = Agarre(control, marco, x, y)
@@ -122,24 +134,35 @@ class Lazo(private val mesa: Mesa) : Utensilio {
             actual = Vuelo(seleccion.trazos, ladoGiro(desde.marco), desde.marco).also { vuelo = it }
             mesa.redibujarTrazos()
         }
-        var marco = desde.marco.arrastrado(desde.control, desde.x, desde.y, x, y, MINIMO * dp)
-        val hoja = mesa.pagina.hoja
-        if (desde.control == Control.DENTRO && hoja != null) {
-            // Nada se puede dejar fuera de la hoja, donde no se volvería a encontrar.
-            marco = hoja.zona.retener(marco)
-        }
-        actual.marco = marco
-        actual.cambio = Transformacion(desde.marco, marco)
-        actual.matriz.setValues(actual.cambio.valores())
+        // Puede salirse de la hoja: al soltar se ve en cuál queda.
+        actual.llevar(desde.marco.arrastrado(desde.control, desde.x, desde.y, x, y, MINIMO * dp))
         mesa.redibujar()
+    }
+
+    override val lleva get() = agarre?.control == Control.DENTRO && vuelo != null
+
+    /** Queda en la hoja donde cae su centro o, entre dos, en la más cercana. Si no está lista, no sale de la suya. */
+    private fun soltar(movido: Vuelo) {
+        val hoja = mesa.pagina.hoja ?: return
+        val recuadro = movido.cambio.de(seleccion.recuadro ?: return)
+        val (destino, punto) = mesa.lugarDe(Punto(recuadro.centroX, recuadro.centroY))
+        if (destino == null || destino === hoja) {
+            // Nada se puede dejar fuera de la hoja, donde no se volvería a encontrar.
+            movido.llevar(hoja.zona.retener(movido.marco))
+            seleccion.transformar(movido.cambio)
+        } else {
+            seleccion.trasladar(recuadro.enOtraHoja(hoja.ancho, destino.ancho).paraCopiaEn(punto, destino.zona), destino)
+        }
     }
 
     override fun levantar() {
         val rodeado = camino
         val movido = if (agarre != null) vuelo else null
+        val cambiaDeSitio = lleva
         camino = null
         agarre = null
         when {
+            movido != null && cambiaDeSitio -> soltar(movido)
             movido != null -> seleccion.transformar(movido.cambio)
             rodeado == null -> Unit
             rodeado.esToque -> if (seleccion.esperandoSitio) seleccion.pegarEn(rodeado.inicio) else seleccion.quitar()
