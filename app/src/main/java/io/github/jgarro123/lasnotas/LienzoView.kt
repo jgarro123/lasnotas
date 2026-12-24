@@ -103,6 +103,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
                     hasta.x.coerceIn(zona.izquierda, zona.derecha), hasta.y.coerceIn(zona.arriba, zona.abajo),
                 )
             }
+        override val masVisible: Hoja<Trazo>?
+            get() = if (sitio.indice < 0) null else sitio.visibles.sortedByDescending(sitio::seVe)
+                .firstNotNullOfOrNull { this@LienzoView.pagina.cargadas[sitio.tira.hojas[it].id] }
         override val tocaUnDedo get() = puntero != NINGUNO && !escribeElLapiz
         override fun redibujar() = this@LienzoView.invalidate()
         override fun redibujarTrazos() {
@@ -725,6 +728,16 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         invalidate()
     }
 
+    /** Tras copiar o cortar, también un dedo dice dónde se pega. Devuelve si el toque era para eso. */
+    private fun pegarEn(x: Float, y: Float): Boolean {
+        if (!pagina.seleccion.esperandoSitio) return false
+        if (gestos.lapizCerca(SystemClock.uptimeMillis(), CALMA_ENLACE)) return true // pudo ser la mano
+        val (i, punto) = sitio.hojaEn(x, y) ?: return true
+        pagina.activar(pagina.cargadas[sitio.tira.hojas[i].id] ?: return true)
+        pagina.seleccion.pegarEn(punto)
+        return true
+    }
+
     private fun soltarElegido() {
         if (pagina.objetoElegido == null) return
         pagina.objetoElegido = null
@@ -1036,6 +1049,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
 
         override fun toqueDeUno(x: Float, y: Float) {
+            if (!frenaba && pegarEn(x, y)) return
             if (!frenaba) elegirEn(x, y)
         }
 

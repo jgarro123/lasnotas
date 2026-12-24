@@ -100,6 +100,42 @@ class RetoquesTest {
         assertEquals(Recuadro(600f, 1000f, 100f, 100f, 0.5f), n)
     }
 
+    @Test fun sePegaDondeSeTocaSinSalirseDeLaHoja() {
+        assertEquals(r.copy(centroX = 400f, centroY = 900f), r.paraCopiaEn(Punto(400f, 900f), hoja))
+        // Cerca del borde, o en la mesa, lo más cerca que quepa.
+        assertEquals(r.copy(centroX = 950f, centroY = 50f), r.paraCopiaEn(Punto(1200f, 3f), hoja))
+        // Una hoja ampliada por la izquierda y por arriba no empieza en 0,0.
+        val ampliada = Limites(-500f, -300f, 1000f, 1414f)
+        assertEquals(r.copy(centroX = -450f, centroY = -250f), r.paraCopiaEn(Punto(-490f, -290f), ampliada))
+        val girado = Recuadro(0f, 0f, 200f, 100f, (PI / 2).toFloat()).paraCopiaEn(Punto(0f, 0f), hoja).limites()
+        assertEquals(0f, girado.izquierda, 0.01f)
+        assertEquals(0f, girado.arriba, 0.01f)
+        assertEquals(100f, girado.derecha, 0.01f)
+    }
+
+    @Test fun loQueNoCabeSeReduceTambienAlTocar() {
+        val n = Recuadro.entre(0f, 0f, 2000f, 1000f).paraCopiaEn(Punto(10f, 10f), hoja)
+        assertEquals(1000f, n.ancho, 0.01f)
+        assertEquals(500f, n.centroX, 0.01f)
+        assertEquals(250f, n.centroY, 0.01f)
+    }
+
+    @Test fun enUnaHojaDeOtroAnchoSeVeDelMismoTamano() {
+        assertEquals(Recuadro(300f, 300f, 200f, 200f, 0.3f), r.copy(giro = 0.3f).enOtraHoja(1000f, 2000f))
+        assertEquals(r, r.enOtraHoja(700f, 700f))
+        // Ida y vuelta: también el grosor.
+        val ida = r.enOtraHoja(1000f, 1414f)
+        val alli = pluma.transformado(Transformacion(r, ida))
+        assertEquals(3.5f, alli.transformado(Transformacion(ida, ida.enOtraHoja(1414f, 1000f))).pincel.ajuste.grosor, 0.001f)
+    }
+
+    @Test fun elBotonPegarTampocoDejaNadaFuera() {
+        val franja = Limites(0f, 1390f, 1000f, 1414f) // de la hoja solo asoma el final
+        val n = r.paraCopia(franja, hoja, vez = 0).limites()
+        assertEquals(1414f, n.abajo, 0.01f)
+        assertEquals(1314f, n.arriba, 0.01f)
+    }
+
     @Test fun loQueNoCabeEnLaHojaSeReduceSinDeformar() {
         val n = Recuadro.entre(0f, 0f, 1400f, 700f).paraCopia(hoja, hoja, vez = 0)
         assertEquals(1000f, n.ancho, 0.01f)

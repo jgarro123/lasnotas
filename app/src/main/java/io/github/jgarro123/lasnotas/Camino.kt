@@ -12,6 +12,8 @@ class Camino(x: Float, y: Float) {
     private val ys = arrayListOf(y)
     private val linea = Path().apply { moveTo(x, y) }
 
+    val inicio get() = Punto(xs[0], ys[0])
+
     /** Aún no se ha separado de donde empezó: no rodea nada. */
     var esToque = true
         private set

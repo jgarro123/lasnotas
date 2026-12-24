@@ -16,6 +16,9 @@ interface Mesa {
     /** La parte de la hoja que se ve en la pantalla. */
     val visible: Limites get() = pagina.hoja?.zona ?: Limites(0f, 0f, ANCHO_PAGINA, ALTO_PAGINA)
 
+    /** La hoja lista de la que más se ve. */
+    val masVisible: Hoja<Trazo>? get() = pagina.hoja
+
     /** Vuelve a dibujar lo que pinta la herramienta. */
     fun redibujar()
 

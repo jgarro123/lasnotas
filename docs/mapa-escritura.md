@@ -52,7 +52,9 @@ Para reconocer escritura y formas existe ML Kit de Google: funciona sin internet
 - **Al arrastrar** se mueve un dibujo grabado una sola vez. Los trazos se rehacen al soltar, desde sus puntos originales y en otro hilo (`Seleccion.kt`). Cualquier otro cambio de la página espera a que estén, así que «Deshacer» siempre revierte lo último.
 - **El tamaño** cambia sin deformar, y el grosor con él. Se guarda el grosor exacto, pero cada pincel dibuja dentro de sus límites: algo muy ampliado puede verse más fino de lo esperado.
 - **Al girar** no gira la punta de los pinceles con ángulo fijo, como el resaltador: el trazo puede cambiar un poco de ancho.
-- **Lo copiado** dura mientras la app siga abierta. Se pega en el mismo sitio si está a la vista y, si no, en el centro de lo que se ve.
+- **Lo copiado** dura mientras la app siga abierta. Al copiar o cortar se suelta la selección y aparece «Toca donde quieras pegar»: **un** toque, con el lápiz o con un dedo, lo pega ahí, en cualquier hoja. Deja de esperar al pegar, rodear otra cosa, deshacer, cambiar de herramienta o tocar la X.
+- **El botón «Pegar»** va a la hoja que más se ve: al mismo sitio si está a la vista y, si no, al centro de lo que se ve.
+- **Lo pegado** queda entero dentro de la hoja y se ve del mismo tamaño aunque la hoja sea de otro ancho.
 - `Recuadro.kt` es solo geometría y sirve también para imágenes y textos.
 
 ### Cómo funciona enderezar
