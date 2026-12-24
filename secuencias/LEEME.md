@@ -24,7 +24,7 @@ El repositorio es público: antes de incluir un dibujo hay que saber que se pued
 
 ## La biblioteca
 
-`biblioteca/<nombre>/` guarda cada animación en su tamaño original, con `animacion.json`: título, de dónde salió, imágenes por segundo y cuál es la quieta. Se ven todas en `docs/diseno/biblioteca.html`, que las lee de esa carpeta: se abre en el navegador y desde el repositorio, no suelta.
+`biblioteca/<nombre>/` guarda cada animación en su tamaño original, con `animacion.json`: título, de dónde salió, imágenes por segundo, cuál es la quieta y, si empieza casi vacía, en cuál ya se ve algo (`entrada`). Se ven todas en `docs/diseno/biblioteca.html`, que las lee de esa carpeta: se abre en el navegador y desde el repositorio, no suelta.
 
 **Meter una nueva.** Las imágenes van en el orden en que se ven, aunque vengan ampliadas y con márgenes:
 
@@ -90,7 +90,14 @@ Secuencia("franja", Modifier.fillMaxWidth())
 Secuencia("entrada", Modifier.fillMaxSize(), alTerminar = { entrada = false })
 ```
 
-Las que se turnan en un sitio: `Secuencias("inicio", Modifier.fillMaxWidth())`. Solo está en Android: en la web se consigue cambiando `src` cuando llega `terminada`.
+Las que se turnan en un sitio:
+
+```kotlin
+val franja = recordarSecuencias("inicio") // null si no hay ninguna
+if (franja != null) Secuencias(franja, Modifier.fillMaxWidth())
+```
+
+Dos `Secuencias` del mismo estado muestran la misma imagen: así una entrada en el centro pasa a su sitio sin cortes. Solo está en Android: en la web se consigue cambiando `src` cuando llega `terminada`.
 
 `activa = false` la detiene, `Ajuste.ENTERA` no recorta, `Ajuste.CABER` tampoco y la hace lo más grande posible, y `enfoque` dice qué parte se conserva.
 

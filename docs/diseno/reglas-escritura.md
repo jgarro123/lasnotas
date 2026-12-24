@@ -55,7 +55,7 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 
 ### Las animaciones del inicio
 
-- `Entrada.kt` pone dos sitios, con la pieza de `secuencias/`: «entrada», una vez al abrir, y «inicio», la franja de arriba, donde se turnan varias. Las dos ocupan 400 × 80, para que la primera suba hasta el sitio de la segunda sin cambiar de tamaño.
+- `Entrada.kt` pone la franja de arriba, con la pieza de `secuencias/`. Al abrir la app, la que toque se ve en el centro y sube a la franja sin empezar de nuevo: es la misma, vista desde dos sitios. Sube a los 2,5 segundos como tarde, y arranca en la imagen donde ya se ve algo.
 - La entrada sale solo si la app arranca desde cero y desde su icono. No sale al girar, al volver de una hoja ni desde MI lector, y se quita con un toque o si hay un aviso, un error o una versión nueva.
 - Con una hoja abierta no queda ninguna: ni temporizador ni imágenes.
 - Sin los PNG en `app/src/main/assets/secuencias`, el inicio muestra la frase grande de siempre. Un dibujo nuevo no se añade hasta saber que se puede publicar.
@@ -64,7 +64,7 @@ Con eso sale en la barra, en «Mi nube» y se puede marcar como favorita.
 - La franja mide siempre lo mismo. La animación que no cabe en 400 × 80 se ve entera y apoyada abajo, llenando el alto: con una escala entera, las orcas que soplan quedaban en la mitad en una pantalla de 2560 × 1600.
 - Las orcas que soplan (`orcas-isla`) y el salto con espuma (`orca-salto`) se hicieron con herramientas a partir de fotogramas de dos videos de orcas. Juan decidió publicarlas el 24-12-2026; no consta un permiso de quienes grabaron los videos.
 - La orca que salta la hizo Juan con Codex (OpenAI), como los pinceles, y valen las mismas condiciones. Aquí solo se redujo a su tamaño original y se igualó la altura del agua.
-- El descanso entre saltos son imágenes vacías al principio de cada una: así, al terminar la entrada, no salta dos veces seguidas.
+- El descanso entre saltos son imágenes vacías al principio de cada una. La entrada se lo salta.
 
 ## Los pinceles
 

@@ -42,9 +42,10 @@ class SecuenciasTest {
     }
 
     @Test fun elTurnoSeSaltaLasQueNoSirven() {
-        val texto = """{"ancho":400,"alto":80,"animaciones":[{"carpeta":"a"},{"carpeta":"falta"},{"carpeta":"b","entera":true}]}"""
+        val texto = """{"ancho":400,"alto":80,"animaciones":[{"carpeta":"a"},{"carpeta":"falta"},{"carpeta":"b","entera":true,"entrada":4},{"carpeta":"c","entrada":99}]}"""
         val turno = Turno.leer(texto) { if (it == "falta") null else ficha(bucle = false) }!!
-        assertEquals(listOf("a" to false, "b" to true), turno.animaciones.map { it.carpeta to it.entera })
+        assertEquals(listOf("a" to false, "b" to true, "c" to false), turno.animaciones.map { it.carpeta to it.entera })
+        assertEquals("dónde empieza, sin salirse", listOf(1, 4, 5), turno.animaciones.map { it.entrada })
         assertEquals(400 to 80, turno.ancho to turno.alto)
         assertEquals(null, Turno.leer(texto) { null })
         assertThrows(Exception::class.java) { Turno.leer("""{"ancho":0,"alto":80,"animaciones":[]}""") { ficha() } }

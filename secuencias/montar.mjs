@@ -33,6 +33,7 @@ export function paraSitio({ animacion: nombre, medida: [W, H], unaVez = false, d
   // El descanso va delante: así, tras la entrada, no salta dos veces seguidas.
   return {
     entera,
+    entrada: vacias + (a.entrada ?? 1),
     imagenes: [...Array(vacias).fill(vacia), ...hechas],
     opciones: { fps, bucle: !unaVez && !turno, quieto: unaVez ? vacias + hechas.length : vacias + a.quieta, medida: [W, H] },
   };
@@ -46,7 +47,7 @@ export function montar(app, destino = path.join(RAIZ, app.destino)) {
   const puestas = new Set();
   mkdirSync(destino, { recursive: true });
   const poner = (carpeta, s) => {
-    const { imagenes, opciones, entera } = paraSitio(s), d = mkdtempSync(path.join(tmpdir(), "montar-"));
+    const { imagenes, opciones, entera, entrada } = paraSitio(s), d = mkdtempSync(path.join(tmpdir(), "montar-"));
     try {
       imagenes.forEach((b, i) => writeFileSync(path.join(d, `${i + 1}.png`), b));
       const r = preparar(d, path.join(destino, carpeta), opciones);
@@ -54,7 +55,7 @@ export function montar(app, destino = path.join(RAIZ, app.destino)) {
       console.log(`${carpeta}: ${s.animacion}, ${r.ficha.fotogramas} imágenes, ${(r.ficha.fotogramas / r.ficha.porSegundo).toFixed(1)} segundos.`);
     } finally { rmSync(d, { recursive: true, force: true }); }
     puestas.add(carpeta);
-    return { carpeta, ...entera && { entera } };
+    return { carpeta, ...entera && { entera }, entrada };
   };
   for (const [sitio, s] of Object.entries(app.sitios)) {
     const lista = path.join(destino, `${sitio}.json`);

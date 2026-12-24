@@ -47,6 +47,12 @@ class InicioTest {
         assertEquals("1 carpeta, 2 cuadernos", resumenInicio(biblioteca(listOf(carpeta("c"), carpeta("d", borrada = true)), listOf(cuaderno("a", "c"), cuaderno("b"), cuaderno("e", "d")))))
     }
 
+    @Test fun laEntradaNoHaceEsperar() {
+        assertEquals("la larga sube a los 2,5 segundos", 2_500L, esperaParaSubir(8_400))
+        assertEquals("la corta termina al llegar", 1_983L, esperaParaSubir(2_333))
+        assertEquals(0L, esperaParaSubir(100))
+    }
+
     @Test fun laEntradaSaleUnaVezPorArranque() {
         Arranque.alCrear(limpio = true)
         assertEquals(true, Arranque.conEntrada)

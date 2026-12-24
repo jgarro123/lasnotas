@@ -110,7 +110,8 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     if (escribiendo) return
     val biblioteca = libreta.biblioteca
     val copia = avisoActual(biblioteca)
-    val entrada = entradaDelInicio(
+    val franja = franjaDelInicio(
+        enInicio = !libreta.enPapelera && biblioteca?.carpetas?.get(libreta.carpeta) == null,
         hayAviso = copia != null || Drive.copia.alerta != null || biblioteca == null && !libreta.ocupada || actualizador.nueva != null || Drive.pideRecuperar ||
             libreta.aviso != null || libreta.pregunta != null,
     )
@@ -121,7 +122,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     Surface(Modifier.fillMaxSize(), color = if (isSystemInDarkTheme()) Color.Black else Color.White, contentColor = MaterialTheme.colorScheme.onSurface) {
         when {
             biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
-            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador, entrada, copia, configurar)
+            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador, franja, copia, configurar)
             else -> Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp)) {
                 if (libreta.ocupada) Text("Abriendo tus notas…")
                 else {
@@ -133,7 +134,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
                 BuscarActualizaciones(actualizador)
             }
         }
-        if (entrada != null) EntradaInicio(entrada, if (isSystemInDarkTheme()) Color.Black else Color.White)
+        if (franja?.entrando == true) EntradaInicio(franja, if (isSystemInDarkTheme()) Color.Black else Color.White)
     }
     DialogoEncuadre(libreta)
     Avisos(libreta)
@@ -162,7 +163,7 @@ private fun Contenido(
     pagina: Pagina,
     exportacion: Exportacion,
     actualizador: Actualizador,
-    entrada: Entrada?,
+    franja: Franja?,
     copia: AvisoCopia?,
     configurar: () -> Unit,
 ) {
@@ -209,7 +210,7 @@ private fun Contenido(
                     TarjetaAlerta { verCopias = true }
                     TarjetaTrayendo()
                     if (aqui == null) {
-                        CabeceraInicio(biblioteca, medidas, actualizador, libreta.paquete, entrada, { verDrive = true }, { libreta.enPapelera = true }, configurar) {
+                        CabeceraInicio(biblioteca, medidas, actualizador, libreta.paquete, franja, { verDrive = true }, { libreta.enPapelera = true }, configurar) {
                             Pildora("Nueva carpeta", nuevaCarpeta)
                             Pildora("Nuevo cuaderno", nuevoCuaderno)
                             Pildora("Importar PDF", importar)
@@ -318,7 +319,7 @@ private fun CabeceraInicio(
     medidas: Medidas,
     actualizador: Actualizador,
     paquete: ImportacionNotas,
-    entrada: Entrada?,
+    franja: Franja?,
     verDrive: () -> Unit,
     verPapelera: () -> Unit,
     configurar: () -> Unit,
@@ -332,8 +333,8 @@ private fun CabeceraInicio(
     }
     AvisoActualizacion(actualizador)
     AvisoImportacion(paquete)
-    if (hayFranja()) {
-        FranjaInicio(entrada)
+    if (franja != null) {
+        FranjaInicio(franja)
         FlowRow(
             Modifier.fillMaxWidth().padding(top = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,

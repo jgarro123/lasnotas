@@ -6,13 +6,17 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -31,14 +35,18 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.random.Random
 
 /** Las que se turnan en un sitio, y lo que mide ese sitio. Lo escribe `montar.mjs` en `<sitio>.json`. */
 internal class Turno(override val ancho: Int, override val alto: Int, val animaciones: List<Animacion>) : Medida {
-    /** @property entera no tiene la medida del sitio: se ve completa dentro, apoyada abajo. */
-    class Animacion(val carpeta: String, val entera: Boolean, val ficha: Ficha)
+    /**
+     * @property entera no tiene la medida del sitio: se ve completa dentro, apoyada abajo.
+     * @property entrada la primera imagen en la que ya se ve algo, desde 1.
+     */
+    class Animacion(val carpeta: String, val entera: Boolean, val entrada: Int, val ficha: Ficha)
 
     companion object {
         /** Se salta las que falten o no sirvan. Null si no queda ninguna. */
@@ -50,7 +58,7 @@ internal class Turno(override val ancho: Int, override val alto: Int, val animac
             val animaciones = (0 until lista.length()).mapNotNull { i ->
                 val a = lista.getJSONObject(i)
                 val carpeta = a.getString("carpeta")
-                ficha(carpeta)?.let { Animacion(carpeta, a.optBoolean("entera"), it) }
+                ficha(carpeta)?.let { Animacion(carpeta, a.optBoolean("entera"), a.optInt("entrada", 1).coerceIn(1, it.fotogramas), it) }
             }
             if (animaciones.isEmpty()) null else Turno(ancho, alto, animaciones)
         }
@@ -88,84 +96,115 @@ private fun Turno.alAzar(contexto: Context, sitio: String) =
 
 private fun anotar(contexto: Context, sitio: String, carpeta: String) = vistas(contexto).edit().putString(sitio, carpeta).apply()
 
-/** Si hay alguna que se pueda ver. Para no reservar sitio en balde. */
-fun existenSecuencias(contexto: Context, sitio: String): Boolean = leerTurno(contexto.assets, sitio) != null
+/**
+ * Las que se turnan en un sitio, y por dónde van. Lo crea [recordarSecuencias] y lo muestra [Secuencias], que puede
+ * estar en más de un lugar: todos ven la misma imagen, así que se puede pasar de uno a otro sin que se note.
+ */
+@Stable
+class EstadoSecuencias internal constructor(internal val turno: Turno, internal var cual: Int, internal var numero: Int) {
+    internal var cuadro by mutableStateOf<Pair<Turno.Animacion, ImageBitmap>?>(null)
 
-/** Ocupa lo mismo que [Secuencias], sin mostrar nada ni cargar imágenes. */
-@Composable
-fun EspacioSecuencias(sitio: String, modifier: Modifier = Modifier) {
-    val contexto = LocalContext.current.applicationContext
-    val turno = remember(sitio) { leerTurno(contexto.assets, sitio) } ?: return
-    Spacer(modifier.espacio(turno, Ajuste.LLENAR))
+    /** Cuántos espacios de los que la muestran están a la vista. Sin ninguno, no se mueve ni carga nada. */
+    internal var espacios by mutableIntStateOf(0)
+
+    /** Si ya hay algo que ver. */
+    val lista get() = cuadro != null
+
+    /** Lo que le falta a la que se ve, en milisegundos. */
+    val quedan get() = turno.animaciones[cual].ficha.let { (it.fotogramas - numero + 1) * 1000L / it.porSegundo }
 }
 
 /**
- * Varias animaciones que se turnan en el mismo sitio, según `assets/secuencias/[sitio].json`. Salen al azar,
- * sin repetir la última que se vio aunque se haya cerrado la app. El espacio es siempre el mismo, mida lo que mida cada una.
+ * Varias animaciones que se turnan en el mismo sitio, según `assets/secuencias/[sitio].json`. Salen al azar, sin
+ * repetir la última que se vio aunque se haya cerrado la app. Null si no hay ninguna que sirva.
  *
- * Como [Secuencia], solo se mueve a la vista y con la app abierta, y nunca tiene dos animaciones cargadas: hasta
- * que está lista la primera imagen de una se sigue viendo la última de la anterior. Sin animaciones, se queda
- * quieta una, también al azar. Si se vuelve a mostrar tras girar o desplazar, sigue por donde iba.
+ * Solo se mueven mientras haya un [Secuencias] a la vista y la app abierta, y nunca hay dos animaciones cargadas:
+ * hasta que está lista la primera imagen de una se sigue viendo la última de la anterior. Sin animaciones, se queda
+ * quieta una, también al azar. Al girar sigue por donde iba; al volver a crearla, empieza otra.
  *
- * @param descripcion para el lector de pantalla. Null si es un adorno.
+ * @param enLoVisible la primera empieza donde ya se ve algo, sin el descanso: para una entrada.
  */
 @Composable
-fun Secuencias(sitio: String, modifier: Modifier = Modifier, activa: Boolean = true, descripcion: String? = null) {
+fun recordarSecuencias(sitio: String, enLoVisible: Boolean = false): EstadoSecuencias? {
     val contexto = LocalContext.current.applicationContext
-    val turno = remember(sitio) { leerTurno(contexto.assets, sitio) } ?: return
+    val turno = remember(sitio) { leerTurno(contexto.assets, sitio) } ?: return null
+    val estado = rememberSaveable(sitio, saver = guardador(turno)) {
+        val cual = turno.alAzar(contexto, sitio)
+        EstadoSecuencias(turno, cual, if (enLoVisible) turno.animaciones[cual].entrada else 1)
+    }
     val ciclo = LocalLifecycleOwner.current.lifecycle
-    var cuadro by remember(sitio) { mutableStateOf<Pair<Turno.Animacion, ImageBitmap>?>(null) }
-    var visible by remember(sitio) { mutableStateOf(true) }
-    var cual by rememberSaveable(sitio) { mutableIntStateOf(turno.alAzar(contexto, sitio)) }
-    var numero by rememberSaveable(sitio) { mutableIntStateOf(1) }
-    val moverse = activa && visible
-
-    LaunchedEffect(sitio, moverse) {
-        if (!moverse && cuadro != null) return@LaunchedEffect
-        val cargar: suspend (Turno.Animacion, Int, ImageBitmap?) -> ImageBitmap = { a, n, sobre ->
-            withContext(Dispatchers.IO) { leerImagen(contexto.assets, a.carpeta, a.ficha, n, sobre?.asAndroidBitmap()) }
+    LaunchedEffect(estado) {
+        snapshotFlow { estado.espacios > 0 }.collectLatest { aLaVista ->
+            if (aLaVista) ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) { mover(contexto, sitio, estado) }
         }
-        val puede = { moverse && animacionesPermitidas(contexto) }
-        ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (puede()) {
-                turnar(turno.animaciones.size, cual.coerceIn(turno.animaciones.indices), Random.Default) { i ->
-                    val a = turno.animaciones[i]
-                    if (i != cual) {
-                        cual = i
-                        numero = 1
-                    }
-                    anotar(contexto, sitio, a.carpeta)
-                    val llego = siSePuede(a.carpeta) {
-                        reproducir<ImageBitmap>(
-                            a.ficha, numero.coerceIn(1, a.ficha.fotogramas), puede,
-                            cargar = { n, sobre -> cargar(a, n, sobre) },
-                            mostrar = { n, imagen ->
-                                numero = n
-                                cuadro = a to imagen
-                            },
-                            ahora = SystemClock::uptimeMillis,
-                            esperar = { delay(it) },
-                        )
-                    }
-                    if (llego != false) numero = 1
-                    when (llego) {
-                        null -> Fin.DANADA
-                        true -> Fin.COMPLETA
-                        false -> Fin.PARADA
-                    }
-                }
+    }
+    return estado
+}
+
+private fun guardador(turno: Turno) = listSaver<EstadoSecuencias, Int>(
+    save = { listOf(it.cual, it.numero) },
+    restore = { (cual, numero) -> EstadoSecuencias(turno, cual.coerceIn(turno.animaciones.indices), numero) },
+)
+
+private suspend fun mover(contexto: Context, sitio: String, estado: EstadoSecuencias) {
+    val animaciones = estado.turno.animaciones
+    val cargar: suspend (Turno.Animacion, Int, ImageBitmap?) -> ImageBitmap = { a, n, sobre ->
+        withContext(Dispatchers.IO) { leerImagen(contexto.assets, a.carpeta, a.ficha, n, sobre?.asAndroidBitmap()) }
+    }
+    val puede = { animacionesPermitidas(contexto) }
+    if (puede()) {
+        turnar(animaciones.size, estado.cual, Random.Default) { i ->
+            val a = animaciones[i]
+            if (i != estado.cual) {
+                estado.cual = i
+                estado.numero = 1
             }
-            // Sin animaciones, aunque se hayan quitado a mitad de una: la que tocaba, quieta. Si no se puede ver, otra.
-            if (!puede()) {
-                val candidatas = turno.animaciones.sortedByDescending { it === turno.animaciones.getOrNull(cual) }
-                candidatas.firstNotNullOfOrNull { a -> siSePuede(a.carpeta) { a to cargar(a, a.ficha.quieto, null) } }?.let {
-                    cuadro = it
-                    anotar(contexto, sitio, it.first.carpeta)
-                }
+            anotar(contexto, sitio, a.carpeta)
+            val llego = siSePuede(a.carpeta) {
+                reproducir<ImageBitmap>(
+                    a.ficha, estado.numero.coerceIn(1, a.ficha.fotogramas), puede,
+                    cargar = { n, sobre -> cargar(a, n, sobre) },
+                    mostrar = { n, imagen ->
+                        estado.numero = n
+                        estado.cuadro = a to imagen
+                    },
+                    ahora = SystemClock::uptimeMillis,
+                    esperar = { delay(it) },
+                )
+            }
+            if (llego != false) estado.numero = 1
+            when (llego) {
+                null -> Fin.DANADA
+                true -> Fin.COMPLETA
+                false -> Fin.PARADA
             }
         }
     }
+    // Sin animaciones, aunque se hayan quitado a mitad de una: la que tocaba, quieta. Si no se puede ver, otra.
+    if (!puede()) {
+        val candidatas = animaciones.sortedByDescending { it === animaciones[estado.cual] }
+        candidatas.firstNotNullOfOrNull { a -> siSePuede(a.carpeta) { a to cargar(a, a.ficha.quieto, null) } }?.let {
+            estado.cuadro = it
+            anotar(contexto, sitio, it.first.carpeta)
+        }
+    }
+}
 
+/**
+ * Muestra [estado]. El espacio es siempre el mismo, mida lo que mida cada animación.
+ *
+ * @param oculta guarda el sitio sin dibujar: la misma se está viendo en otro lugar. Se mira al dibujar, para que el
+ *   paso de uno a otro sea en el mismo instante.
+ * @param descripcion para el lector de pantalla. Null si es un adorno.
+ */
+@Composable
+fun Secuencias(estado: EstadoSecuencias, modifier: Modifier = Modifier, oculta: () -> Boolean = { false }, descripcion: String? = null) {
+    var visible by remember(estado) { mutableStateOf(true) }
+    val cuenta = visible
+    DisposableEffect(estado, cuenta) {
+        if (cuenta) estado.espacios++
+        onDispose { if (cuenta) estado.espacios-- }
+    }
     Spacer(
         modifier
             .onVisibilityChanged(minFractionVisible = 0f) { visible = it }
@@ -174,9 +213,10 @@ fun Secuencias(sitio: String, modifier: Modifier = Modifier, activa: Boolean = t
                 role = Role.Image
             })
             .clipToBounds()
-            .espacio(turno, Ajuste.LLENAR)
+            .espacio(estado.turno, Ajuste.LLENAR)
             .drawBehind {
-                val (a, imagen) = cuadro ?: return@drawBehind
+                if (oculta()) return@drawBehind
+                val (a, imagen) = estado.cuadro ?: return@drawBehind
                 if (a.entera) dibujar(imagen, a.ficha, Ajuste.CABER, Alignment.BottomCenter)
                 else dibujar(imagen, a.ficha, Ajuste.LLENAR, Alignment.Center)
             },
