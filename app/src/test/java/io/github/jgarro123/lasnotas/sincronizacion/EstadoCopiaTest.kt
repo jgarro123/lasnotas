@@ -168,10 +168,10 @@ class EstadoCopiaTest {
         val propio = Cuaderno("propio", "Mío", null, FECHA)
         val importado = Cuaderno("importado", "Traído", null, FECHA)
         val hoja = PaginaGuardada("h", "importado", 0, 1, FECHA)
-        fun marca(retenidos: Set<String>, hoja: PaginaGuardada = hoja, conImportado: Boolean = true) = EstadoCopia.marcaDe(
+        fun marca(retenidos: Set<String>, pagina: PaginaGuardada = hoja, conImportado: Boolean = true) = EstadoCopia.marcaDe(
             Biblioteca(
                 cuadernos = listOfNotNull(propio, importado.takeIf { conImportado }).associateBy { it.id },
-                paginas = if (conImportado) mapOf("h" to hoja) else emptyMap(),
+                paginas = if (conImportado) mapOf("h" to pagina) else emptyMap(),
             ),
             retenidos,
         )
