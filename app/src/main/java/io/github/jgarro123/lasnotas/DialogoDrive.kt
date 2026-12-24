@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 
 /** Conectar la cuenta, ver cómo va la copia y traer las notas de Drive. */
 @Composable
-fun DialogoDrive(libreta: Libreta, cerrar: () -> Unit) {
+fun DialogoDrive(libreta: Libreta, verCopias: () -> Unit, cerrar: () -> Unit) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
     val cliente = remember { Identity.getAuthorizationClient(contexto) }
@@ -140,6 +140,8 @@ fun DialogoDrive(libreta: Libreta, cerrar: () -> Unit) {
                         Text("Solo con wifi", Modifier.weight(1f))
                         Switch(Drive.soloWifi, { Drive.usarSoloWifi(contexto, it) })
                     }
+                    Drive.copia.conFecha?.let { Text("Última copia con fecha: ${desdeCuando(it, Instant.now())}.") }
+                    TextButton(verCopias, enabled = !libreta.ocupada) { Text("Volver a una fecha…") }
                     if (retenidos.isNotEmpty()) {
                         val cuanto = peso?.let { " Ocupan unos ${maxOf(1, it / 1_000_000)} MB." }.orEmpty()
                         Text("${retenidos.size} cuadernos importados no se han subido.$cuanto Los que cambies sí se copian.")

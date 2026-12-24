@@ -7,5 +7,6 @@
         <exclude domain="file" path="notas/imagenes" />
         <exclude domain="file" path="notas/importacion" />
         <exclude domain="file" path="notas/importadas" />
+        <exclude domain="file" path="notas/restauracion" />
     </cloud-backup>
 </data-extraction-rules>

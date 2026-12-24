@@ -106,7 +106,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     val biblioteca = libreta.biblioteca
     val copia = avisoActual(biblioteca)
     val entrada = entradaDelInicio(
-        hayAviso = copia != null || biblioteca == null && !libreta.ocupada || actualizador.nueva != null || Drive.pideRecuperar ||
+        hayAviso = copia != null || Drive.copia.alerta != null || biblioteca == null && !libreta.ocupada || actualizador.nueva != null || Drive.pideRecuperar ||
             libreta.aviso != null || libreta.pregunta != null,
     )
     BackHandler(enabled = libreta.enPapelera || libreta.carpeta != null) {
@@ -162,6 +162,7 @@ private fun Contenido(
     configurar: () -> Unit,
 ) {
     var verDrive by remember { mutableStateOf(false) }
+    var verCopias by remember { mutableStateOf(false) }
     var dialogo by remember { mutableStateOf<Dialogo?>(null) }
     val aqui = biblioteca.carpetas[libreta.carpeta]
     val carpetas = remember(biblioteca, aqui?.id) { biblioteca.carpetasEn(aqui?.id) }
@@ -189,6 +190,8 @@ private fun Contenido(
                 ancho("cabecera") { Column {
                     // Antes que nada y también dentro de las carpetas: si la copia se detiene, tiene que verse.
                     TarjetaCopia(copia) { verDrive = true }
+                    TarjetaAlerta { verCopias = true }
+                    TarjetaTrayendo()
                     if (aqui == null) {
                         CabeceraInicio(biblioteca, medidas, actualizador, libreta.paquete, entrada, { verDrive = true }, { libreta.enPapelera = true }, configurar) {
                             Pildora("Nueva carpeta", nuevaCarpeta)
@@ -260,7 +263,13 @@ private fun Contenido(
         }
     }
 
-    if (verDrive) DialogoDrive(libreta) { verDrive = false }
+    if (verDrive) {
+        DialogoDrive(libreta, {
+            verDrive = false
+            verCopias = true
+        }) { verDrive = false }
+    }
+    if (verCopias) DialogoCopias(libreta) { verCopias = false }
     val cerrar = { dialogo = null }
     when (val d = dialogo) {
         null -> Unit

@@ -127,6 +127,17 @@ object Formato {
         false
     }
 
+    /**
+     * La misma página con otro id y en otro cuaderno. Se cambia sobre el JSON: lo que esta versión no entienda se
+     * conserva. Deja de ser una importada sin tocar, porque ya no es la del paquete.
+     */
+    fun conOtroId(datos: ByteArray, paginaId: String, cuadernoId: String): ByteArray {
+        leerPagina(datos) // si está dañada o es más nueva, mejor saberlo ahora
+        val json = JSONObject(String(descomprimir(datos)))
+        json.remove("importada")
+        return comprimir(json.put("paginaId", identificador(paginaId)).put("cuadernoId", identificador(cuadernoId)).toString().toByteArray())
+    }
+
     fun trazo(t: TrazoGuardado): JSONObject = JSONObject()
         .put("id", t.id)
         .put("orden", t.orden)

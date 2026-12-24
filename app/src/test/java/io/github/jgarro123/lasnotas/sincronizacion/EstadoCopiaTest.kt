@@ -116,6 +116,28 @@ class EstadoCopiaTest {
     }
 
     @Test
+    fun `la copia con fecha deja su dia y su alerta, que se junta con la que no se ha visto`() {
+        fun con(alerta: Alerta?, fecha: Instant) = Resultado.Terminado(1, emptyList(), Historial.Hecha(fecha, alerta))
+        var e = alDia.alTerminar(con(Alerta(lunes, 1, 0, 0), horas(2)), "2", "2", horas(1), horas(2))
+        e = e.alTerminar(con(Alerta(horas(2), 2, 1, 0), horas(5)), "3", "3", horas(4), horas(5))
+        e = e.alTerminar(con(null, horas(9)), "4", "4", horas(8), horas(9))
+        assertEquals(horas(9), e.conFecha)
+        assertEquals(Alerta(lunes, 3, 1, 0), e.alerta)
+        assertEquals(e, EstadoCopia.deTexto(e.aTexto()))
+        val dicho = textoDeAlerta(e.alerta!!, horas(9), ZoneOffset.UTC)
+        assertTrue(dicho, "3 hojas que tenían algo escrito" in dicho && "se hizo hoy" in dicho)
+    }
+
+    @Test
+    fun `si lo unico que no cabe es la copia con fecha, se avisa y lo ultimo cuenta como copiado`() {
+        val r = Resultado.Terminado(1, emptyList(), Historial.NoDisponible(Motivo.SIN_ESPACIO))
+        val e = alDia.alTerminar(r, "2", "2", horas(1), horas(2))
+        assertEquals(horas(2), e.completa)
+        assertTrue("No queda espacio" in aviso(e, ahora = horas(3))!!.texto)
+        assertEquals(horas(2), e.alTerminar(r, "2", "2", horas(30), horas(31)).problemaDesde)
+    }
+
+    @Test
     fun `la marca cambia con cada cosa que haya que copiar`() {
         val almacen = almacenDePrueba(File(temporal.root, "notas"))
         fun marca() = EstadoCopia.marcaDe(almacen.biblioteca, emptySet())

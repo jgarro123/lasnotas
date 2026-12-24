@@ -19,6 +19,7 @@ import java.util.UUID
  * raiz/imagenes/{sha256}.jpg      las imágenes insertadas, sin modificar (o .png, .webp…)
  * raiz/conflictos/                contenidos que perdieron al combinar copias; nunca se borran
  * raiz/importacion/               hojas de un paquete todavía sin cuaderno (ver [ImportadorPaquete])
+ * raiz/restauracion/              hojas de una copia con fecha todavía sin cuaderno (ver [incorporarCopia])
  * ```
  *
  * Todo aquí lee o escribe en disco: se llama siempre desde un hilo de fondo. La excepción es
@@ -41,6 +42,9 @@ class AlmacenNotas(
     private val carpetaImportadas = File(raiz, "importadas")
     private val carpetaImportacion = File(raiz, "importacion")
     private val tandaEnCurso = File(carpetaImportacion, "en-curso")
+    private val carpetaRestauracion = File(raiz, "restauracion")
+    private val copiaEnCurso = File(carpetaRestauracion, "en-curso")
+    private val carpetaConflictos = File(raiz, "conflictos")
     private val documentos = Documentos(File(raiz, "documentos"), espacioLibre)
 
     private val imagenes = Documentos(File(raiz, "imagenes"), espacioLibre, extension = "", maximo = MAXIMO_IMAGEN)
@@ -71,6 +75,7 @@ class AlmacenNotas(
             listOf(raiz, carpetaPaginas, carpetaImportadas).flatMap { it.listFiles().orEmpty().toList() }
                 .filter { it.name.endsWith(TEMPORAL) }.forEach { it.delete() }
             deshacerTanda()
+            deshacerCopia()
             documentos.ordenar(documentosEnUso(), conservarTodo = bibliotecaDanada)
             addAll(rescatarHuerfanas())
             addAll(revisarDocumentos())
@@ -954,6 +959,146 @@ class AlmacenNotas(
     @Synchronized
     fun consolidarTodo() = buildList { terminarPendientes(this) }
 
+    // --- Copias con fecha ---
+
+    /** Lo que perdió al combinar, por su nombre. */
+    fun conflictos(): Map<String, File> =
+        carpetaConflictos.listFiles().orEmpty().filter { CONFLICTO.matches(it.name) }.sortedBy { it.name }.associateBy { it.name }
+
+    fun tieneConflicto(nombre: String) = File(carpetaConflictos, nombre).exists()
+
+    fun guardarConflicto(nombre: String, datos: ByteArray) {
+        if (CONFLICTO.matches(nombre)) escribirAtomico(File(carpetaConflictos, nombre), datos)
+    }
+
+    /** [faltan]: hojas que deberían tener algo escrito y cuyo contenido no se pudo conseguir. */
+    class CopiaIncorporada(val carpetaId: String, val paginas: List<PaginaGuardada>, val imagenes: Set<String>, val faltan: Int)
+
+    /**
+     * Pone unos cuadernos de otro día en una carpeta nueva llamada [nombre]. **No cambia ni una ficha de las que hay.**
+     *
+     * Un cuaderno que ya no existe vuelve con sus mismos ids, y así las notas de MI lector lo encuentran. Si todavía
+     * existe algo de él, entra como uno nuevo, sin lo que ese día estuviera en la papelera. Todo se prepara aparte y
+     * entra con una sola escritura: si se corta o falla, no queda nada.
+     *
+     * @param cuadernos cada uno con sus páginas.
+     * @param contenido el archivo de una página, o null si no se consigue. Puede tardar: no bloquea el almacén.
+     */
+    fun incorporarCopia(
+        nombre: String, carpetas: Map<String, Carpeta>, cuadernos: List<Biblioteca>, contenido: (PaginaGuardada) -> ByteArray?,
+    ): CopiaIncorporada {
+        carpetaRestauracion.deleteRecursively()
+        try {
+            val momento = ahora()
+            val raizNueva = Carpeta(nuevoId(), limpiar(nombre), null, momento)
+            val nuevas = LinkedHashMap<String, Carpeta>() // por su id de entonces
+            val deEntonces = Biblioteca(carpetas = carpetas)
+            fun carpetaNueva(id: String?): String {
+                var en = raizNueva.id
+                for (c in deEntonces.ruta(id).asReversed()) {
+                    en = nuevas.getOrPut(c.id) { Carpeta(nuevoId(), limpiar(c.nombre.ifBlank { "Sin nombre" }), en, momento, imagen = c.imagen) }.id
+                }
+                return en
+            }
+
+            val traidos = ArrayList<Cuaderno>()
+            val paginas = ArrayList<PaginaGuardada>()
+            val preparadas = ArrayList<String>()
+            var faltan = 0
+            for (copia in cuadernos) {
+                val cuaderno = copia.cuadernos.values.single()
+                val libre = estaLibre(copia)
+                val tirado = cuaderno.borradoEn ?: deEntonces.ruta(cuaderno.carpetaId).firstNotNullOfOrNull { it.borradoEn }
+                val nuevo = cuaderno.copy(
+                    id = if (libre) cuaderno.id else nuevoId(), nombre = limpiar(cuaderno.nombre.ifBlank { "Sin nombre" }),
+                    carpetaId = carpetaNueva(cuaderno.carpetaId),
+                    // Si se eligió un cuaderno tirado que aquí existe, es para verlo.
+                    borradoEn = if (libre) tirado else null,
+                    version = if (libre) cuaderno.version else 1, actualizadoEn = momento,
+                )
+                traidos += nuevo
+                for (p in copia.paginas.values.sortedWith(compareBy({ it.orden }, { it.id }))) {
+                    if (!libre && p.borradoEn != null) continue
+                    val id = if (libre) p.id else nuevoId()
+                    var version = 0
+                    if (p.versionContenido > 0) {
+                        val datos = contenido(p)
+                        val listos = try {
+                            if (datos == null || libre) datos?.also { Formato.leerPagina(it) } else Formato.conOtroId(datos, id, nuevo.id)
+                        } catch (_: ArchivoDanado) {
+                            null
+                        }
+                        if (listos == null) faltan++
+                        else {
+                            if (!cabe(listos.size.toLong())) throw IOException("No hay espacio suficiente en la tablet. No se ha cambiado nada.")
+                            escribirAtomico(restaurada(id), listos)
+                            preparadas += id
+                            version = p.versionContenido
+                        }
+                    }
+                    paginas += p.copy(
+                        id = id, cuadernoId = nuevo.id, versionContenido = version, version = if (libre) p.version else 1, actualizadoEn = momento,
+                        objetos = if (version == 0) 0 else p.objetos, imagenes = if (version == 0) emptyList() else p.imagenes,
+                    )
+                }
+            }
+            ponerCopia(raizNueva, nuevas.values, traidos, paginas, preparadas)
+            val imagenes = Biblioteca(carpetas = nuevas, cuadernos = traidos.associateBy { it.id }, paginas = paginas.associateBy { it.id }).imagenes
+            return CopiaIncorporada(raizNueva.id, paginas, imagenes, faltan)
+        } finally {
+            // Si la app se cierra antes de llegar aquí, lo hace [deshacerCopia] al abrirla.
+            carpetaRestauracion.deleteRecursively()
+        }
+    }
+
+    /** No queda nada suyo: ni el cuaderno, ni una página, ni un archivo. */
+    @Synchronized
+    private fun estaLibre(copia: Biblioteca) =
+        copia.cuadernos.keys.none { it in biblioteca.cuadernos } && copia.paginas.keys.none { it in biblioteca.paginas || estaEnDisco(it) }
+
+    @Synchronized
+    private fun ponerCopia(
+        raizNueva: Carpeta, nuevas: Collection<Carpeta>, cuadernos: List<Cuaderno>, paginas: List<PaginaGuardada>, preparadas: List<String>,
+    ) {
+        val b = biblioteca
+        // Mientras se bajaba pudo entrar algo con esos ids, por ejemplo de un paquete. Nunca se pisa.
+        if (cuadernos.any { it.id in b.cuadernos } || paginas.any { it.id in b.paginas || estaEnDisco(it.id) }) {
+            throw IOException("Las notas cambiaron mientras se traía la copia. No se ha cambiado nada: inténtalo de nuevo.")
+        }
+        escribirAtomico(copiaEnCurso, preparadas.joinToString("\n").toByteArray())
+        alDarPaso()
+        try {
+            for (id in preparadas) {
+                mover(restaurada(id), archivoPropio(id))
+                alDarPaso()
+            }
+            asegurarCarpeta(carpetaPaginas)
+            guardar(
+                b.copy(
+                    carpetas = b.carpetas + (raizNueva.id to raizNueva) + nuevas.associateBy { it.id },
+                    cuadernos = b.cuadernos + cuadernos.associateBy { it.id },
+                    paginas = b.paginas + paginas.associateBy { it.id },
+                ),
+            )
+        } catch (e: Throwable) { // se acaba de comprobar que ninguno de estos archivos existía
+            preparadas.forEach { archivoPropio(it).delete() }
+            throw e
+        }
+        alDarPaso()
+        copiaEnCurso.delete()
+    }
+
+    private fun restaurada(id: String) = File(carpetaRestauracion, "${Formato.identificador(id)}$PAGINA")
+
+    /** Como [deshacerTanda]: hojas puestas cuya biblioteca no se llegó a guardar. Siguen en Drive. */
+    private fun deshacerCopia() {
+        if (copiaEnCurso.exists() && !bibliotecaDanada) {
+            copiaEnCurso.readText().split('\n').filter { Formato.esIdentificador(it) && it !in biblioteca.paginas && !archivoDiario(it).exists() }
+                .forEach { archivoPropio(it).delete() }
+        }
+        carpetaRestauracion.deleteRecursively()
+    }
+
     // --- Interior ---
 
     private fun archivoPropio(id: String) = File(carpetaPaginas, "${Formato.identificador(id)}$PAGINA")
@@ -1145,5 +1290,6 @@ class AlmacenNotas(
         const val PAGINA = ".json.gz"
         const val DIARIO = ".diario"
         const val RECUPERADAS = "recuperadas"
+        val CONFLICTO = Regex("[A-Za-z0-9_-]{1,120}\\.json\\.gz")
     }
 }

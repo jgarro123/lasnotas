@@ -28,7 +28,11 @@ import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Tasks
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
+import io.github.jgarro123.lasnotas.sincronizacion.AlmacenRemoto
+import io.github.jgarro123.lasnotas.sincronizacion.CopiaFechada
+import io.github.jgarro123.lasnotas.sincronizacion.Copias
 import io.github.jgarro123.lasnotas.sincronizacion.EstadoCopia
+import io.github.jgarro123.lasnotas.sincronizacion.Historial
 import io.github.jgarro123.lasnotas.sincronizacion.Llave
 import io.github.jgarro123.lasnotas.sincronizacion.RedHttp
 import io.github.jgarro123.lasnotas.sincronizacion.RegistroCopia
@@ -40,6 +44,7 @@ import io.github.jgarro123.lasnotas.sincronizacion.Sincronizador
 import java.io.File
 import java.io.IOException
 import java.text.DateFormat
+import java.time.Duration
 import java.time.Instant
 import java.util.Date
 import java.util.concurrent.ExecutionException
@@ -121,6 +126,29 @@ object Drive {
         copia = registro.estado
     }
 
+    /** Hay que traer algo de una copia: la subida en curso cede el paso en cuanto termina su archivo. */
+    var trayendo by mutableStateOf(false)
+        private set
+
+    /** Qué hay en Drive, para elegir. En segundo plano y sin esperar a la subida en curso. */
+    fun copias(contexto: Context): List<CopiaFechada> = copiasDe(contexto, Disco.abrir(contexto)).lista()
+    fun mirarCopia(contexto: Context, copia: CopiaFechada): Copias.Vista = copiasDe(contexto, Disco.abrir(contexto)).mirar(copia)
+
+    fun traerCopia(contexto: Context, almacen: AlmacenNotas, vista: Copias.Vista, elegidos: Set<String>): Copias.Traida {
+        trayendo = true
+        try {
+            return synchronized(this) { copiasDe(contexto, almacen).traer(vista, elegidos, nombreDeCopia(vista.copia.fecha)) }
+        } finally {
+            trayendo = false
+        }
+    }
+
+    private fun copiasDe(contexto: Context, almacen: AlmacenNotas) = Copias(
+        almacen, remoto(contexto), indice(contexto), olvidar = { sincronizador(contexto, almacen, remoto(contexto)) { true }.olvidar(it) },
+    )
+
+    fun alertaVista() = Disco.hilo.execute { registrar { it.copy(alerta = null) } }
+
     fun anotarFallo() = registrar { it.alFallar(Instant.now()) }
 
     /** Ya se copió hace poco y no hay nada nuevo: la revisión diaria puede esperar a mañana. */
@@ -163,6 +191,7 @@ object Drive {
         WorkManager.getInstance(contexto).apply {
             cancelUniqueWork(TAREA)
             cancelUniqueWork(DIARIA)
+            cancelUniqueWork(HISTORIAL)
         }
         correo = null
         preferencias.edit().remove("correo").apply()
@@ -216,10 +245,11 @@ object Drive {
         val empezo = Instant.now()
         val sinGuardar = almacen.consolidarTodo()
         val copiado = marca(almacen)
-        val r = sincronizador(contexto, almacen, puedeSeguir).sincronizar().let {
+        val r = sincronizador(contexto, almacen, remoto(contexto)) { puedeSeguir() && !trayendo }.sincronizar().let {
             // Lo que no se pudo pasar a su archivo tampoco se copió: no está completa.
-            if (it is Resultado.Terminado) it.copy(avisos = it.avisos + sinGuardar) else it
+            if (it is Resultado.Terminado) it.copy(avisos = it.avisos + sinGuardar + (it.historial as? Historial.Fallida)?.avisos.orEmpty()) else it
         }
+        ((r as? Resultado.Terminado)?.historial as? Historial.Reciente)?.let { programarCopia(contexto, it.falta) }
         registrar { it.alTerminar(r, copiado, marca(almacen), empezo, Instant.now()) }
         anotar(r)
         return r
@@ -229,15 +259,28 @@ object Drive {
     fun recuperar(contexto: Context, almacen: AlmacenNotas): Resultado {
         anotar("Trayendo tus notas…")
         val empezo = Instant.now()
-        val r = sincronizador(contexto, almacen) { true }.recuperar()
+        val r = sincronizador(contexto, almacen, remoto(contexto)) { true }.recuperar()
         registrar { it.alTerminar(r, null, marca(almacen), empezo, Instant.now()) }
         anotar(r)
         return r
     }
 
-    private fun sincronizador(contexto: Context, almacen: AlmacenNotas, puedeSeguir: () -> Boolean) = Sincronizador(
+    /** Hubo cambios a menos de una hora de la última copia con fecha: la siguiente se hace al cumplirse. */
+    private fun programarCopia(contexto: Context, falta: Duration) {
+        val tarea = OneTimeWorkRequest.Builder(TareaDrive::class.java)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(if (soloWifi) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+            .setInitialDelay(falta.seconds + 60, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(contexto).enqueueUniqueWork(HISTORIAL, ExistingWorkPolicy.KEEP, tarea)
+    }
+
+    private fun remoto(contexto: Context) = RemotoDrive(RedHttp, LlaveGoogle(contexto, correo))
+    private fun indice(contexto: Context) = File(contexto.noBackupFilesDir, "copias.json")
+
+    /** [remoto] es el mismo para las dos cosas: recuerda lo que ya hay en Drive. */
+    private fun sincronizador(contexto: Context, almacen: AlmacenNotas, remoto: AlmacenRemoto, puedeSeguir: () -> Boolean) = Sincronizador(
         almacen,
-        RemotoDrive(RedHttp, LlaveGoogle(contexto, correo)),
+        remoto,
         File(contexto.noBackupFilesDir, "sincronizacion.json"),
         ContornoTinta,
         puedeSeguir = puedeSeguir,
@@ -245,6 +288,7 @@ object Drive {
         letras = LetrasAndroid,
         reducidas = { imagen -> almacen.imagen(imagen.archivo)?.let { reducirImagen(it, recorte = imagen.recorte) } },
         retenidos = { retenidos },
+        copias = Copias(almacen, remoto, indice(contexto), puedeSeguir = puedeSeguir),
     )
 
     private fun anotar(r: Resultado) {
@@ -291,6 +335,7 @@ object Drive {
 
     private const val TAREA = "drive"
     const val DIARIA = "drive-diaria"
+    private const val HISTORIAL = "drive-historial"
     private const val RETENIDOS = "retenidos"
 }
 
@@ -331,7 +376,11 @@ class TareaDrive(contexto: Context, parametros: WorkerParameters) : Worker(conte
             if (inputData.getBoolean(Drive.DIARIA, false) && Drive.recienCopiado(almacen)) return Result.success()
             when (val r = Drive.sincronizar(applicationContext, almacen) { !isStopped && Escritura.quieta }) {
                 // Un archivo suelto suele fallar por algo pasajero. Si no, queda para mañana y para el aviso.
-                is Resultado.Terminado -> if (r.avisos.isNotEmpty() && runAttemptCount < 3) Result.retry() else Result.success()
+                is Resultado.Terminado -> {
+                    val h = r.historial
+                    val aMedias = h is Historial.Pausada || h is Historial.NoDisponible && (h.motivo == Motivo.SIN_CONEXION || h.motivo == Motivo.OCUPADO)
+                    if (aMedias || r.avisos.isNotEmpty() && runAttemptCount < 3) Result.retry() else Result.success()
+                }
                 is Resultado.Pausado -> Result.retry()
                 is Resultado.NoDisponible ->
                     if (r.motivo == Motivo.SIN_CONEXION || r.motivo == Motivo.OCUPADO) Result.retry() else Result.failure()
