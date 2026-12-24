@@ -56,7 +56,9 @@ class PeticionNota private constructor(
 
     companion object {
         private const val MAXIMO_NOMBRE = 200
-        internal const val MAXIMO_CITA = 300
+
+        /** Lo que se guarda para la franja. MI lector puede mandar menos. */
+        internal const val MAXIMO_CITA = 1000
 
         /** [texto] da cada dato por su clave. Lanza [PeticionInvalida], con un mensaje para mostrar. */
         fun leer(contrato: Int, yaVista: Boolean, texto: (clave: String) -> String?): PeticionNota {

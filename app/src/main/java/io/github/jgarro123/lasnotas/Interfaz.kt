@@ -203,7 +203,7 @@ fun AvisosHoja(mando: Mando) {
         Modifier.windowInsetsPadding(insetsBarra.only(bordes)).padding(horizontal = if (pagina.pantallaCompleta) BOTON + 8.dp else 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (enlazado != null) FranjaLector(remember(hoja, enlazado, libreta.atendidas) { libreta.origenDe(enlazado).cita }) { libreta.volverAlLibro(pagina) }
+        if (enlazado != null) FranjaLector(remember(hoja, enlazado, libreta.atendidas) { libreta.origenDe(enlazado) }) { libreta.volverAlLibro(pagina) }
         if (sinGuardar != null) {
             Surface(Modifier.padding(8.dp), MaterialTheme.shapes.large, shadowElevation = 4.dp) {
                 Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -8,8 +8,11 @@ import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +77,7 @@ data class Origen(val libroId: String?, val cita: String?, val enlaceId: String?
     fun aTexto(): String = JSONObject().putOpt("libroId", libroId).putOpt("cita", cita).putOpt("enlaceId", enlaceId).toString()
 
     companion object {
-        /** Con un enlace no llega la cita: es el comienzo de su texto. Entero no cabría en la franja sin tapar la hoja. */
+        /** Con un enlace no llega la cita: es el comienzo de su texto. */
         fun de(p: PeticionNota) = Origen(p.libroId, p.cita ?: p.enlace?.texto?.let(::paraLaFranja), p.enlace?.enlaceId)
 
         private fun paraLaFranja(texto: String) =
@@ -113,23 +116,37 @@ fun abrirEnMiLector(contexto: Context, cuadernoId: String, origen: Origen): Bool
     }
 }
 
-/** Encima de la hoja, sin taparla: la cita y la vuelta. Tocar la cita la muestra entera. */
+/** Los renglones que la franja muestra sin tocarla: en una tableta caben unas 500 letras. */
+private const val RENGLONES_FRANJA = 5
+
+/** Con toda la cita, la franja no pasa de este alto: el resto se desliza y la hoja sigue a la vista. */
+private val ALTO_FRANJA = 240.dp
+
+/**
+ * Encima de la hoja, sin taparla: la cita y la vuelta. En una nota suelta la cita solo está aquí, y se ve de entrada. En
+ * un cuaderno con enlaces ya está en la hoja: un renglón basta. Tocarla enseña lo que falte o, si no falta nada, la recoge.
+ */
 @Composable
-fun FranjaLector(cita: String?, volver: () -> Unit) {
-    var entera by remember(cita) { mutableStateOf(false) }
+fun FranjaLector(origen: Origen, volver: () -> Unit) {
+    val cita = origen.cita
+    val renglones = if (origen.enlaceId == null) RENGLONES_FRANJA else 1
+    var tocada by remember(origen) { mutableStateOf(false) }
+    var cabe by remember(origen) { mutableStateOf(false) }
     Surface(Modifier.fillMaxWidth(), color = VINO, contentColor = Color.White) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(volver, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("‹ Volver al libro") }
             if (cita != null) {
                 Text(
                     "«$cita»",
-                    Modifier.weight(1f, fill = false).widthIn(max = 720.dp)
-                        .clickable(onClickLabel = if (entera) "Recoger la cita" else "Ver la cita entera") { entera = !entera }
+                    Modifier.weight(1f, fill = false).widthIn(max = 960.dp).heightIn(max = ALTO_FRANJA)
+                        .clickable(onClickLabel = if (tocada != cabe) "Recoger la cita" else "Ver la cita entera") { tocada = !tocada }
+                        .then(if (tocada && !cabe) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     fontStyle = FontStyle.Italic,
-                    maxLines = if (entera) Int.MAX_VALUE else 1,
+                    maxLines = if (!tocada) renglones else if (cabe) 1 else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { if (!tocada) cabe = !it.hasVisualOverflow },
                 )
             }
         }

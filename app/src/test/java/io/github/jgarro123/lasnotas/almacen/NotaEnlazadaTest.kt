@@ -57,9 +57,9 @@ class PeticionNotaTest {
     }
 
     @Test fun `limpia los textos y recorta la cita`() {
-        val p = peticion(nombre = " Uno\n\tdos ", cita = "x".repeat(400))
+        val p = peticion(nombre = " Uno\n\tdos ", cita = "x".repeat(1001))
         assertEquals("Uno dos", p.nombre)
-        assertEquals(300, p.cita!!.length)
+        assertEquals(1000, p.cita!!.length)
         assertNull(peticion(cita = "  ").cita)
     }
 

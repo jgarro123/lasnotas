@@ -327,7 +327,7 @@ class EnlacesTest {
         val id = "0b8f1c52-6a1e-4c0a-9f3e-2d7b5a9c1e44"
         assertEquals(Origen("libro-1", "adarga antigua", id), recordado(pedida("enlaceId" to id, "enlaceTexto" to "adarga antigua")))
         val deLarga = recordado(pedida("enlaceId" to id, "enlaceTexto" to "x".repeat(2000)))
-        assertEquals("x".repeat(299) + "…", deLarga.cita) // la franja no puede tapar la hoja
+        assertEquals("x".repeat(999) + "…", deLarga.cita)
         assertEquals(Origen("libro-1", "una cita"), recordado(pedida("cita" to "una cita"))) // sin enlace, como siempre
         assertEquals(Origen("libro-1", null), Origen.deTexto("""{"libroId":"libro-1"}""")) // lo guardado por una versión anterior
         assertEquals(Origen(null, null), Origen.deTexto(null))

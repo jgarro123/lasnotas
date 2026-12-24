@@ -54,7 +54,7 @@ Un cuaderno del libro o de un capítulo reúne notas de muchos pasajes. Cada una
 - Si no caben la cita y 5 cm libres, va en la hoja del final. Si ni ahí cupiera, se pone con la letra más pequeña.
 - **Los colores** ([muestra](diseno/enlace-cuadrito.html)): fondo blanco, texto y flecha en gris oscuro, y un borde gris de 1 unidad para reconocerla en una hoja blanca. El señalado usa los mismos.
 - **La raya** cruza la hoja entera por encima de la etiqueta y va a su altura. No se guarda: se dibuja a partir de ella, así que se mueve y se borra con ella. No cuenta en `arriba` ni en `alto`.
-- La franja de arriba muestra solo los primeros 300 caracteres.
+- La franja de arriba guarda solo los primeros 1000 caracteres (ver «Volver»).
 
 **Las letras** son las once de MI lector, solo en cursiva: `assets/letras/{id}.ttf`, con sus licencias OFL al lado. Las prepara `scripts/letras-cita.py` con lo que ya hay instalado en MI lector. Traen el alfabeto latino básico; otro carácter sale con la letra de Android. Por los nombres reservados de la licencia, el archivo lleva otro nombre por dentro. Un id que no esté en `LetrasCita.IDS` se guarda igual, y la cita se ve con la cursiva de Android. **Al añadir una letra en MI lector hay que añadirla aquí.**
 
@@ -71,7 +71,7 @@ Un cuaderno del libro o de un capítulo reúne notas de muchos pasajes. Cada una
 
 ## Volver
 
-La franja sobre la hoja muestra la cita, o el texto del enlace pedido, y «Volver al libro». Si el cuaderno se abrió con un enlace, volver manda también ese `enlaceId`; se recuerda aunque Android cierre la app. El gesto de atrás hace lo mismo si la hoja se abrió desde MI lector. Antes de salir se guarda y, si falla, se pregunta.
+La franja sobre la hoja muestra la cita, o el texto del enlace pedido, y «Volver al libro». En una nota suelta se ven de entrada hasta cinco renglones; en un cuaderno con enlaces, uno, porque la cita ya está en la hoja. Tocarla enseña el resto, que se desliza si es muy largo, o la recoge si ya se veía entera. Admite 1000 caracteres; lo que pase se corta sin rechazar la petición, así que MI lector puede mandar más sin preguntar. Si el cuaderno se abrió con un enlace, volver manda también ese `enlaceId`; se recuerda aunque Android cierre la app. El gesto de atrás hace lo mismo si la hoja se abrió desde MI lector. Antes de salir se guarda y, si falla, se pregunta.
 
 ## Leer (`ProveedorLector`)
 
