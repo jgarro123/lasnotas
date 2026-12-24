@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -22,22 +21,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -59,7 +53,6 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -238,59 +231,6 @@ fun SalirPantallaCompleta(pagina: Pagina) {
     ) {
         BotonIcono(Iconos.SalirPantallaCompleta, "Salir de pantalla completa") { pagina.pantallaCompleta = false }
     }
-}
-
-/** Lo que se elige una vez y se olvida: qué hacen el lápiz y los dedos. */
-@Composable
-fun DialogoAjustes(ajustes: Ajustes, cerrar: () -> Unit, verToques: () -> Unit, cambiar: (Ajustes) -> Unit) = AlertDialog(
-    onDismissRequest = cerrar,
-    title = { Text("Lápiz y gestos") },
-    text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Grupo("Botón del lápiz")
-            BotonLapiz.entries.forEach { Eleccion(it.nombre, ajustes.boton == it) { cambiar(ajustes.copy(boton = it)) } }
-            Text(
-                "Con cualquier pincel elegido, mantenlo pulsado mientras pasas el lápiz.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Grupo("Si se borra sin querer")
-            Interruptor("Apagar el borrado con el botón", ajustes.botonNoBorra) { cambiar(ajustes.copy(botonNoBorra = it)) }
-            Text(
-                "Si lo enciendes, hundir el botón ya no borra. Tampoco la punta de borrador. Tendrás que elegir el borrador en la barra.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(verToques) { Text("Ver los últimos toques del lápiz") }
-            Grupo("Gestos")
-            Interruptor("Bloquear el zoom", ajustes.zoomFijo) { cambiar(ajustes.copy(zoomFijo = it)) }
-            Text(
-                "Un dedo mueve las hojas: sigue bajando para llegar a la siguiente. Un toque con dos dedos deshace y con tres rehace.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Grupo("Pantalla")
-            Interruptor("Mantener la pantalla encendida", ajustes.pantallaEncendida) { cambiar(ajustes.copy(pantallaEncendida = it)) }
-            Text(
-                "Con una hoja abierta, no se apaga sola aunque no la toques. Gasta más batería.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    },
-    confirmButton = { TextButton(cerrar) { Text("Listo") } },
-)
-
-@Composable
-private fun Grupo(nombre: String) = Text(
-    nombre,
-    Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
-    style = MaterialTheme.typography.titleSmall,
-)
-
-@Composable
-private fun Eleccion(nombre: String, elegida: Boolean, alTocar: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = BOTON).selectable(elegida, role = Role.RadioButton, onClick = alTocar),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    RadioButton(elegida, null, Modifier.padding(end = 12.dp))
-    Text(nombre)
 }
 
 @Composable

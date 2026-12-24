@@ -11,7 +11,7 @@ Diseño del 23-12-2026. Muestra: [diseno/imagenes.html](diseno/imagenes.html). *
 | Toque quieto con un dedo sobre una imagen o un texto | Lo elige, aunque esté en otra hoja de las que se ven |
 | Arrastrar con el dedo lo elegido, o sus controles | Lo mueve, agranda o gira |
 | Arrastrar con el dedo en otro sitio, o algo sin elegir | Mueve la hoja, como siempre. Lo elegido sigue elegido |
-| Dos dedos | Amplían la hoja, también encima de la imagen; el toque de dos dedos sigue deshaciendo |
+| Dos dedos | Amplían la hoja, también encima de la imagen; el toque de dos dedos sigue deshaciendo, si no se apagó en la configuración |
 | Lápiz, en cualquier sitio | Escribe con el pincel de siempre y suelta lo elegido |
 | Toque quieto fuera | Suelta lo elegido |
 | Dedo quieto medio segundo en un sitio vacío, con algo copiado | «Pegar aquí» |

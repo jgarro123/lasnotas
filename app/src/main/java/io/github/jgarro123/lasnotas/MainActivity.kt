@@ -44,7 +44,6 @@ class MainActivity : ComponentActivity() {
     private val preferencias by lazy { getSharedPreferences("pinceles", MODE_PRIVATE) }
     private val comodidad by lazy { getSharedPreferences("comodidad", MODE_PRIVATE) }
     private var teclado = 0
-    private var ajustando by mutableStateOf(false)
     private var viendoToques by mutableStateOf(false)
 
     @SuppressLint("RtlHardcoded") // lo que flota se coloca en píxeles desde la izquierda, en cualquier idioma
@@ -64,7 +63,7 @@ class MainActivity : ComponentActivity() {
         mando = Mando(pagina, libreta, exportacion, lienzo::ajustar)
         barra = compose(R.id.zona_barra) {
             Barra(mando)
-            if (ajustando) DialogoAjustes(pagina.ajustes, { ajustando = false }, { viendoToques = true }) { pagina.ajustes = it }
+            if (mando.configurando) DialogoConfiguracion(pagina.ajustes, { mando.configurando = false }, { viendoToques = true }) { pagina.ajustes = it }
             if (viendoToques) DialogoToques(pagina.registro) { viendoToques = false }
             DialogoExportar(exportacion) // también para los cuadernos: esta vista siempre está activa
         }
@@ -74,7 +73,7 @@ class MainActivity : ComponentActivity() {
         avisos = compose(R.id.zona_avisos) { AvisosHoja(mando) }
         nube = VistaFavoritos(this, pagina, lienzo, listOf(avisos, salir), compose(R.id.zona_nube) { Nube(mando) })
         opciones = VistaOpciones(this, lienzo, compose(R.id.zona_opciones) { Opciones(mando) })
-        panel = VistaPanel(this, pagina, lienzo, nube, compose(R.id.zona_panel) { PanelBarra(mando) { ajustando = true } })
+        panel = VistaPanel(this, pagina, lienzo, nube, compose(R.id.zona_panel) { PanelBarra(mando) })
 
         // Al escribir, el panel se esconde sin recomponer nada; se cierra de verdad al levantar el lápiz.
         lienzo.alTocar = { evento ->
@@ -111,7 +110,9 @@ class MainActivity : ComponentActivity() {
             addView(zona, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         // Los cuadernos tapan el editor en vez de reemplazarlo: así el lápiz ya está listo al abrir una hoja.
-        val cuadernos = compose(R.id.zona_cuadernos) { PantallaCuadernos(libreta, pagina, exportacion, actualizador) }.apply { isClickable = true }
+        val cuadernos = compose(R.id.zona_cuadernos) {
+            PantallaCuadernos(libreta, pagina, exportacion, actualizador) { mando.configurando = true }
+        }.apply { isClickable = true }
         setContentView(
             FrameLayout(this).apply {
                 addView(editor, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

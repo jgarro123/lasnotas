@@ -23,6 +23,9 @@ class Lugar(val cuaderno: Cuaderno, val paginas: List<PaginaGuardada>, val i: In
 class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: Exportacion, val ajustarZoom: () -> Unit) {
     var verMedidor by mutableStateOf(false)
 
+    /** Se está viendo la configuración: se abre con la tuerca, desde el inicio o al escribir. */
+    var configurando by mutableStateOf(false)
+
     /** La página cuya hoja se está configurando, o null. */
     var configurandoHoja by mutableStateOf<String?>(null)
 

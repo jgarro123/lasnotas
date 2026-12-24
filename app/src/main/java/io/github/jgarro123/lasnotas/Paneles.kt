@@ -71,7 +71,7 @@ private val BORDE = 16.dp
 
 /** Lo que se abrió desde la barra. [VistaPanel] lo coloca bajo su botón; escribir en la hoja lo cierra. */
 @Composable
-fun PanelBarra(mando: Mando, abrirAjustes: () -> Unit) {
+fun PanelBarra(mando: Mando) {
     val pagina = mando.pagina
     val panel = pagina.abierto
     if (panel == null || pagina.hoja == null) return
@@ -92,7 +92,7 @@ fun PanelBarra(mando: Mando, abrirAjustes: () -> Unit) {
                     Panel.AMPLIAR -> PanelAmpliar(mando)
                     Panel.PAGINAS -> PanelPaginas(mando)
                     Panel.NUBE -> PanelNube(mando)
-                    Panel.MENU -> PanelMenu(mando, abrirAjustes)
+                    Panel.MENU -> PanelMenu(mando)
                 }
             }
         }
@@ -419,7 +419,7 @@ private fun PanelNube(mando: Mando) {
 
 /** Lo que se toca de vez en cuando y, si la barra es corta, lo que no cupo. */
 @Composable
-private fun PanelMenu(mando: Mando, abrirAjustes: () -> Unit) {
+private fun PanelMenu(mando: Mando) {
     val pagina = mando.pagina
     fun luego(accion: () -> Unit): () -> Unit = {
         pagina.cerrarPanel()
@@ -433,6 +433,5 @@ private fun PanelMenu(mando: Mando, abrirAjustes: () -> Unit) {
     Interruptor("Ver la nube", pagina.ajustes.favoritos.visible) { pagina.cambiarFavoritos { copy(visible = it) } }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     Fila("Ajustar zoom", alTocar = luego(mando.ajustarZoom))
-    Fila("Lápiz y gestos", alTocar = luego(abrirAjustes))
     Fila(if (mando.verMedidor) "Ocultar medidor" else "Mostrar medidor", alTocar = luego { mando.verMedidor = !mando.verMedidor })
 }

@@ -36,6 +36,10 @@ object Iconos {
     val PantallaCompleta = icono("PantallaCompleta", "M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15")
     val SalirPantallaCompleta = icono("SalirPantallaCompleta", "M9 4 V9 H4 M15 4 V9 H20 M9 20 V15 H4 M15 20 V15 H20")
     val Mas = icono("Mas", "M12 5 V5.01 M12 12 V12.01 M12 19 V19.01", grosor = 2.8f)
+    val Tuerca = icono(
+        "Tuerca",
+        "M10.4 5.6 L10.6 3.1 L13.4 3.1 L13.6 5.6 L15.4 6.3 L17.3 4.7 L19.3 6.7 L17.7 8.6 L18.4 10.4 L20.9 10.6 L20.9 13.4 L18.4 13.6 L17.7 15.4 L19.3 17.3 L17.3 19.3 L15.4 17.7 L13.6 18.4 L13.4 20.9 L10.6 20.9 L10.4 18.4 L8.6 17.7 L6.7 19.3 L4.7 17.3 L6.3 15.4 L5.6 13.6 L3.1 13.4 L3.1 10.6 L5.6 10.4 L6.3 8.6 L4.7 6.7 L6.7 4.7 L8.6 6.3 Z M12 9 C13.7 9 15 10.3 15 12 C15 13.7 13.7 15 12 15 C10.3 15 9 13.7 9 12 C9 10.3 10.3 9 12 9 Z",
+    )
     val Estrella = icono("Estrella", ESTRELLA)
     val EstrellaPuesta = icono("EstrellaPuesta", ESTRELLA, rellena = true)
     val Agregar = icono("Agregar", "M12 5 V19 M5 12 H19")

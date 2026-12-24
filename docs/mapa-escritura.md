@@ -89,7 +89,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 | Función | Qué hace | Esfuerzo | Prioridad |
 |---|---|---|---|
 | **Mover la hoja con un dedo** | Con deslizamiento al soltar | Pequeño | Hecho |
-| Deshacer con dos dedos | Toque con dos dedos deshace; con tres, rehace | Pequeño | Hecho |
+| Deshacer con dos dedos | Toque con dos dedos deshace; con tres, rehace. Cada uno se apaga en la configuración | Pequeño | Hecho |
 | Botón del lápiz a tu gusto | Borrador, lazo, último pincel o nada | Pequeño | Hecho |
 | Que el lápiz no borre sin querer | Solo si el botón o la punta ya venían en el aire, y se puede impedir del todo ([cómo](borradores.md#que-el-lápiz-no-borre-sin-querer)) | Medio | Hecho, falta probarlo |
 | Barra de una línea | Fija arriba y con todas las herramientas; ya no se pone a un lado | Medio | Hecho |
@@ -99,8 +99,9 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 | Hojas seguidas hacia abajo | Se baja de una a otra sin cortes, y al final siempre hay una en blanco que solo se guarda si se escribe en ella. Sustituye a pasar de página deslizando de lado | Grande | Hecho; falta medirlo en la tablet |
 | Páginas seguidas u hoja larga | Escribir sin saltar de página | Grande | 2 |
 | Bloquear el zoom | Para que la mano no lo cambie | Pequeño | Hecho |
+| Configuración | Una tuerca en el inicio y otra fija en la barra abren lo mismo: gestos, botones del lápiz y pantalla (`Configuracion.kt`) | Pequeño | Hecho, falta probarlo |
 | Pantalla completa | Oculta las barras y deja solo la hoja | Pequeño | Hecho |
-| Mantener la pantalla encendida | Con una hoja abierta no se apaga sola. En el inicio y fuera de la app, lo normal de Android. Se puede quitar en Lápiz y gestos | Pequeño | Hecho, falta probarlo |
+| Mantener la pantalla encendida | Con una hoja abierta no se apaga sola. En el inicio y fuera de la app, lo normal de Android. Se puede quitar en la configuración | Pequeño | Hecho, falta probarlo |
 | Ventana de aumento | Escribir grande en un recuadro y que salga pequeño | Grande | 3 |
 
 El «acercar el lápiz» depende de que la tablet lo informe, y cambia según el fabricante.

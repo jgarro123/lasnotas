@@ -1046,8 +1046,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
 
         override fun toque(dedos: Int) {
-            if (dedos == 2 && pagina.puedeDeshacer) pagina.deshacer()
-            if (dedos == 3 && pagina.puedeRehacer) pagina.rehacer()
+            when (if (dedos == 2) pagina.ajustes.dosDedos else pagina.ajustes.tresDedos) {
+                AccionToque.DESHACER -> if (pagina.puedeDeshacer) pagina.deshacer()
+                AccionToque.REHACER -> if (pagina.puedeRehacer) pagina.rehacer()
+                AccionToque.NADA -> Unit
+            }
         }
     }
 

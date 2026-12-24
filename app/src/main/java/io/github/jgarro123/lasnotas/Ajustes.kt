@@ -13,6 +13,9 @@ enum class BotonLapiz(val nombre: String, val herramienta: Herramienta?) {
     NADA("Nada", null),
 }
 
+/** Lo que hace un toque breve con varios dedos. Hoy solo se enciende o se apaga; se guarda así para poder elegirlo. */
+enum class AccionToque { NADA, DESHACER, REHACER }
+
 /** Cómo le gusta escribir al usuario. Se conserva al cerrar la app. */
 data class Ajustes(
     val boton: BotonLapiz = BotonLapiz.BORRADOR,
@@ -22,6 +25,8 @@ data class Ajustes(
      */
     val botonNoBorra: Boolean = false,
     val zoomFijo: Boolean = false,
+    val dosDedos: AccionToque = AccionToque.DESHACER,
+    val tresDedos: AccionToque = AccionToque.REHACER,
     /** Con una hoja abierta, la pantalla no se apaga sola: se puede leer o pensar sin tocarla. */
     val pantallaEncendida: Boolean = true,
     /** La hoja con que empiezan los cuadernos nuevos, o null si es la blanca. */
@@ -32,6 +37,8 @@ data class Ajustes(
         .put("boton", boton.name)
         .put("botonNoBorra", botonNoBorra)
         .put("zoomFijo", zoomFijo)
+        .put("dosDedos", dosDedos.name)
+        .put("tresDedos", tresDedos.name)
         .put("pantallaEncendida", pantallaEncendida)
         .putOpt("hojaNueva", hojaNueva?.let(Formato::papel))
         .put("favoritos", favoritos.aJson())
@@ -50,11 +57,16 @@ data class Ajustes(
                 boton = BotonLapiz.entries.find { it.name == json.optString("boton") } ?: base.boton,
                 botonNoBorra = json.optBoolean("botonNoBorra", base.botonNoBorra),
                 zoomFijo = json.optBoolean("zoomFijo", base.zoomFijo),
+                dosDedos = json.accion("dosDedos", base.dosDedos),
+                tresDedos = json.accion("tresDedos", base.tresDedos),
                 pantallaEncendida = json.optBoolean("pantallaEncendida", base.pantallaEncendida),
                 hojaNueva = Formato.leerPapel(json, "hojaNueva"),
                 favoritos = AjustesFavoritos.deJson(json.optJSONObject("favoritos")),
             )
         }
+
+        private fun JSONObject.accion(clave: String, deFabrica: AccionToque) =
+            AccionToque.entries.find { it.name == optString(clave) } ?: deFabrica
     }
 }
 

@@ -8,6 +8,7 @@ import org.junit.Test
 class AjustesTest {
     @Test fun seGuardanYSeRecuperanIguales() {
         val ajustes = Ajustes(BotonLapiz.NADA, botonNoBorra = true, zoomFijo = true, pantallaEncendida = false,
+            dosDedos = AccionToque.NADA, tresDedos = AccionToque.DESHACER,
             hojaNueva = Papel(TipoPapel.PUNTOS, 50f, 0x80112233.toInt(), 2f, 0xFFFFFAEE.toInt()),
             favoritos = AjustesFavoritos(visible = false, plegada = true, horizontal = true, x = 0.3f, y = 0.123f))
         assertEquals(ajustes, Ajustes.deTexto(ajustes.aTexto()))
@@ -31,6 +32,13 @@ class AjustesTest {
         assertEquals(true, Ajustes().pantallaEncendida)
         assertEquals(Ajustes(zoomFijo = true, pantallaEncendida = true), Ajustes.deTexto("""{"zoomFijo":true}"""))
         assertEquals(false, Ajustes.deTexto("""{"pantallaEncendida":false}""").pantallaEncendida)
+    }
+
+    @Test fun losToquesConVariosDedosSiguenComoEstabanAlActualizar() {
+        val guardado = Ajustes.deTexto("""{"boton":"LAZO","zoomFijo":true}""")
+        assertEquals(AccionToque.DESHACER to AccionToque.REHACER, guardado.dosDedos to guardado.tresDedos)
+        val apagado = Ajustes.deTexto("""{"dosDedos":"NADA","tresDedos":"SALTAR"}""")
+        assertEquals("se apagan por separado", AccionToque.NADA to AccionToque.REHACER, apagado.dosDedos to apagado.tresDedos)
     }
 
     /** En la 0.16.0 el ajuste se entendía al revés: quien lo encendió se quedó sin el botón. */

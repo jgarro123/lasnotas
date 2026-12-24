@@ -117,6 +117,11 @@ fun Barra(mando: Mando) {
                         Paginas(mando)
                         BotonIcono(Iconos.Estrella, "Mi nube") { mando.alternar(Panel.NUBE, it) }
                     }
+                    // Aquí y no entre las herramientas: siempre a la vista, sin deslizar la barra.
+                    BotonIcono(Iconos.Tuerca, "Configuración") {
+                        pagina.cerrarPanel()
+                        mando.configurando = true
+                    }
                     BotonIcono(Iconos.Mas, "Más opciones") { mando.alternar(Panel.MENU, it) }
                 }
             }

@@ -93,7 +93,7 @@ private sealed interface Dialogo {
 
 /** La pantalla de inicio: carpetas, cuadernos y papelera. */
 @Composable
-fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion, actualizador: Actualizador) {
+fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion, actualizador: Actualizador, configurar: () -> Unit) {
     val escribiendo = pagina.hoja != null
     LaunchedEffect(escribiendo) {
         if (escribiendo) {
@@ -116,7 +116,7 @@ fun PantallaCuadernos(libreta: Libreta, pagina: Pagina, exportacion: Exportacion
     Surface(Modifier.fillMaxSize(), color = if (isSystemInDarkTheme()) Color.Black else Color.White, contentColor = MaterialTheme.colorScheme.onSurface) {
         when {
             biblioteca != null && libreta.enPapelera -> Papelera(biblioteca, libreta)
-            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador, entrada, copia)
+            biblioteca != null -> Contenido(biblioteca, libreta, pagina, exportacion, actualizador, entrada, copia, configurar)
             else -> Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp)) {
                 if (libreta.ocupada) Text("Abriendo tus notas…")
                 else {
@@ -159,6 +159,7 @@ private fun Contenido(
     actualizador: Actualizador,
     entrada: Entrada?,
     copia: AvisoCopia?,
+    configurar: () -> Unit,
 ) {
     var verDrive by remember { mutableStateOf(false) }
     var dialogo by remember { mutableStateOf<Dialogo?>(null) }
@@ -189,7 +190,7 @@ private fun Contenido(
                     // Antes que nada y también dentro de las carpetas: si la copia se detiene, tiene que verse.
                     TarjetaCopia(copia) { verDrive = true }
                     if (aqui == null) {
-                        CabeceraInicio(biblioteca, medidas, actualizador, libreta.paquete, entrada, { verDrive = true }, { libreta.enPapelera = true }) {
+                        CabeceraInicio(biblioteca, medidas, actualizador, libreta.paquete, entrada, { verDrive = true }, { libreta.enPapelera = true }, configurar) {
                             Pildora("Nueva carpeta", nuevaCarpeta)
                             Pildora("Nuevo cuaderno", nuevoCuaderno)
                             Pildora("Importar PDF", importar)
@@ -290,12 +291,14 @@ private fun CabeceraInicio(
     entrada: Entrada?,
     verDrive: () -> Unit,
     verPapelera: () -> Unit,
+    configurar: () -> Unit,
     acciones: @Composable FlowRowScope.() -> Unit,
 ) = Column {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Las notas", Modifier.weight(1f), fontSize = 18.sp)
         TextButton(verDrive) { Text(if (Drive.pideRecuperar) "Drive: revisar" else "Drive") }
         TextButton(verPapelera) { Text("Papelera") }
+        BotonIcono(Iconos.Tuerca, "Configuración") { configurar() }
     }
     AvisoActualizacion(actualizador)
     AvisoImportacion(paquete)
