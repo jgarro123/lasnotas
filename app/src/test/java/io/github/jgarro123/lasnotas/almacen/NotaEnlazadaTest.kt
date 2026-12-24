@@ -28,8 +28,9 @@ private fun peticion(
     portada: String? = null,
     enlaceId: String? = null,
     enlaceTexto: String? = null,
+    enlaceLetra: String? = null,
 ): PeticionNota {
-    val datos = mapOf("tipo" to tipo, "cuadernoId" to cuaderno, "libroId" to libroId, "libro" to libro, "nombre" to nombre, "cita" to cita, "portada" to portada, "enlaceId" to enlaceId, "enlaceTexto" to enlaceTexto)
+    val datos = mapOf("tipo" to tipo, "cuadernoId" to cuaderno, "libroId" to libroId, "libro" to libro, "nombre" to nombre, "cita" to cita, "portada" to portada, "enlaceId" to enlaceId, "enlaceTexto" to enlaceTexto, "enlaceLetra" to enlaceLetra)
     return PeticionNota.leer(contrato, yaVista, datos::get)
 }
 
@@ -76,7 +77,7 @@ class PeticionNotaTest {
     @Test fun `el enlace es opcional, va completo y solo en cuadernos que reunen pasajes`() {
         val general = "milector-general-$LIBRO"
         assertNull(peticion("general", general).enlace)
-        assertEquals(Enlace("nota-1", LIBRO, "Uno dos", Enlace.TAMANO_COMPLETA, completa = true), peticion("general", general, enlaceId = "nota-1", enlaceTexto = " Uno\n dos ").enlace)
+        assertEquals(Enlace("nota-1", LIBRO, "Uno dos", 13f, completa = true), peticion("general", general, enlaceId = "nota-1", enlaceTexto = " Uno\n dos ").enlace)
         assertEquals("nota-1", peticion("capitulo", CAPITULO, enlaceId = "nota-1", enlaceTexto = "x").enlace!!.enlaceId)
         // Un MI lector anterior manda 300 como mucho; uno nuevo, hasta 2000.
         for ((mandados, quedan) in listOf(1 to 1, 300 to 300, 301 to 301, 2000 to 2000, 2500 to 2000)) {
@@ -187,6 +188,32 @@ class NotaEnlazadaTest {
     }
 
     // --- Enlaces al libro ---
+
+    @Test fun `la letra de la cita es opcional y una mala no estorba`() {
+        fun fuente(letra: String?) = peticion("general", general, enlaceId = "nota-1", enlaceTexto = "Uno", enlaceLetra = letra).enlace!!.fuente
+        assertEquals("newsreader", fuente("newsreader"))
+        assertEquals("letra-del-futuro", fuente("letra-del-futuro"))
+        for (mala in listOf(null, "", " ", "Literata", "../x", "a".repeat(41))) assertNull("$mala", fuente(mala))
+        assertNull(peticion("general", general, enlaceLetra = "literata").enlace) // sola no pide ningún enlace
+    }
+
+    @Test fun `la forma se dice, y cambiarla cambia las medidas y la marca`() {
+        val pagina = enlazar()
+        val cita = citaConLetra("o", "nota-1", "x".repeat(2000), y = 700f)
+        fun visto() = escaparate.enlaces(general).single()
+        fun marca() = escaparate.hojas(general).single().marca
+        almacen.anotar(pagina, poner(cita))
+        assertFalse(visto().cuadro)
+        val (antes, medidas) = marca() to listOf(visto().izquierda, visto().arriba)
+        val cuadro = cita.conOtraForma(almacen.leerPagina(pagina).zona)!!
+        almacen.anotar(pagina, poner(cuadro))
+        assertTrue(visto().cuadro)
+        assertNotEquals(antes, marca())
+        assertEquals(0.036, visto().ancho.toDouble(), 0.0001)
+        assertEquals(36 / 1414.0, visto().alto.toDouble(), 0.0001)
+        medidas.zip(listOf(visto().izquierda, visto().arriba)).forEach { (a, b) -> assertEquals(a, b, 0.0001f) }
+        assertEquals(pagina, enlazar()) // pedirlo otra vez lo encuentra: no pone una cita nueva
+    }
 
     private val general = "milector-general-$LIBRO"
     private fun conEnlace(id: String = "nota-1", yaVista: Boolean = false) =

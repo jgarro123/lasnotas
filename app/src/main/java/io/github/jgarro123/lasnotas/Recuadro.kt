@@ -145,6 +145,9 @@ data class Recuadro(
         return Recuadro(centro.x, centro.y, tamano.x, tamano.y, giro)
     }
 
+    /** Otras medidas sin mover su esquina de arriba a la izquierda, con el mismo giro. */
+    fun desdeSuEsquina(ancho: Float, alto: Float) = conTamano(Control.ABAJO_DERECHA, Punto(ancho, alto))
+
     companion object {
         private const val CUARTO = (PI / 2).toFloat()
         private const val IMAN = (3 * PI / 180).toFloat()
@@ -180,6 +183,14 @@ data class Limites(val izquierda: Float, val arriba: Float, val derecha: Float, 
 
     /** El mismo recuadro con su centro dentro: siempre queda algo a la vista para volver a cogerlo. */
     fun retener(r: Recuadro) = r.copy(centroX = r.centroX.coerceIn(izquierda, derecha), centroY = r.centroY.coerceIn(arriba, abajo))
+
+    /** El mismo recuadro entero dentro, corriéndolo lo justo. Si no cabe, queda a la vista su comienzo. */
+    fun meter(r: Recuadro): Recuadro {
+        val l = r.limites()
+        val dx = maxOf(minOf(0f, derecha - l.derecha), izquierda - l.izquierda)
+        val dy = maxOf(minOf(0f, abajo - l.abajo), arriba - l.arriba)
+        return r.copy(centroX = r.centroX + dx, centroY = r.centroY + dy)
+    }
 }
 
 /** Lo que hay que hacerle al contenido de un recuadro para que ocupe otro. */

@@ -452,7 +452,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     }
 
-    /** Una línea vino con un borde claro: se ve en una hoja blanca y en una negra, sin parecer tinta de un color elegido. */
+    /** Una línea gris oscuro con un borde blanco, como las etiquetas: se ve en una hoja blanca y en una negra. */
     private fun dibujarSenal(canvas: Canvas, senal: Pagina.Senal) {
         if (senal.paginaId != pagina.hoja?.paginaId) return
         val dp = mesa.dp

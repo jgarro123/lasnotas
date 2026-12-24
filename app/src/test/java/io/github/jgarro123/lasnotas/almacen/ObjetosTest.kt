@@ -1,11 +1,13 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.Limites
 import io.github.jgarro123.lasnotas.Recuadro
 import io.github.jgarro123.lasnotas.almacen.ImagenRechazada.Motivo
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -209,13 +211,13 @@ class ObjetosTest {
             val puesto = enlace("o", "nota-1").let { it.con(it.marco!!.copy(giro = giro)) }
             val pagina = ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(puesto))
             val formas = piezasDe(pagina).map { it as Pieza.Formas }
-            assertEquals(listOf(Enlace.FONDO, Enlace.TINTA), formas.map { it.color })
-            assertEquals(3, formas[1].contornos.size) // las dos partes de la flecha y un renglón
+            assertEquals(listOf(Enlace.RAYA, Enlace.FONDO, Enlace.TINTA), formas.map { it.color })
+            assertEquals(3, formas[2].contornos.size) // las dos partes de la flecha y un renglón
             val l = puesto.marco!!.limites()
             for (forma in formas.flatMap { it.contornos }) for (i in forma.indices step 2) {
                 assertTrue(forma[i] in l.izquierda - 0.1f..l.derecha + 0.1f && forma[i + 1] in l.arriba - 0.1f..l.abajo + 0.1f)
             }
-            assertEquals(2, Regex("<path").findAll(dibujarSvg(pagina, ContornoSimple)).count())
+            assertEquals(3, Regex("<path").findAll(dibujarSvg(pagina, ContornoSimple)).count())
         }
     }
 
@@ -295,6 +297,146 @@ class ObjetosTest {
         }
         piezasDe(ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = listOf(enlace("v", "nota-1"), cita("n", "nota-2", larga, orden = 1))), letras)
         assertEquals(listOf("cortar 2", "14 false", "encajar", "${larga.length} true"), pedidos)
+    }
+
+    // --- La letra del libro y el cuadrito ---
+
+    private val a4 = Limites(0f, 0f, 1000f, 1414f)
+    private val Objeto.enlace get() = contenido as Enlace
+    private fun Objeto.otra(zona: Limites = a4) = conOtraForma(zona)!!
+    private fun paginaCon(vararg objetos: Objeto) = ContenidoPagina("p", "c", 1, FECHA, emptyList(), objetos = objetos.toList())
+    private fun cerca(esperado: Recuadro, real: Recuadro) {
+        for ((a, b) in listOf(esperado.centroX to real.centroX, esperado.centroY to real.centroY, esperado.ancho to real.ancho, esperado.alto to real.alto, esperado.giro to real.giro)) {
+            assertEquals("$esperado / $real", a, b, 0.03f)
+        }
+    }
+
+    @Test
+    fun `cada generacion conserva su tamano, su letra y sus renglones`() {
+        almacen.anotar(p, poner(enlace("a", "n-1"), cita("b", "n-2", larga, orden = 1), citaConLetra("c", "n-3", larga, orden = 2)))
+        almacen.consolidar(p)
+        reabrir()
+        val enlaces = almacen.leerPagina(p).objetos.map { it.con(it.marco!!.copy(centroY = 900f)).enlace } // tampoco al moverlas
+        assertEquals(listOf(22f, 17f, 13f), enlaces.map { it.tamano })
+        assertEquals(listOf(null, null, "literata"), enlaces.map { it.fuente })
+        assertEquals(listOf(false, true, true), enlaces.map { it.completa })
+        assertTrue(enlaces.none { it.esCuadro })
+        assertTrue(Enlace.TAMANO_NUEVA in Texto.TAMANOS)
+        // Las de antes no ganan campos: el archivo es el mismo que escribía la versión que las puso.
+        for (o in listOf(enlace("a", "n-1"), cita("b", "n-2"))) assertTrue(listOf("letra", "cuadro").none { JSONObject(o.json).has(it) })
+    }
+
+    @Test
+    fun `una letra rara no estorba, y una desconocida se guarda por si otra version la tiene`() {
+        val json = citaConLetra("o", "nota-1").json
+        for (mala in listOf(7, "", "Con Espacios", "../x", "a".repeat(41), JSONObject.NULL)) {
+            val leido = Objeto(JSONObject(json).put("letra", mala).toString())
+            assertNull("$mala", leido.enlace.fuente)
+            assertEquals("adarga antigua", leido.enlace.texto)
+        }
+        val futura = Objeto(JSONObject(json).put("letra", "letra-del-futuro").toString()).con(orden = 5)
+        assertEquals("letra-del-futuro", futura.enlace.fuente)
+        // La etiqueta corta de las primeras nunca la usa.
+        assertNull(Objeto(JSONObject(enlace("v", "nota-1").json).put("letra", "literata").toString()).enlace.fuente)
+    }
+
+    @Test
+    fun `de cita a cuadrito y vuelta no cambia nada, en las tres generaciones`() {
+        for (puesta in listOf(enlace("o", "nota-1"), cita("o", "nota-1", larga), citaConLetra("o", "nota-1", larga))) {
+            val cuadro = Objeto(puesta.otra().json) // guardado y leído
+            assertTrue(cuadro.enlace.esCuadro)
+            cerca(Recuadro.entre(300f, 180f, 336f, 216f), cuadro.marco!!)
+            val vuelta = Objeto(cuadro.otra().json)
+            assertEquals(puesta.enlace, vuelta.enlace)
+            cerca(puesta.marco!!, vuelta.marco!!)
+            assertFalse(JSONObject(vuelta.json).has("cuadro"))
+        }
+        assertNull(texto("t").conOtraForma(a4))
+        assertNull(imagen("i").conOtraForma(a4))
+    }
+
+    @Test
+    fun `la cita vuelve donde este el cuadrito, con sus medidas y sin salirse de la hoja`() {
+        val cuadro = citaConLetra("o", "nota-1", larga).otra()
+        fun en(x: Float, y: Float, lado: Float = 36f) = Objeto(cuadro.con(Recuadro.entre(x, y, x + lado, y + lado)).json)
+        cerca(Recuadro.entre(100f, 700f, 500f, 740f), en(100f, 700f).otra().marco!!)
+        cerca(Recuadro.entre(600f, 1374f, 1000f, 1414f), en(964f, 1378f).otra().marco!!) // la esquina de abajo a la derecha
+        cerca(Recuadro.entre(0f, 0f, 400f, 40f), en(-18f, -18f).otra().marco!!) // medio fuera
+        cerca(Recuadro.entre(100f, 700f, 500f, 740f), en(100f, 700f, lado = 20f).otra().marco!!) // al mínimo
+        assertEquals(larga, en(964f, 1378f, 20f).otra().enlace.texto)
+        // Con la hoja ampliada, los bordes son los de la hoja entera.
+        cerca(Recuadro.entre(1100f, 700f, 1500f, 740f), en(1100f, 700f).otra(Limites(-500f, 0f, 1500f, 1414f)).marco!!)
+        // Girada, vuelve igual de girada.
+        val girada = cita("g", "nota-2").let { it.con(it.marco!!.copy(centroY = 700f, giro = (PI / 2).toFloat())) }
+        cerca(girada.marco!!, girada.otra().otra().marco!!)
+    }
+
+    @Test
+    fun `una cita casi fuera de la hoja no deja un cuadrito que no se pueda tocar`() {
+        val fuera = cita("o", "nota-1").let { it.con(it.marco!!.copy(centroX = 0f, centroY = 0f)) } // empieza en -200, -20
+        cerca(Recuadro.entre(0f, 0f, 36f, 36f), fuera.otra().marco!!)
+        val abajo = cita("o", "nota-1").let { it.con(it.marco!!.copy(centroX = 1190f, centroY = 1414f)) } // empieza en 990, 1394
+        cerca(Recuadro.entre(964f, 1378f, 1000f, 1414f), abajo.otra().marco!!)
+    }
+
+    @Test
+    fun `mover, ordenar, bloquear o copiar un cuadrito conserva su forma y su cita`() {
+        val cuadro = citaConLetra("o", "nota-1", larga).otra()
+        val movido = cuadro.con(cuadro.marco!!.copy(centroX = 700f)).con(orden = 8).con(bloqueado = true)
+        val copia = movido.copia("otro", FECHA, cuadro.marco!!.copy(centroY = 900f))
+        for (o in listOf(movido, copia)) {
+            assertEquals(cuadro.enlace, o.enlace)
+            assertEquals(36f, o.marco!!.ancho, 0.01f)
+        }
+        // Cambiar de hoja es escribirlo en otra: va el mismo objeto.
+        val otra = almacen.crearPagina(almacen.biblioteca.paginas.getValue(p).cuadernoId).id
+        almacen.anotar(p, poner(copia))
+        almacen.anotar(otra, poner(almacen.leerPagina(p).objetos.single()))
+        almacen.consolidar(otra)
+        reabrir()
+        assertEquals(cuadro.enlace, almacen.leerPagina(otra).objetos.single().enlace)
+    }
+
+    /** La 0.22 no conoce `cuadro` ni `letra`: ve la cita entera, con la esquina donde está el cuadrito. */
+    @Test
+    fun `una version anterior no pierde ni la forma ni la letra, y mueve los dos a la vez`() {
+        val cuadro = citaConLetra("o", "nota-1", larga).otra().let { it.con(Recuadro.entre(100f, 700f, 140f, 740f)) }
+        val json = JSONObject(cuadro.json)
+        assertEquals(listOf(300.0, 720.0, 400.0, 40.0), listOf("x", "y", "ancho", "alto").map(json::getDouble))
+        assertEquals(3, JSONObject(String(Formato.descomprimir(Formato.pagina(paginaCon(cuadro))))).getInt("formato"))
+        // Al moverla escribe los campos que conoce, cada uno con su valor, y deja los demás.
+        val vuelve = Objeto(json.put("x", 350).put("y", 820).put("texto", larga.take(300)).put("cita", larga).put("tamano", 13).toString())
+        assertEquals(cuadro.enlace, vuelve.enlace)
+        cerca(Recuadro.entre(150f, 800f, 190f, 840f), vuelve.marco!!)
+        assertEquals("literata", vuelve.otra().enlace.fuente)
+    }
+
+    @Test
+    fun `un cuadrito danado se ve como cita`() {
+        val cuadro = JSONObject(cita("o", "nota-1").otra().json)
+        for (malo in listOf("grande", -3, 0, JSONObject.NULL)) {
+            val o = Objeto(JSONObject(cuadro.toString()).put("cuadro", malo).toString())
+            assertFalse("$malo", o.enlace.esCuadro)
+            assertEquals(400f, o.marco!!.ancho)
+        }
+    }
+
+    @Test
+    fun `el cuadrito se dibuja solo con la flecha, dentro de su marco y por delante de las fotos`() {
+        val cuadro = citaConLetra("o", "nota-1", larga).otra()
+        val letras = Letras { _, _ -> error("no lleva letras") }
+        for (lado in listOf(20f, 36f, 300f)) for (giro in listOf(0f, 1f)) {
+            val puesto = cuadro.con(Recuadro(500f, 700f, lado, lado, giro))
+            val piezas = piezasDe(paginaCon(imagen("foto", orden = 9), puesto), letras) // la foto se puso después
+            assertTrue(piezas.first() is Pieza.Foto)
+            val formas = piezas.drop(1).map { it as Pieza.Formas } // ninguna raya
+            assertEquals(listOf(Enlace.RAYA, Enlace.FONDO, Enlace.TINTA), formas.map { it.color })
+            assertEquals(2, formas[2].contornos.size)
+            val l = puesto.marco!!.limites()
+            for (forma in formas.flatMap { it.contornos }) for (i in forma.indices step 2) {
+                assertTrue(forma[i] in l.izquierda - 0.1f..l.derecha + 0.1f && forma[i + 1] in l.arriba - 0.1f..l.abajo + 0.1f)
+            }
+        }
     }
 
     // --- Diario ---

@@ -63,7 +63,7 @@ fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Piez
         papel.lineas(pagina.ancho, pagina.alto, pagina.margen, soloExtension = enPdf).let { if (it.isNotEmpty()) add(Pieza.Lineas(papel.colorGuias, papel.grosorLinea, it)) }
         papel.puntos(pagina.ancho, pagina.alto, pagina.margen, soloExtension = enPdf).let { if (it.isNotEmpty()) add(Pieza.Puntos(papel.colorGuias, papel.radioPunto, it)) }
     }
-    for (objeto in pagina.objetos.sortedBy { it.orden }) {
+    for (objeto in pagina.objetos.sortedWith(DE_ABAJO_ARRIBA)) {
         val marco = objeto.marco ?: continue
         when (val contenido = objeto.contenido) {
             is Imagen -> add(Pieza.Foto(contenido, marco))

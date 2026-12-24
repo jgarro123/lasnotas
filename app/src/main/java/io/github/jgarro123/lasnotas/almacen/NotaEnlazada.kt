@@ -79,7 +79,10 @@ class PeticionNota private constructor(
             // Van juntos, y solo en un cuaderno que reúne varios pasajes.
             val (enlaceId, enlaceTexto) = texto("enlaceId") to limpio("enlaceTexto")
             val conEnlace = enlaceId != null || texto("enlaceTexto") != null
-            val enlace = if (conEnlace) Enlace.de(enlaceId.orEmpty(), libroId, enlaceTexto.orEmpty(), Enlace.TAMANO_COMPLETA, completa = true) else null
+            val enlace = if (conEnlace) Enlace.de(
+                enlaceId.orEmpty(), libroId, enlaceTexto.orEmpty(), Enlace.TAMANO_NUEVA, completa = true,
+                fuente = Enlace.fuenteDe(texto("enlaceLetra")), // si no vale, se ignora: la cita importa más que su letra
+            ) else null
             exigir(!conEnlace || enlace != null && tipo != TipoNota.PASAJE)
             return PeticionNota(tipo!!, cuaderno, libroId, yaVista, libro, nombre, limpio("cita")?.take(MAXIMO_CITA), portada, enlace)
                 .also { p -> exigir(p.carpetas.all { ID.matches(it.first) }) }

@@ -29,23 +29,41 @@ Un cuaderno del libro o de un capítulo reúne notas de muchos pasajes. Cada una
 
 **Pedirlo.** `ABRIR_NOTA` admite `enlaceId` y `enlaceTexto`: van juntos, y solo con `general` o `capitulo`. Si no, se rechaza la petición. El texto admite 2000 caracteres; se anuncia con `cita-completa` en `funciones`, y sin eso MI lector manda 300.
 
+`enlaceLetra` es opcional y se anuncia con `letra-cita`: el id de la letra con que se lee el libro, como en el catálogo de MI lector (`newsreader`, `literata`…). Si no cumple `[a-z0-9-]{1,40}` se ignora ese dato y la petición sigue.
+
 - Si el enlace ya está en el cuaderno, se abre su hoja y se señala un momento. No cambia nada, tampoco su texto.
 - Si no está, se pone debajo de lo último escrito, en la última hoja que no sea de un PDF, con unos 5 cm libres debajo. Si no caben, va en la hoja en blanco del final. Se decide con la hoja ya abierta y el lápiz levantado: nunca tapa nada.
 - Queda el lápiz elegido y la hoja colocada en ese sitio. «Deshacer» lo quita.
 - Si se borró aquí, pedirlo otra vez lo crea de nuevo. Si su hoja está en la papelera, se pregunta si restaurarla.
 - **No es una sola escritura:** el cuaderno está en la biblioteca y el enlace, en su hoja. Si se corta entre medias queda el cuaderno sin el enlace, y la siguiente petición lo pone. Nunca se duplica.
 
-**Tocarlo.** Un toque quieto con el dedo guarda y lanza `VER_NOTA` con `enlaceId`; la hoja se queda abierta. Con el dedo sostenido se elige, para moverlo, agrandarlo o borrarlo. **El lápiz siempre escribe encima**, y en el segundo siguiente a usarlo ningún toque sale de la hoja: pudo ser la mano. Con «Escribir con el dedo», se elige con el botón Imagen y se toca «Ir al libro».
+**Tocarlo.** Un toque quieto con el dedo guarda y lanza `VER_NOTA` con `enlaceId`; la hoja se queda abierta. Con el dedo sostenido se elige, para moverlo, agrandarlo, borrarlo o cambiar su forma. **El lápiz siempre escribe encima**, y en el segundo siguiente a usarlo ningún toque sale de la hoja: pudo ser la mano. Con «Escribir con el dedo», se elige con el botón Imagen y se toca «Ir al libro».
 
 **Guardarlo.** Es un objeto más de la página: `"tipo": "enlace"`, con `enlaceId`, `libroId`, `texto` y `tamano`. Lleva su `libroId` para seguir sirviendo en un cuaderno que no sea de MI lector; entonces se envía como cuaderno el general de ese libro. Una versión sin enlaces (0.16 o anterior) lo conserva sin entenderlo y dibuja un recuadro en su lugar.
 
-**La cita entera** ([muestra](diseno/cita-completa.html)). Las etiquetas nuevas llevan además `cita`, con el texto completo, y `texto` guarda solo los primeros 300 caracteres. Ese campo es también lo que las distingue: **sin `cita`, la etiqueta es de las de antes y se ve exactamente igual**, a dos renglones y con su tamaño. No se convierten nunca, porque al crecer taparían lo escrito debajo.
+**Tres generaciones de etiquetas.** Cada una guarda lo que la distingue y conserva para siempre su tamaño, su letra y sus renglones: si crecieran, taparían lo escrito debajo. El color es el mismo en todas y no se guarda.
 
-- La cita va en cursiva a 17 unidades (antes, 22) y ocupa hasta el ancho de la hoja menos sus márgenes. Si en otra tableta la letra ocupa más, se encoge lo justo para no salirse de su recuadro.
+| | Se reconoce por | Se ve |
+|---|---|---|
+| Hasta la 0.20 | no tiene `cita` | 22 unidades, cortada a dos renglones, sin raya |
+| 0.21 y 0.22 | `cita`, sin `letra` | la cita entera a 17 unidades, en la cursiva de Android, con raya |
+| Desde ahora | `cita` y, si llegó, `letra` | la cita entera a 13 unidades, en la cursiva del libro, con raya |
+
+- `cita` lleva el texto completo y `texto` solo los primeros 300 caracteres. Ocupa hasta el ancho de la hoja menos sus márgenes. Si en otra tableta la letra ocupa más, se encoge lo justo para no salirse de su recuadro.
 - Si no caben la cita y 5 cm libres, va en la hoja del final. Si ni ahí cupiera, se pone con la letra más pequeña.
+- **Los colores** ([muestra](diseno/enlace-cuadrito.html)): fondo blanco, texto y flecha en gris oscuro, y un borde gris de 1 unidad para reconocerla en una hoja blanca. El señalado usa los mismos.
 - **La raya** cruza la hoja entera por encima de la etiqueta y va a su altura. No se guarda: se dibuja a partir de ella, así que se mueve y se borra con ella. No cuenta en `arriba` ni en `alto`.
 - La franja de arriba muestra solo los primeros 300 caracteres.
-- **Con una versión de la 0.17 a la 0.20** no se pierde nada, tampoco si mueve o agranda la etiqueta: reescribe `texto` y no toca `cita`. Mientras tanto se ve sin raya, sin cursiva y a dos renglones dentro de su recuadro. Por eso el formato no sube.
+
+**Las letras** son las once de MI lector, solo en cursiva: `assets/letras/{id}.ttf`, con sus licencias OFL al lado. Las prepara `scripts/letras-cita.py` con lo que ya hay instalado en MI lector. Traen el alfabeto latino básico; otro carácter sale con la letra de Android. Por los nombres reservados de la licencia, el archivo lleva otro nombre por dentro. Un id que no esté en `LetrasCita.IDS` se guarda igual, y la cita se ve con la cursiva de Android. **Al añadir una letra en MI lector hay que añadirla aquí.**
+
+**El cuadrito.** Con el enlace elegido, «Hacer cuadrito» lo deja en un cuadro pequeño con la flecha, sin texto ni raya, y «Mostrar cita» lo devuelve. Es un paso de «Deshacer». Los nuevos llegan siempre como cita.
+
+- Lo dice el campo `cuadro`, con el lado del cuadrito. `x`, `y`, `ancho`, `alto` y `tamano` siguen siendo los de **la cita**, con su esquina de arriba a la izquierda donde está la del cuadrito. Por eso, al volver, la cita recupera sus medidas; solo se corre lo justo para no salirse de la hoja.
+- Va siempre por delante de las imágenes y de lo demás que no es tinta, aunque se pusiera antes. Uno diminuto se puede tocar igual.
+- No abre un tramo en la espina de MI lector.
+
+**Con una versión anterior** no se pierde nada, tampoco si mueve o agranda la etiqueta: reescribe los campos que conoce y no toca `cita`, `letra` ni `cuadro`. Por eso el formato no sube. Mientras tanto ve un cuadrito como su cita entera, en el mismo sitio, y si la mueve se mueve también el cuadrito. De la 0.17 a la 0.20 la cita se ve además sin raya, sin cursiva y a dos renglones.
 
 **Dibujarlo.** `Enlace.kt` da la etiqueta como formas al PDF, al SVG, a las portadas y a la imagen de MI lector; `ImagenesLienzo` la dibuja igual en la pantalla. La flecha es un dibujo, no una letra. El reparto en renglones se calcula una vez y se guarda en memoria: escribir no lo repite.
 
@@ -57,15 +75,15 @@ La franja sobre la hoja muestra la cita, o el texto del enlace pedido, y «Volve
 
 | Consulta a `io.github.jgarro123.lasnotas.milector` | Columnas |
 |---|---|
-| `/notas` | `cuadernoId`, `estado`, `marca`. En los extras: `contrato`, `instalacionId` y `funciones`, con lo añadido después, separado por comas (`enlaces,cita-completa`) |
+| `/notas` | `cuadernoId`, `estado`, `marca`. En los extras: `contrato`, `instalacionId` y `funciones`, con lo añadido después, separado por comas (`enlaces,cita-completa,letra-cita,enlace-cuadro`) |
 | `/notas/{cuadernoId}` | `paginaId`, `marca`, `escrita`, `estado`. Primero las activas, en orden |
-| `/notas/{cuadernoId}/enlaces` | `enlaceId`, `paginaId`, `izquierda`, `arriba`, `ancho`, `alto`, `estado`. Las medidas, de 0 a 1 sobre la imagen completa, con lo ampliado y sin lo que se salga; uno que queda entero fuera no aparece. Primero las hojas activas, en orden de lectura; con copias de un enlace vale la primera |
+| `/notas/{cuadernoId}/enlaces` | `enlaceId`, `paginaId`, `izquierda`, `arriba`, `ancho`, `alto`, `estado`, `forma`. La forma es `cita` o `cuadro` y se anuncia con `enlace-cuadro`. Las medidas son las de lo que se ve, de 0 a 1 sobre la imagen completa, con lo ampliado y sin lo que se salga; uno que queda entero fuera no aparece. Primero las hojas activas, en orden de lectura; con copias de un enlace vale la primera |
 | `/paginas/{paginaId}?ancho=1600` | La imagen WebP, o `FileNotFoundException("ocupada")` |
 
 - Mientras se escribe, o si el disco tarda, todo responde «ocupada» y hay que reintentar. En las consultas llega como `IllegalStateException("ocupada")`.
 - `estado` es `activa` o `papelera`. Que algo no aparezca no significa que se borró.
 - En cada consulta se comprueban el paquete y el certificado de quien llama. Solo ve los cuadernos `milector-…`.
-- Un enlace basta para que la página cuente como `escrita`, y añadirlo, moverlo o quitarlo cambia su `marca`.
+- Un enlace basta para que la página cuente como `escrita`, y añadirlo, moverlo, quitarlo o cambiar su forma cambia su `marca`.
 - La `marca` sale del archivo de la página, su tipo de hoja y la forma de dibujar. **Si cambia cómo se dibuja, hay que subir `DIBUJO` en `EscaparateLector.kt`**, o MI lector seguirá con las imágenes viejas.
 - `DibujoPagina.kt` dibuja igual que el PDF exportado: el grafito sale liso. Las copias van en la caché, hasta 40 MB.
 
@@ -86,5 +104,7 @@ En la tableta, en modo avión:
 9. Tocar la etiqueta con el dedo: va al pasaje. Al volver, la hoja sigue donde estaba.
 10. Escribir encima de la etiqueta, poner puntos sobre ella y apoyar la mano: nunca sale de la hoja.
 11. Sostener el dedo sobre ella, soltar y arrastrarla. Borrarla y deshacer.
-12. Una cita larga: entera y en cursiva, con su raya encima, igual en la hoja, en el PDF y en MI lector. Las etiquetas que ya estaban no cambian.
-13. Pedir un enlace con Las notas cerrada, con otro cuaderno abierto y con la tableta en horizontal.
+12. Una cita larga: entera y en cursiva, con su raya encima, igual en la hoja, en el PDF y en MI lector. Las etiquetas que ya estaban solo cambian de color.
+13. Pedir un enlace desde libros con letras distintas: cada cita sale con la suya.
+14. «Hacer cuadrito», llevarlo encima de una foto, achicarlo del todo, tocarlo y volver a «Mostrar cita» en una esquina de la hoja. Deshacer cada paso.
+15. Pedir un enlace con Las notas cerrada, con otro cuaderno abierto y con la tableta en horizontal.

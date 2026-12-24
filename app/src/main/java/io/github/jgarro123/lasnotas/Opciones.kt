@@ -84,7 +84,10 @@ private fun OpcionesObjetos(mando: Mando) {
     val texto = elegido.contenido as? Texto
     Pildora {
         // También para quien escribe con el dedo: así, tocar la etiqueta no la sigue.
-        (elegido.contenido as? Enlace)?.let { enlace -> TextButton({ mando.libreta.seguirEnlace(enlace, pagina) }) { Text("Ir al libro") } }
+        (elegido.contenido as? Enlace)?.let { enlace ->
+            TextButton({ mando.libreta.seguirEnlace(enlace, pagina) }) { Text("Ir al libro") }
+            if (!elegido.bloqueado) TextButton({ pagina.cambiarForma(elegido) }) { Text(if (enlace.esCuadro) "Mostrar cita" else "Hacer cuadrito") }
+        }
         if (texto != null) {
             BotonIcono(Iconos.Editar, "Editar el texto") { pagina.editandoTexto = true }
             BotonIcono(Iconos.Menos, "Letra menor") { pagina.cambiarTexto(elegido, texto.conTamano(1 / 1.15f)) }

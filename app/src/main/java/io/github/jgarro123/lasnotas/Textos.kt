@@ -1,12 +1,15 @@
 package io.github.jgarro123.lasnotas
 
+import android.content.res.AssetManager
 import android.graphics.Path
 import android.graphics.Typeface
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.util.Log
 import android.util.LruCache
 import io.github.jgarro123.lasnotas.almacen.Letras
 import io.github.jgarro123.lasnotas.almacen.Texto
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -22,12 +25,48 @@ fun maquetar(texto: Texto, ancho: Float): StaticLayout = synchronized(maquetas) 
 
 private val CURSIVA: Typeface by lazy { Typeface.create(Typeface.DEFAULT, Typeface.ITALIC) }
 
+/**
+ * Las letras de los libros, en cursiva (scripts/letras-cita.py). Cada una se abre una sola vez, al repartir en renglones
+ * la primera cita que la usa: con la hoja ya a la vista, mover el lápiz no la busca.
+ */
+object LetrasCita {
+    /** Las del catálogo de MI lector, con sus mismos ids. */
+    val IDS = setOf(
+        "newsreader", "literata", "source-serif", "eb-garamond", "crimson", "spectral", "alegreya", "caslon", "gentium", "plex-serif", "atkinson",
+    )
+
+    fun archivo(id: String) = "letras/$id.ttf"
+
+    @Volatile
+    private var recursos: AssetManager? = null
+    private val abiertas = ConcurrentHashMap<String, Typeface>()
+
+    /** Se llama al abrir las notas: antes no hay ninguna cita que dibujar. */
+    fun preparar(assets: AssetManager) {
+        recursos = assets
+    }
+
+    /** Con una letra desconocida o que falte, la de siempre. */
+    fun de(id: String?): Typeface {
+        if (id == null || id !in IDS) return CURSIVA
+        val origen = recursos ?: return CURSIVA
+        return abiertas.getOrPut(id) {
+            try {
+                Typeface.createFromAsset(origen, archivo(id))
+            } catch (e: RuntimeException) {
+                Log.w("Textos", "No se pudo abrir la letra $id", e)
+                CURSIVA
+            }
+        }
+    }
+}
+
 private fun crearMaqueta(texto: Texto, ancho: Float): StaticLayout {
     // Medida lineal: los renglones se parten igual con cualquier ampliación.
     val pintura = TextPaint(TextPaint.ANTI_ALIAS_FLAG or TextPaint.LINEAR_TEXT_FLAG or TextPaint.SUBPIXEL_TEXT_FLAG).apply {
         textSize = texto.tamano
         color = texto.color
-        if (texto.cursiva) typeface = CURSIVA
+        if (texto.cursiva) typeface = LetrasCita.de(texto.fuente)
     }
     return StaticLayout.Builder.obtain(texto.texto, 0, texto.texto.length, pintura, ceil(ancho).toInt().coerceAtLeast(1))
         .setIncludePad(false)

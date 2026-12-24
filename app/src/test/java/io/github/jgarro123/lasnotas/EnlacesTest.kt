@@ -2,6 +2,7 @@ package io.github.jgarro123.lasnotas
 
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Enlace
+import io.github.jgarro123.lasnotas.almacen.Etiqueta
 import io.github.jgarro123.lasnotas.almacen.FECHA
 import io.github.jgarro123.lasnotas.almacen.Margen
 import io.github.jgarro123.lasnotas.almacen.Objeto
@@ -11,7 +12,9 @@ import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.Texto
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
 import io.github.jgarro123.lasnotas.almacen.alturaDeRaya
+import io.github.jgarro123.lasnotas.almacen.citaConLetra
 import io.github.jgarro123.lasnotas.almacen.enlacesDe
+import io.github.jgarro123.lasnotas.almacen.imagen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,6 +24,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 /** Poner y encontrar enlaces en las hojas abiertas, con el guardado de verdad. */
 class EnlacesTest {
@@ -190,6 +194,83 @@ class EnlacesTest {
         val grande = arrastrado(bajada, Control.ABAJO_DERECHA, l.derecha, l.abajo, l.derecha + 400f, l.abajo + 40f, pagina.hoja!!)
         assertEquals(34f, (grande.contenido as Enlace).tamano, 0.05f)
         assertEquals(entera.texto, (grande.contenido as Enlace).texto)
+    }
+
+    private fun elEnlace() = pagina.objetos.single { it.contenido is Enlace }
+
+    @Test fun cambiarDeFormaEsUnSoloPasoYSeGuarda() {
+        mostrar(hoja())
+        pagina.atenderEnlace(entera) { _, _ -> 860f to 200f }
+        val cita = elEnlace()
+        pagina.objetoElegido = cita.id
+        pagina.cambiarForma(cita)
+        assertTrue((elEnlace().contenido as Enlace).esCuadro)
+        assertEquals("sigue elegido, para moverlo", cita.id, pagina.elegido!!.id)
+        assertTrue(almacen.enlacesDe(cuaderno).single().cuadro)
+        pagina.deshacer()
+        assertEquals(cita.json, elEnlace().json)
+        assertFalse(almacen.enlacesDe(cuaderno).single().cuadro)
+        pagina.rehacer()
+        pagina.cambiarForma(elEnlace())
+        assertEquals(entera, elEnlace().contenido)
+        assertEquals(cita.marco!!.limites().derecha, marco().limites().derecha, 0.05f)
+        // Los nuevos llegan siempre como cita, y pedir uno que ya es cuadrito solo lo señala.
+        pagina.cambiarForma(elEnlace())
+        val cuadro = elEnlace()
+        assertTrue(pagina.atenderEnlace(entera) { _, _ -> 860f to 200f })
+        assertEquals(cuadro.json, elEnlace().json)
+        assertEquals(cuadro.marco!!.limites(), pagina.senal!!.donde)
+    }
+
+    @Test fun unoBloqueadoNoCambiaDeForma() {
+        mostrar(hoja(listOf(citaConLetra("e", "nota-9").con(bloqueado = true))))
+        pagina.cambiarForma(elEnlace())
+        assertFalse((elEnlace().contenido as Enlace).esCuadro)
+    }
+
+    @Test fun elCuadritoSeAgrandaYSeAchicaSinTocarSuCita() {
+        mostrar(hoja())
+        pagina.atenderEnlace(entera) { _, _ -> 860f to 200f }
+        pagina.cambiarForma(elEnlace())
+        val cuadro = elEnlace()
+        val l = cuadro.marco!!.limites()
+        fun hasta(d: Float) = arrastrado(cuadro, Control.ABAJO_DERECHA, l.derecha, l.abajo, l.derecha + d, l.abajo + d, pagina.hoja!!)
+        assertEquals(136f, hasta(100f).marco!!.ancho, 0.05f)
+        assertEquals("no baja del mínimo", 20f, hasta(-500f).marco!!.ancho, 0.05f)
+        for (d in listOf(100f, -500f)) {
+            assertEquals(hasta(d).marco!!.ancho, hasta(d).marco!!.alto, 0.01f)
+            assertEquals(cuadro.contenido, hasta(d).contenido)
+            assertEquals(l.izquierda, hasta(d).marco!!.limites().izquierda, 0.05f)
+        }
+    }
+
+    @Test fun unCuadritoDiminutoSobreUnaFotoSePuedeTocar() {
+        val foto = imagen("foto", orden = 9) // de 300, 550 a 700, 850, y puesta después
+        val cuadro = citaConLetra("e", "nota-9").conOtraFormaEn(500f, 700f)
+        val objetos = listOf(cuadro, foto)
+        assertEquals("e", objetos.en(500f, 700f, 1f)!!.id)
+        assertEquals("un poco al lado también", "e", objetos.en(511f, 711f, 1f)!!.id)
+        assertEquals("foto", objetos.en(520f, 700f, 1f)!!.id)
+        assertEquals("e", listOf(foto.con(orden = 99), cuadro).en(500f, 700f, 1f)!!.id) // ni trayendo la foto al frente
+    }
+
+    private fun Objeto.conOtraFormaEn(x: Float, y: Float) = con(Recuadro(x, y, 20f, 20f), (contenido as Enlace).copy(plegada = Enlace.Plegada(400f, 40f)))
+
+    /** El catálogo de MI lector, su licencia y nada más. */
+    @Test fun cadaLetraDelLibroTieneSuArchivoYSuLicencia() {
+        val carpetaLetras = File("src/main/assets/letras")
+        assertEquals(11, LetrasCita.IDS.size)
+        assertEquals(LetrasCita.IDS, carpetaLetras.list { _, nombre -> nombre.endsWith(".ttf") }!!.map { it.removeSuffix(".ttf") }.toSet())
+        for (id in LetrasCita.IDS) {
+            val letra = File("src/main/assets", LetrasCita.archivo(id)).readBytes()
+            assertEquals(id, listOf<Byte>(0, 1, 0, 0), letra.take(4)) // TTF: Android no abre woff2
+            assertTrue(id, "SIL OPEN FONT LICENSE" in File(carpetaLetras, "licencias/$id.txt").readText())
+        }
+    }
+
+    @Test fun laEtiquetaBlancaSeReconoceEnUnaHojaBlancaYSeLee() {
+        assertTrue(Etiqueta.BORDE > 0 && contraste(Enlace.RAYA, Enlace.FONDO) >= 3f)
+        assertTrue(contraste(Enlace.TINTA, Enlace.FONDO) >= 7f)
     }
 
     @Test fun laRayaSeDistingueEnCualquierHojaBlancaONegra() {

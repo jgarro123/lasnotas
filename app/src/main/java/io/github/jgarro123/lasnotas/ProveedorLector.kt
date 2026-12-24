@@ -30,7 +30,7 @@ import java.util.concurrent.locks.ReentrantLock
  * ```
  * /notas                        cuadernoId, estado, marca        extras: contrato, instalacionId, funciones
  * /notas/{cuadernoId}           paginaId, marca, escrita, estado
- * /notas/{cuadernoId}/enlaces   enlaceId, paginaId, izquierda, arriba, ancho, alto, estado
+ * /notas/{cuadernoId}/enlaces   enlaceId, paginaId, izquierda, arriba, ancho, alto, estado, forma
  * /paginas/{paginaId}?ancho=…   la imagen, o FileNotFoundException("ocupada")
  * ```
  *
@@ -66,9 +66,9 @@ class ProveedorLector : ContentProvider() {
                 }
             }
             partes.size == 3 && partes[0] == "notas" && partes[2] == "enlaces" -> enOrden { almacen ->
-                MatrixCursor(arrayOf("enlaceId", "paginaId", "izquierda", "arriba", "ancho", "alto", "estado")).apply {
+                MatrixCursor(arrayOf("enlaceId", "paginaId", "izquierda", "arriba", "ancho", "alto", "estado", "forma")).apply {
                     EscaparateLector(almacen).enlaces(partes[1]).forEach {
-                        addRow(arrayOf<Any>(it.enlaceId, it.paginaId, it.izquierda, it.arriba, it.ancho, it.alto, estado(it.enPapelera)))
+                        addRow(arrayOf<Any>(it.enlaceId, it.paginaId, it.izquierda, it.arriba, it.ancho, it.alto, estado(it.enPapelera), if (it.cuadro) "cuadro" else "cita"))
                     }
                 }
             }
@@ -155,7 +155,7 @@ class ProveedorLector : ContentProvider() {
         const val OCUPADA = "ocupada"
 
         /** Lo añadido sin cambiar de contrato, separado por comas. */
-        const val FUNCIONES = "enlaces,cita-completa"
+        const val FUNCIONES = "enlaces,cita-completa,letra-cita,enlace-cuadro"
         const val ANCHO_INICIAL = 1600
         val ANCHOS = 200..2400
         const val CALIDAD = 85

@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import io.github.jgarro123.lasnotas.almacen.Contenido
+import io.github.jgarro123.lasnotas.almacen.DE_ABAJO_ARRIBA
 import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.ImagenRecibida
@@ -136,7 +137,7 @@ private const val ALCANCE = 24f
 
 /** El de más arriba que hay en ese punto. Uno diminuto también se puede tocar. */
 internal fun List<Objeto>.en(x: Float, y: Float, dp: Float): Objeto? =
-    filter { it.marco?.holgado(0f, ALCANCE * dp)?.contiene(x, y) == true }.maxByOrNull { it.orden }
+    filter { it.marco?.holgado(0f, ALCANCE * dp)?.contiene(x, y) == true }.maxWithOrNull(DE_ABAJO_ARRIBA)
 
 /** Lo mínimo que puede medir un objeto por su lado mayor, en unidades de página. */
 private const val MINIMO = 20f
@@ -147,7 +148,7 @@ internal fun arrastrado(objeto: Objeto, control: Control, desdeX: Float, desdeY:
     // El centro no sale de la hoja: siempre queda algo a la vista para volver a cogerlo.
     if (control == Control.DENTRO) marco = hoja.zona.retener(marco)
     val enlace = objeto.contenido as? Enlace
-    if (enlace != null && control in Control.ESQUINAS) {
+    if (enlace != null && !enlace.esCuadro && control in Control.ESQUINAS) {
         // La letra crece con la etiqueta: los renglones no cambian.
         val tamano = enlace.tamano * marco.ancho / antes.ancho
         return if (tamano in Texto.TAMANOS) objeto.con(marco, enlace.copy(tamano = tamano)) else objeto

@@ -41,6 +41,10 @@ fun enlace(id: String, enlaceId: String, y: Float = 200f, orden: Long = 0) =
 /** Una etiqueta con la cita entera. */
 fun cita(id: String, enlaceId: String, texto: String = "adarga antigua", y: Float = 200f, orden: Long = 0) =
     Objeto(id, FECHA, Recuadro(500f, y, 400f, 40f), Enlace(enlaceId, "libro-1", texto, Enlace.TAMANO_COMPLETA, completa = true), orden)
+
+/** Como las que se ponen ahora: la cita entera, más pequeña y con la letra del libro. */
+fun citaConLetra(id: String, enlaceId: String, texto: String = "adarga antigua", y: Float = 200f, orden: Long = 0, fuente: String? = "literata") =
+    Objeto(id, FECHA, Recuadro(500f, y, 400f, 40f), Enlace(enlaceId, "libro-1", texto, Enlace.TAMANO_NUEVA, completa = true, fuente = fuente), orden)
 fun poner(vararg objetos: Objeto) = listOf(Operacion.Poner(objetos.toList()))
 
 /** Un «PDF» de prueba: dice cuánto mide cada página. */

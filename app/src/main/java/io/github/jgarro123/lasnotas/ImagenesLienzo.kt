@@ -12,6 +12,8 @@ import android.os.Looper
 import android.os.Process
 import android.util.Log
 import io.github.jgarro123.lasnotas.almacen.COLOR_HUECO
+import io.github.jgarro123.lasnotas.almacen.Cuadrito
+import io.github.jgarro123.lasnotas.almacen.DE_ABAJO_ARRIBA
 import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Etiqueta
 import io.github.jgarro123.lasnotas.almacen.Imagen
@@ -203,6 +205,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
     }
     private val fondoEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Enlace.FONDO }
     private val tintaEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Enlace.TINTA }
+    private val bordeEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Enlace.RAYA }
     private val rayaEnlace = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = Etiqueta.GROSOR_RAYA
@@ -315,7 +318,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         if (pagina.revision != revisada) revisar()
         val objetos = hoja?.objetos.orEmpty()
         if (objetos.isEmpty()) return
-        for (objeto in objetos.sortedBy { it.orden }) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
+        for (objeto in objetos.sortedWith(DE_ABAJO_ARRIBA)) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
     }
 
     private fun parteDe(recorte: Recorte, mapa: Bitmap): Rect {
@@ -356,17 +359,34 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
 
     /** Igual que en las copias: ver `piezasDe`. [zona] ya es la de la etiqueta. */
     private fun dibujar(lienzo: Canvas, enlace: Enlace) {
+        if (enlace.esCuadro) {
+            val lado = zona.width()
+            val aire = (1 - Cuadrito.FLECHA) / 2 * lado
+            fondoDe(lienzo, Cuadrito.ESQUINA * lado, Cuadrito.BORDE * lado)
+            return flechaEn(lienzo, zona.left + aire, zona.top + aire, Cuadrito.FLECHA * lado)
+        }
         val s = enlace.tamano
-        lienzo.drawRoundRect(zona, Etiqueta.ESQUINA * s, Etiqueta.ESQUINA * s, fondoEnlace)
-        lienzo.translate(zona.left, zona.top + Etiqueta.ARRIBA * s)
+        val arriba = zona.top + Etiqueta.ARRIBA * s
+        val ancho = (zona.width() - Etiqueta.SOBRA * s).coerceAtLeast(1f)
+        val texto = LetrasAndroid.deEtiqueta(enlace, ancho, zona.height())
+        fondoDe(lienzo, Etiqueta.ESQUINA * s, Etiqueta.BORDE)
+        flechaEn(lienzo, zona.left + Etiqueta.LADO * s, arriba + 0.25f * s, Etiqueta.FLECHA * s)
+        lienzo.translate(zona.left + Etiqueta.TEXTO * s, arriba)
+        maquetar(texto, ancho).draw(lienzo)
+    }
+
+    private fun fondoDe(lienzo: Canvas, esquina: Float, borde: Float) {
+        lienzo.drawRoundRect(zona, esquina, esquina, bordeEnlace)
+        val dentro = (esquina - borde).coerceAtLeast(0f)
+        lienzo.drawRoundRect(zona.left + borde, zona.top + borde, zona.right - borde, zona.bottom - borde, dentro, dentro, fondoEnlace)
+    }
+
+    private fun flechaEn(lienzo: Canvas, x: Float, y: Float, lado: Float) {
         lienzo.save()
-        lienzo.translate(Etiqueta.LADO * s, 0.25f * s)
-        lienzo.scale(Etiqueta.FLECHA * s, Etiqueta.FLECHA * s)
+        lienzo.translate(x, y)
+        lienzo.scale(lado, lado)
         lienzo.drawPath(flecha, tintaEnlace)
         lienzo.restore()
-        lienzo.translate(Etiqueta.TEXTO * s, 0f)
-        val ancho = (zona.width() - Etiqueta.SOBRA * s).coerceAtLeast(1f)
-        maquetar(LetrasAndroid.deEtiqueta(enlace, ancho, zona.height()), ancho).draw(lienzo)
     }
 
     private companion object {

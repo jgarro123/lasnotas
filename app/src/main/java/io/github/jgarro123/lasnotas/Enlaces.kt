@@ -3,6 +3,8 @@ package io.github.jgarro123.lasnotas
 import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Etiqueta
 import io.github.jgarro123.lasnotas.almacen.Objeto
+import io.github.jgarro123.lasnotas.almacen.Texto
+import io.github.jgarro123.lasnotas.almacen.conOtraForma
 import io.github.jgarro123.lasnotas.almacen.enOrdenDeLectura
 import io.github.jgarro123.lasnotas.almacen.esEnlazado
 import java.time.Instant
@@ -71,7 +73,7 @@ fun Pagina.atenderEnlace(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, F
     val conEnlace = hojas.find { it.enlace(enlace.enlaceId) != null }
     val destino = conEnlace ?: hojas.find { it === activa && it.marcoPara(enlace, medir) != null } ?: estreno ?: return false
     if (conEnlace == null) {
-        val (puesto, marco) = REDUCCIONES.asSequence().map { enlace.copy(tamano = enlace.tamano * it) }
+        val (puesto, marco) = REDUCCIONES.asSequence().map { enlace.copy(tamano = (enlace.tamano * it).coerceIn(Texto.TAMANOS)) }
             .firstNotNullOfOrNull { menor -> destino.marcoPara(menor, medir)?.let { menor to it } } ?: return false
         if (destino !== activa) saltar(destino)
         agregarObjeto(Objeto(UUID.randomUUID().toString(), Instant.now().toString(), marco, puesto))
@@ -81,6 +83,12 @@ fun Pagina.atenderEnlace(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, F
     herramienta = Herramienta.LAPIZ
     destino.enlace(enlace.enlaceId)?.marco?.let { senalar(it.limites()) }
     return true
+}
+
+/** De cita a cuadrito, o al revés. Es un solo paso de «Deshacer». */
+fun Pagina.cambiarForma(objeto: Objeto) {
+    val zona = hoja?.zona ?: return
+    objeto.conOtraForma(zona)?.let { cambiarObjeto(objeto, it) }
 }
 
 /** El cuaderno que se le dice a MI lector: el abierto, si es de ese libro; si no, el general del libro. */

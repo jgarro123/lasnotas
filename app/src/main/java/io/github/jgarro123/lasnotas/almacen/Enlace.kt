@@ -13,7 +13,10 @@ import kotlin.math.sin
  * entrada en el cuaderno del libro. Guarda su [libroId] para seguir sirviendo si acaba en otro cuaderno.
  *
  * [completa]: muestra la cita entera, en cursiva, con una raya encima. Las de antes se cortan a [RENGLONES] y se ven
- * siempre como el día que se pusieron: si crecieran, taparían lo escrito debajo.
+ * siempre como el día que se pusieron: si crecieran, taparían lo escrito debajo. Por lo mismo cada una guarda su tamaño
+ * y su [fuente], la letra con que se leía el libro: el id de MI lector, o null para la de siempre.
+ *
+ * [plegada]: null si se ve la cita. Si no, es un cuadrito con la flecha, y esto es lo que mide la cita al volver.
  */
 data class Enlace(
     val enlaceId: String,
@@ -21,8 +24,13 @@ data class Enlace(
     val texto: String,
     val tamano: Float = TAMANO,
     val completa: Boolean = false,
+    val fuente: String? = null,
+    val plegada: Plegada? = null,
 ) : Contenido {
-    val letra get() = Texto(texto, tamano, TINTA, cursiva = completa)
+    data class Plegada(val ancho: Float, val alto: Float)
+
+    val letra get() = Texto(texto, tamano, TINTA, cursiva = completa, fuente = fuente)
+    val esCuadro get() = plegada != null
 
     companion object {
         const val TAMANO = 22f
@@ -31,24 +39,31 @@ data class Enlace(
         /** Lo que admitían las primeras etiquetas. Es también lo que queda en `texto` para una versión anterior. */
         const val MAXIMO_CORTO = 300
 
+        /** El de las primeras con la cita entera, que lo conservan. */
         const val TAMANO_COMPLETA = 17f
+
+        /** El de las que se ponen ahora. */
+        const val TAMANO_NUEVA = 13f
         const val MAXIMO_TEXTO = 2000
 
-        /** Vino sobre un vino muy claro: se lee en cualquier hoja, y encima se puede escribir con tinta oscura. */
-        const val TINTA = 0xFF4C042C.toInt()
-        const val FONDO = 0xFFF5E6EC.toInt()
+        const val TINTA = 0xFF333333.toInt()
+        const val FONDO = 0xFFFFFFFF.toInt()
 
-        /** El de la raya: ni tan claro ni tan oscuro que se pierda en una hoja blanca o en una negra. */
-        const val RAYA = 0xFF9A7584.toInt()
+        /** El de la raya y el borde: ni tan claro ni tan oscuro que se pierda en una hoja blanca o en una negra. */
+        const val RAYA = 0xFF8A8A8A.toInt()
 
         private val ID = Regex("[a-z0-9-]{1,100}")
+        private val FUENTE = Regex("[a-z0-9-]{1,40}")
+
+        /** Null si no puede ser el id de una letra. Una que esta versión no tenga sí vale: se ve con la de siempre. */
+        fun fuenteDe(texto: String?): String? = texto?.takeIf(FUENTE::matches)
 
         /** Null si algo no cumple el acuerdo: los ids vuelven a otra app. */
         fun de(
-            enlaceId: String, libroId: String, texto: String, tamano: Float = TAMANO, completa: Boolean = false,
+            enlaceId: String, libroId: String, texto: String, tamano: Float = TAMANO, completa: Boolean = false, fuente: String? = null,
         ): Enlace? {
             if (!ID.matches(enlaceId) || !ID.matches(libroId) || texto.isBlank() || !tamano.isFinite()) return null
-            return Enlace(enlaceId, libroId, texto.hasta(if (completa) MAXIMO_TEXTO else MAXIMO_CORTO), tamano.coerceIn(Texto.TAMANOS), completa)
+            return Enlace(enlaceId, libroId, texto.hasta(if (completa) MAXIMO_TEXTO else MAXIMO_CORTO), tamano.coerceIn(Texto.TAMANOS), completa, fuente)
         }
     }
 }
@@ -76,6 +91,9 @@ object Etiqueta {
     /** En unidades de página: es igual de fina en todas. */
     const val GROSOR_RAYA = 1.5f
 
+    /** El borde fino, también en unidades de página: sin él, una etiqueta blanca no se vería en una hoja blanca. */
+    const val BORDE = 1f
+
     /** «↗» en un cuadro de 1 x 1. Se dibuja: muchas letras no la tienen, y como emoji no saldría en las copias. */
     val FORMA_FLECHA = listOf(
         floatArrayOf(0.25f, 0f, 1f, 0f, 1f, 0.75f, 0.84f, 0.75f, 0.84f, 0.16f, 0.25f, 0.16f),
@@ -83,12 +101,36 @@ object Etiqueta {
     )
 }
 
+/** Las medidas del cuadrito, en partes de su lado. */
+object Cuadrito {
+    /** El de uno nuevo, en unidades de página: unos 7 mm en un A4. */
+    const val LADO = 36f
+    const val ESQUINA = 0.2f
+    const val BORDE = 0.05f
+    const val FLECHA = 0.5f
+}
+
+/**
+ * La misma etiqueta en su otra forma, desde la misma esquina y dentro de la hoja. Null si no es un enlace. La cita
+ * vuelve con las medidas que tenía.
+ */
+internal fun Objeto.conOtraForma(zona: Limites): Objeto? {
+    val enlace = contenido as? Enlace ?: return null
+    val antes = marco ?: return null
+    val nuevo = if (enlace.plegada == null) enlace.copy(plegada = Enlace.Plegada(antes.ancho, antes.alto)) else enlace.copy(plegada = null)
+    val despues = if (enlace.plegada == null) antes.desdeSuEsquina(Cuadrito.LADO, Cuadrito.LADO) else enlace.plegada.let { antes.desdeSuEsquina(it.ancho, it.alto) }
+    return con(zona.meter(despues), nuevo)
+}
+
+/** De abajo arriba. Los cuadritos van por delante de todo: uno tapado por una foto no se vería ni se podría tocar. */
+internal val DE_ABAJO_ARRIBA = compareBy<Objeto>({ (it.contenido as? Enlace)?.esCuadro == true }, { it.orden })
+
 /**
  * A qué altura va la raya de esta etiqueta, o null si no lleva o cae fuera de la hoja. Cruza la hoja entera y sigue
  * recta aunque la etiqueta se gire: al moverla solo importa a qué altura está.
  */
 internal fun alturaDeRaya(enlace: Enlace, marco: Recuadro, zona: Limites): Float? {
-    if (!enlace.completa) return null
+    if (!enlace.completa || enlace.esCuadro) return null
     val y = marco.limites().arriba - Etiqueta.HASTA_RAYA * enlace.tamano
     return y.takeIf { it > zona.arriba && it < zona.abajo }
 }
@@ -101,23 +143,37 @@ internal fun Letras.deEtiqueta(enlace: Enlace, anchoTexto: Float, altoMarco: Flo
     if (enlace.completa) encajar(enlace.letra, anchoTexto, altoMarco - 2 * Etiqueta.ARRIBA * enlace.tamano)
     else cortar(enlace.letra, anchoTexto, Enlace.RENGLONES)
 
-/** La etiqueta como formas: su raya, el fondo y, encima, la flecha y las letras. [zona]: la hoja entera. */
+/** La etiqueta como formas: su raya, el borde, el fondo y, encima, la flecha y las letras. [zona]: la hoja entera. */
 internal fun piezasDe(enlace: Enlace, marco: Recuadro, letras: Letras, zona: Limites): List<Pieza> {
+    if (enlace.esCuadro) return piezasDeCuadro(marco)
     val s = enlace.tamano
     val anchoTexto = (marco.ancho - Etiqueta.SOBRA * s).coerceAtLeast(1f)
     val texto = letras.deEtiqueta(enlace, anchoTexto, marco.alto)
     val raya = alturaDeRaya(enlace, marco, zona)?.let { y ->
         Pieza.Lineas(Enlace.RAYA, Etiqueta.GROSOR_RAYA, floatArrayOf(zona.izquierda, y, zona.derecha, y))
     }
-    fun FloatArray.puesta(x: Float, y: Float, escala: Float = 1f) = FloatArray(size) { i -> this[i] * escala + if (i % 2 == 0) x else y }
     val flecha = Etiqueta.FORMA_FLECHA.map { it.puesta(Etiqueta.LADO * s, Etiqueta.ARRIBA * s + 0.25f * s, Etiqueta.FLECHA * s) }
     val renglones = letras.de(texto, anchoTexto).map { it.puesta(Etiqueta.TEXTO * s, Etiqueta.ARRIBA * s) }
-    return listOfNotNull(
-        raya,
-        Pieza.Formas(Enlace.FONDO, listOf(cuadroRedondo(marco.ancho, marco.alto, Etiqueta.ESQUINA * s)).enSuSitio(marco)),
-        Pieza.Formas(Enlace.TINTA, (flecha + renglones).enSuSitio(marco)),
+    return listOfNotNull(raya) + fondoDe(marco, Etiqueta.ESQUINA * s, Etiqueta.BORDE) + Pieza.Formas(Enlace.TINTA, (flecha + renglones).enSuSitio(marco))
+}
+
+private fun piezasDeCuadro(marco: Recuadro): List<Pieza> {
+    val lado = marco.ancho
+    val aire = (1 - Cuadrito.FLECHA) / 2 * lado
+    val flecha = Etiqueta.FORMA_FLECHA.map { it.puesta(aire, aire, Cuadrito.FLECHA * lado) }
+    return fondoDe(marco, Cuadrito.ESQUINA * lado, Cuadrito.BORDE * lado) + Pieza.Formas(Enlace.TINTA, flecha.enSuSitio(marco))
+}
+
+/** El borde es otro cuadro debajo, que asoma: así todo son rellenos y ningún formato necesita saber de bordes. */
+private fun fondoDe(marco: Recuadro, esquina: Float, borde: Float): List<Pieza> {
+    val dentro = cuadroRedondo(marco.ancho - 2 * borde, marco.alto - 2 * borde, esquina - borde).puesta(borde, borde)
+    return listOf(
+        Pieza.Formas(Enlace.RAYA, listOf(cuadroRedondo(marco.ancho, marco.alto, esquina)).enSuSitio(marco)),
+        Pieza.Formas(Enlace.FONDO, listOf(dentro).enSuSitio(marco)),
     )
 }
+
+private fun FloatArray.puesta(x: Float, y: Float, escala: Float = 1f) = FloatArray(size) { i -> this[i] * escala + if (i % 2 == 0) x else y }
 
 /** De las medidas del propio cuadro, desde su esquina, a la página. */
 internal fun List<FloatArray>.enSuSitio(marco: Recuadro): List<FloatArray> {
@@ -153,6 +209,8 @@ class EnlacePuesto(
     val arriba: Float,
     val ancho: Float,
     val alto: Float,
+    /** Se ve como cuadrito: no abre un tramo de la hoja. */
+    val cuadro: Boolean = false,
 )
 
 /** De arriba abajo y, a la misma altura, de izquierda a derecha. */
@@ -179,7 +237,7 @@ fun AlmacenNotas.enlacesDe(cuadernoId: String): List<EnlacePuesto> {
             val ancho = x(l.derecha) - x(l.izquierda)
             val alto = y(l.abajo) - y(l.arriba)
             if (ancho <= 0 || alto <= 0) return@mapNotNull null
-            EnlacePuesto(enlace.enlaceId, ficha.id, ficha.borradoEn != null, x(l.izquierda), y(l.arriba), ancho, alto)
+            EnlacePuesto(enlace.enlaceId, ficha.id, ficha.borradoEn != null, x(l.izquierda), y(l.arriba), ancho, alto, enlace.esCuadro)
         }
     }
 }

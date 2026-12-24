@@ -55,8 +55,8 @@ data class Imagen(val archivo: String, val recorte: Recorte? = null) : Contenido
     }
 }
 
-/** [tamano] es la altura de la letra en unidades de página; [color], ARGB. [cursiva] no se guarda: solo la usan las citas. */
-data class Texto(val texto: String, val tamano: Float, val color: Int, val cursiva: Boolean = false) : Contenido {
+/** [tamano] es la altura de la letra en unidades de página; [color], ARGB. [cursiva] y [fuente] no se guardan: solo las usan las citas. */
+data class Texto(val texto: String, val tamano: Float, val color: Int, val cursiva: Boolean = false, val fuente: String? = null) : Contenido {
     companion object {
         val TAMANOS = 8f..300f
     }
@@ -89,14 +89,18 @@ class Objeto(val json: String) {
         orden = datos.optLong("orden")
         bloqueado = datos.optBoolean("bloqueado")
         val recorte = leerRecorte(datos)
+        val entero = leerMarco(datos)
         contenido = when (datos.optString("tipo")) {
             IMAGEN -> datos.optString("imagen").takeIf(Imagen::esNombre)?.let { Imagen(it, recorte) }
             TEXTO -> leerTexto(datos)
-            ENLACE -> leerEnlace(datos)
+            ENLACE -> leerEnlace(datos, entero)
             else -> null
         }
-        val entero = leerMarco(datos)
-        marco = if (contenido is Imagen && recorte != null) entero?.let(recorte::parteDe) else entero
+        marco = when {
+            contenido is Imagen && recorte != null -> entero?.let(recorte::parteDe)
+            contenido is Enlace && contenido.esCuadro -> leerCuadro(datos)?.let { lado -> entero?.desdeSuEsquina(lado, lado) }
+            else -> entero
+        }
     }
 
     constructor(id: String, creadoEn: String, marco: Recuadro, contenido: Contenido, orden: Long = 0) : this(
@@ -133,7 +137,13 @@ class Objeto(val json: String) {
             put("orden", orden)
             // Se guarda el marco de la imagen entera: una versión sin recorte la ve completa, pero no deformada.
             val recorte = (contenido as? Imagen)?.recorte
-            val entero = if (marco != null && recorte != null) recorte.enteraDe(marco) else marco
+            // Lo mismo con un cuadrito: se guarda el de su cita, con la esquina en el mismo sitio. Una anterior la ve entera.
+            val plegada = (contenido as? Enlace)?.plegada
+            val entero = when {
+                marco != null && recorte != null -> recorte.enteraDe(marco)
+                marco != null && plegada != null -> marco.desdeSuEsquina(plegada.ancho, plegada.alto)
+                else -> marco
+            }
             if (entero != null) {
                 put("x", centesimas(entero.centroX)).put("y", centesimas(entero.centroY))
                 put("ancho", centesimas(entero.ancho)).put("alto", centesimas(entero.alto)).put("giro", centesimas(entero.giro * GRADOS))
@@ -150,6 +160,8 @@ class Objeto(val json: String) {
                     // La cita entera va aparte: una versión anterior recorta `texto` al mover la etiqueta, y `cita` ni la toca.
                     put("texto", contenido.texto.hasta(Enlace.MAXIMO_CORTO)).put("tamano", centesimas(contenido.tamano))
                     if (contenido.completa) put("cita", contenido.texto)
+                    if (contenido.fuente != null) put("letra", contenido.fuente)
+                    if (contenido.esCuadro) marco?.let { put("cuadro", centesimas(it.ancho)) } else if (leerCuadro(this) != null) remove("cuadro")
                 }
                 null -> Unit
             }
@@ -180,14 +192,18 @@ class Objeto(val json: String) {
             return Texto(texto, tamano.coerceIn(Texto.TAMANOS), Formato.leerColor(j) ?: 0xFF000000.toInt())
         }
 
-        /** Sin `cita` es de las de antes, y se ve como siempre. */
-        fun leerEnlace(j: JSONObject): Enlace? {
+        /** El lado del cuadrito. Si no se entiende, se ve la cita. */
+        fun leerCuadro(j: JSONObject): Float? = j.optDouble("cuadro").toFloat().takeIf { it.isFinite() && it >= 1 }
+
+        /** Sin `cita` es de las de antes, y se ve como siempre. [marcoCita]: el de la cita entera. */
+        fun leerEnlace(j: JSONObject, marcoCita: Recuadro?): Enlace? {
             val cita = (j.opt("cita") as? String)?.takeIf { it.isNotBlank() }
             val habitual = if (cita == null) Enlace.TAMANO else Enlace.TAMANO_COMPLETA
             return Enlace.de(
                 j.optString("enlaceId"), j.optString("libroId"), cita ?: j.optString("texto"),
                 j.optDouble("tamano", habitual.toDouble()).toFloat(), completa = cita != null,
-            )
+                fuente = if (cita == null) null else Enlace.fuenteDe(j.opt("letra") as? String),
+            )?.copy(plegada = marcoCita?.takeIf { leerCuadro(j) != null }?.let { Enlace.Plegada(it.ancho, it.alto) })
         }
 
         fun millonesimas(v: Float) = (v * 1_000_000.0).roundToInt() / 1_000_000.0

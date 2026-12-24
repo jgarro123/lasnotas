@@ -19,6 +19,7 @@ object Disco {
     /** Siempre desde un hilo de fondo. Si falla, se reintenta la próxima vez. */
     @Synchronized
     fun abrir(contexto: Context): AlmacenNotas = almacen ?: run {
+        LetrasCita.preparar(contexto.assets)
         val desde = SystemClock.elapsedRealtime()
         AlmacenNotas(
             File(contexto.filesDir, "notas"),
