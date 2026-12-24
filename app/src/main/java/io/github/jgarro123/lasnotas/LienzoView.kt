@@ -110,6 +110,10 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             val (i, en) = sitio.desdeLaActiva(punto) ?: return super.lugarDe(punto)
             return this@LienzoView.pagina.cargadas[sitio.tira.hojas[i].id] to en
         }
+        override fun respectoALaActiva(id: String): Pair<Float, Float>? {
+            val i = sitio.tira.indiceDe(id)
+            return if (sitio.indice < 0 || i !in sitio.visibles) null else sitio.respectoALaActiva(i)
+        }
         override val tocaUnDedo get() = puntero != NINGUNO && !escribeElLapiz
         override fun redibujar() = this@LienzoView.invalidate()
         override fun redibujarTrazos() {

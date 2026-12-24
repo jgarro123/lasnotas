@@ -84,6 +84,9 @@ class Colocacion {
     /** El punto de la hoja activa que hay bajo ese píxel. */
     fun aPagina(x: Float, y: Float) = Punto((x - origenX) / escala, (y - origenY) / escala)
 
+    /** De las unidades de la hoja [i] a las de la activa: la escala y dónde cae su 0,0. A los lados todas empiezan igual. */
+    fun respectoALaActiva(i: Int): Pair<Float, Float> = escalaDe(i) / escala to ((origenDe(i) - origenY) / escala).toFloat()
+
     /** Un punto contado desde la hoja activa, que puede caer fuera de ella: qué hoja hay a esa altura y dónde cae en ella. */
     fun desdeLaActiva(p: Punto): Pair<Int, Punto>? {
         if (indice < 0 || ancho == 0) return null

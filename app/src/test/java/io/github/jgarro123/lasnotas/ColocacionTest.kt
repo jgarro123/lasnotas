@@ -53,6 +53,11 @@ class ColocacionTest {
             assertEquals(destino, i)
             assertEquals(250f, punto.x, 0.5f)
             assertEquals(300f, punto.y, 0.5f)
+            // Y al revés, para dibujar encima de otra hoja con las cuentas de la activa.
+            val (escala, abajo) = s.respectoALaActiva(destino)
+            val enActiva = s.aPagina(px.toFloat(), py.toFloat())
+            assertEquals(enActiva.x, 250f * escala, 0.5f)
+            assertEquals(enActiva.y, 300f * escala + abajo, 0.5f)
         }
     }
 

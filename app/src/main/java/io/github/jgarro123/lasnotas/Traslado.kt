@@ -7,7 +7,11 @@ package io.github.jgarro123.lasnotas
  * Cada hoja tiene su historial, así que hay un paso en cada una, y los dos llevan el mismo traslado. Al deshacer o
  * rehacer uno, [volver] pone de acuerdo a la otra hoja.
  */
-class Traslado<T>(val origen: String, val deOrigen: List<T>, val destino: String, val enDestino: List<T>) {
+class Traslado<T : Guardable>(
+    val origen: String, val deOrigen: List<T>, val destino: String, val enDestino: List<T>,
+    /** La hoja de origen, si es de un cuaderno ya cerrado. Nadie más la tiene abierta: se sigue guardando en ella. */
+    val desdeFuera: Hoja<T>? = null,
+) {
     fun de(id: String) = if (id == origen) deOrigen else enDestino
     fun otra(id: String) = if (id == origen) destino else origen
 }
@@ -30,7 +34,7 @@ fun <T : Guardable> Hoja<T>.volver(atras: Boolean, buscar: (id: String) -> Hoja<
         aqui()
         return null
     }
-    val otra = buscar(t.otra(paginaId)) ?: return null
+    val otra = buscar(t.otra(paginaId)) ?: t.desdeFuera?.takeIf { it !== this } ?: return null
     // Primero la que los recibe.
     if (tiene(t)) {
         otra.alinear(t, poner = true)

@@ -323,7 +323,7 @@ class Pagina : ViewModel() {
     }
 
     /** [en]: la hoja donde se escribió, que puede no ser ya la abierta. */
-    fun agregar(nuevos: List<Trazo>, en: Hoja<Trazo>?, traslado: Traslado<Trazo>? = null) = cambiar(en) { agregar(nuevos, traslado) }
+    fun agregar(nuevos: List<Trazo>, en: Hoja<Trazo>?) = cambiar(en) { agregar(nuevos) }
     fun borrar(quitar: Set<Trazo>) = cambiar { borrar(quitar) }
     fun vaciar() = borrar(trazos.toSet())
 
@@ -331,12 +331,18 @@ class Pagina : ViewModel() {
     fun reemplazar(cambios: Map<Trazo, List<Trazo>>) = cambiar { reemplazar(cambios) }
     fun anotarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { anotarMargen(antes, despues) }
     fun olvidarMargen(en: Hoja<Trazo>, antes: Margen, despues: Margen) = cambiar(en) { olvidarMargen(antes, despues) }
-    /** Pasan de una hoja cargada a otra en un solo paso de deshacer. */
+    /** Pasan de una hoja a otra en un solo paso de deshacer. La de destino está cargada. */
     fun trasladar(t: Traslado<Trazo>) {
-        val origen = cargadas[t.origen] ?: return
+        val origen = cargadas[t.origen] ?: t.desdeFuera ?: return
         val destino = cargadas[t.destino] ?: return
         cambiar(origen) { pasarTrazos(t, origen, destino) }
         alCambiar?.invoke(destino)
+        cerrarSiEsDeFuera(origen)
+    }
+
+    /** Nadie la va a cerrar después: su archivo tiene que quedar al día para la copia en Drive. */
+    private fun cerrarSiEsDeFuera(hoja: Hoja<Trazo>) {
+        if (cargadas[hoja.paginaId] !== hoja) hoja.consolidar()
     }
 
     /** Las que no se pueden soltar: en ellas está la otra mitad de algo que aún se puede deshacer. */
@@ -345,12 +351,17 @@ class Pagina : ViewModel() {
     private fun volverPaso(atras: Boolean) {
         var otra: Hoja<Trazo>? = null
         cambiar { otra = volver(atras) { cargadas[it] } }
-        otra?.let { alCambiar?.invoke(it) }
+        otra?.let {
+            alCambiar?.invoke(it)
+            cerrarSiEsDeFuera(it)
+        }
     }
 
     fun deshacer() {
+        // Cortar aún no ha cambiado nada: deshacerlo es arrepentirse, no volver un paso más atrás.
+        if (seleccion.hojaDelCorte != null) return seleccion.noEsperar()
         volverPaso(atras = true)
-        seleccion.noEsperar() // pudo volver lo cortado: un toque no debe pegarlo otra vez
+        seleccion.noEsperar()
     }
 
     fun rehacer() {

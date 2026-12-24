@@ -26,7 +26,7 @@ interface Guardable {
 internal enum class ClasePaso { TRAZOS, OBJETOS, MARGEN }
 
 /** Un paso de «Deshacer». [traslado]: si lo hecho también cambió otra hoja. */
-class Paso<T> internal constructor(internal val clase: ClasePaso, internal var traslado: Traslado<T>? = null)
+class Paso<T : Guardable> internal constructor(internal val clase: ClasePaso, internal val traslado: Traslado<T>? = null)
 
 /** La página abierta: lo que se ve, su historial y la conexión con el disco. Todo cambio se guarda. */
 class Hoja<T : Guardable>(
@@ -139,17 +139,9 @@ class Hoja<T : Guardable>(
 
     internal val trasladoHecho get() = hechos.lastOrNull()?.traslado
     internal val trasladoDeshecho get() = deshechos.lastOrNull()?.traslado
-    internal val ultimoPaso get() = hechos.lastOrNull()
 
     /** Las hojas que hacen falta para deshacer o rehacer lo de esta. */
     internal val parejas get() = (hechos + deshechos).mapNotNullTo(HashSet()) { it.traslado?.otra(paginaId) }
-
-    /** Un paso que ya se dio resultó ser la mitad de un traslado. Falso si ya no está hecho. */
-    internal fun enlazar(paso: Paso<T>, t: Traslado<T>): Boolean {
-        if (paso !in hechos || paso.traslado != null) return false
-        paso.traslado = t
-        return true
-    }
 
     internal fun tiene(t: Traslado<T>): Boolean {
         val suyos = t.de(paginaId).toHashSet()

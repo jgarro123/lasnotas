@@ -7,7 +7,6 @@ import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
 import io.github.jgarro123.lasnotas.almacen.trazo
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -173,19 +172,31 @@ class TrasladoTest {
         quedan("z", "x2 y2")
     }
 
-    @Test fun cortarYPegarEnOtraHojaTambienEsUnSoloPaso() {
-        val cortados = a.trazos.filter { it.id in setOf("x", "y") }
-        a.borrar(cortados.toSet())
-        val corte = a.ultimoPaso!!
-        a.escribir("w") // entre cortar y pegar se pudo escribir
-        val puestos = listOf(Letra("x2"), Letra("y2"))
-        val t = Traslado(a.paginaId, cortados, b.paginaId, puestos)
-        assertTrue(a.enlazar(corte, t))
-        assertFalse("solo una vez", a.enlazar(corte, t))
-        b.agregar(puestos, t)
-        quedan("z w", "m x2 y2")
-        b.atras()
-        quedan("z w x y", "m")
+    /** Se cortó en un cuaderno y se pegó en otro: la hoja de origen ya no está cargada, pero se sigue guardando en ella. */
+    @Test fun desdeUnCuadernoYaCerradoTambienEsUnSoloPaso() {
+        val t = Traslado(a.paginaId, a.trazos.filter { it.id != "z" }, b.paginaId, listOf(Letra("x2"), Letra("y2")), desdeFuera = a)
+        pasarTrazos(t, a, b)
+        a.consolidar()
+        quedan("z", "m x2 y2")
+        assertSame(a, b.volver(atras = true) { null })
+        a.consolidar()
+        quedan("x y z", "m")
+        assertSame(a, b.volver(atras = false) { null })
+        quedan("z", "m x2 y2")
+    }
+
+    @Test fun quitarLoQueYaNoEstaEnElDiscoNoHaceDano() {
+        val vieja = a // la que quedó al cerrar el cuaderno
+        val cortados = vieja.trazos.filter { it.id != "z" }
+        val leidos = almacen.leerTrazos(a.paginaId)
+        val otraVez = Hoja(a.paginaId, leidos.map { Letra(it.id, it) }, SesionPagina(almacen, a.paginaId, disco::addLast), 9)
+        otraVez.borrar(otraVez.trazos.filter { it.id == "x" }.toSet())
+        otraVez.escribir("w")
+        avanzar()
+        pasarTrazos(Traslado(a.paginaId, cortados, b.paginaId, listOf(Letra("x2"), Letra("y2")), desdeFuera = vieja), vieja, b)
+        avanzar()
+        assertEquals("lo escrito después sigue", listOf("z", "w"), a.enDisco())
+        assertEquals(listOf("m", "x2", "y2"), b.enDisco())
     }
 
     @Test fun mientrasSePuedaDeshacerLaOtraHojaNoSeSuelta() {

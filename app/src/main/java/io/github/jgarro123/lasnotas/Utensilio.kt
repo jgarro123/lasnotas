@@ -22,6 +22,9 @@ interface Mesa {
     /** Qué hoja hay a la altura de un punto que puede caer fuera de la activa, y dónde cae en ella. La hoja es null si no está lista. */
     fun lugarDe(punto: Punto): Pair<Hoja<Trazo>?, Punto> = pagina.hoja to punto
 
+    /** Cómo pasar de las unidades de esa hoja a las de la activa: la escala y cuánto más abajo empieza. Null si no se ve. */
+    fun respectoALaActiva(id: String): Pair<Float, Float>? = if (pagina.hoja?.paginaId == id) 1f to 0f else null
+
     /** Vuelve a dibujar lo que pinta la herramienta. */
     fun redibujar()
 
