@@ -65,9 +65,23 @@ class Objetos(private val mesa: Mesa) : Utensilio {
             a.x = x
             a.y = y
         }
-        provisional = arrastrado(a.objeto, a.control, a.x, a.y, x, y, pagina.hoja ?: return)
+        val hoja = pagina.hoja ?: return
+        // Al moverlo puede salirse de la hoja: al soltar se ve en cuál queda.
+        provisional = if (a.control == Control.DENTRO) a.objeto.con(a.objeto.marco?.arrastrado(a.control, a.x, a.y, x, y, MINIMO))
+        else arrastrado(a.objeto, a.control, a.x, a.y, x, y, hoja)
         mesa.redibujarTrazos()
         mesa.redibujar()
+    }
+
+    override val lleva get() = arrastre?.control == Control.DENTRO && provisional != null
+
+    /** Queda en la hoja donde cae su centro o, entre dos, en la más cercana. Si no está lista, no sale de la suya. */
+    private fun soltar(viejo: Objeto, movido: Objeto) {
+        val hoja = pagina.hoja ?: return
+        val marco = movido.marco ?: return
+        val (destino, punto) = mesa.lugarDe(Punto(marco.centroX, marco.centroY))
+        if (destino == null || destino === hoja) pagina.cambiarObjeto(viejo, movido.con(hoja.zona.retener(marco)))
+        else pagina.trasladarObjeto(viejo, movido.enOtraHoja(hoja.ancho, destino, punto), destino)
     }
 
     override fun levantar() {
@@ -77,6 +91,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         provisional = null
         when {
             a == null -> Unit
+            nuevo != null && a.control == Control.DENTRO -> soltar(a.objeto, nuevo)
             nuevo != null -> pagina.cambiarObjeto(a.objeto, nuevo)
             // Segundo toque sobre un texto: volver a escribirlo.
             a.yaEstabaElegido && a.control == Control.DENTRO && a.objeto.contenido is Texto -> pagina.editandoTexto = true
@@ -103,6 +118,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         val objeto = provisional ?: pagina.elegido ?: return
         val marco = objeto.marco ?: return
         val dp = mesa.dp
+        if (provisional != null) dibujarLoQueSale(canvas, objeto, marco)
         linea.strokeWidth = 1.5f * dp
         val e = marco.esquinas()
         for (i in e.indices) canvas.drawLine(e[i].x, e[i].y, e[(i + 1) % 4].x, e[(i + 1) % 4].y, linea)
@@ -115,6 +131,17 @@ class Objetos(private val mesa: Mesa) : Utensilio {
             canvas.drawCircle(p.x, p.y, 7 * dp, relleno)
             canvas.drawCircle(p.x, p.y, 7 * dp, linea)
         }
+    }
+
+    /** Dentro de su hoja lo sigue pintando ella, debajo de lo escrito. */
+    private fun dibujarLoQueSale(canvas: Canvas, objeto: Objeto, marco: Recuadro) {
+        val zona = pagina.hoja?.zona ?: return
+        val l = marco.limites()
+        if (l.izquierda >= zona.izquierda && l.derecha <= zona.derecha && l.arriba >= zona.arriba && l.abajo <= zona.abajo) return
+        canvas.save()
+        canvas.clipOutRect(zona.izquierda, zona.arriba, zona.derecha, zona.abajo)
+        mesa.dibujarObjeto(canvas, objeto)
+        canvas.restore()
     }
 
     private fun ladoGiro(marco: Recuadro): Control {
@@ -160,6 +187,22 @@ internal fun arrastrado(objeto: Objeto, control: Control, desdeX: Float, desdeY:
     val nuevo = texto.copy(tamano = (texto.tamano * marco.ancho / antes.ancho).coerceIn(Texto.TAMANOS))
     if (nuevo.tamano == texto.tamano) return objeto
     return objeto.con(marco.conAlto(maquetar(nuevo, marco.ancho).height.toFloat()), nuevo)
+}
+
+/**
+ * El mismo en otra hoja, con el centro en [centro] y, si cabe, entero dentro. Tiene otro id. Se ve igual de grande: todas
+ * las hojas se muestran igual de anchas, así que cambia lo que mide en unidades de página.
+ */
+internal fun Objeto.enOtraHoja(anchoDe: Float, destino: Hoja<*>, centro: Punto): Objeto {
+    val f = destino.ancho / anchoDe
+    fun letra(tamano: Float) = (tamano * f).coerceIn(Texto.TAMANOS)
+    val ajustado = when (val c = contenido) {
+        is Texto -> c.copy(tamano = letra(c.tamano))
+        is Enlace -> c.copy(tamano = letra(c.tamano), plegada = c.plegada?.let { Enlace.Plegada(it.ancho * f, it.alto * f) })
+        else -> c
+    }
+    val puesto = marco?.enOtraHoja(anchoDe, destino.ancho)?.copy(centroX = centro.x, centroY = centro.y)?.dentroDe(destino.zona)
+    return conId(UUID.randomUUID().toString()).con(puesto, ajustado)
 }
 
 /** Dónde poner algo nuevo: en el centro de lo que se ve. */

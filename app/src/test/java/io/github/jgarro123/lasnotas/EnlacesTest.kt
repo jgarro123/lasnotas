@@ -89,6 +89,76 @@ class EnlacesTest {
         assertEquals(1, almacen.enlacesDe(cuaderno).size)
     }
 
+    /** Dos hojas seguidas, sin espacio entre ellas: lo que pasa de 1414 hacia abajo cae en la segunda. */
+    private fun mesaDeDos(primera: Hoja<Trazo>, segunda: Hoja<Trazo>?) = object : Mesa {
+        override val pagina = this@EnlacesTest.pagina
+        override val dp = 1f
+        override fun lugarDe(punto: Punto) = if (punto.y < 1414f) primera to punto else segunda to Punto(punto.x, punto.y - 1414f)
+        override fun redibujar() = Unit
+        override fun redibujarTrazos() = Unit
+    }
+
+    private fun Objetos.llevar(x: Float, y: Float) {
+        val m = pagina.elegido!!.marco!!
+        bajar(m.centroX, m.centroY)
+        mover(m.centroX + 5f, m.centroY) // hasta aquí se decide si es un toque
+        mover(x + 5f, y)
+        assertTrue(lleva)
+        levantar()
+        assertFalse(lleva)
+    }
+
+    @Test fun unCuadritoSeLlevaAOtraHojaYSigueElegido() {
+        val cuadro = citaConLetra("o", "nota-1").conOtraForma(Limites(0f, 0f, 1000f, 1414f))!!
+        val segunda = hoja()
+        val primera = hoja()
+        mostrar(segunda, primera)
+        pagina.agregarObjeto(cuadro)
+        val lado = cuadro.marco!!.ancho
+        val objetos = Objetos(mesaDeDos(primera, segunda))
+        pagina.objetoElegido = "o"
+        objetos.llevar(600f, 1714f)
+        assertEquals(segunda, pagina.hoja)
+        assertEquals(emptyList<Objeto>(), primera.objetos)
+        val puesto = pagina.elegido!!
+        assertEquals(listOf(600f, 300f, lado), puesto.marco!!.let { listOf(it.centroX, it.centroY, it.ancho) })
+        assertTrue((puesto.contenido as Enlace).esCuadro)
+        assertEquals((cuadro.contenido as Enlace).plegada, (puesto.contenido as Enlace).plegada)
+        assertEquals(listOf(segunda.paginaId), almacen.enlacesDe(cuaderno).map { it.paginaId })
+        // Justo en el borde queda entero dentro.
+        pagina.deshacer()
+        assertEquals(listOf("o"), primera.objetos.map { it.id })
+        assertEquals(listOf(primera.paginaId), almacen.enlacesDe(cuaderno).map { it.paginaId })
+        pagina.activar(primera)
+        pagina.objetoElegido = "o"
+        objetos.llevar(600f, 1415f)
+        assertEquals(0f, pagina.elegido!!.marco!!.limites().arriba, 0.02f)
+    }
+
+    @Test fun siLaOtraHojaNoEstaListaSeQuedaEnLaSuya() {
+        mostrar(hoja())
+        val primera = pagina.hoja!!
+        pagina.agregarObjeto(imagen("i"))
+        pagina.objetoElegido = "i"
+        Objetos(mesaDeDos(primera, null)).llevar(500f, 1900f)
+        assertEquals(primera, pagina.hoja)
+        assertEquals(1414f, pagina.elegido!!.marco!!.centroY, 0.02f)
+    }
+
+    @Test fun enUnaHojaDeOtroAnchoSeVeIgualDeGrande() {
+        val id = almacen.crearPagina(cuaderno).id
+        val doble = Hoja<Trazo>(id, emptyList(), SesionPagina(almacen, id, Runnable::run), 0, ancho = 2000f, alto = 2828f)
+        val cita = citaConLetra("o", "nota-1")
+        val alli = cita.enOtraHoja(1000f, doble, Punto(1000f, 900f))
+        assertEquals(cita.marco!!.ancho * 2, alli.marco!!.ancho, 0.02f)
+        assertEquals((cita.contenido as Enlace).tamano * 2, (alli.contenido as Enlace).tamano, 0.02f)
+        assertEquals((cita.contenido as Enlace).texto, (alli.contenido as Enlace).texto)
+        val cuadro = cita.conOtraForma(doble.zona)!!
+        val plegada = (cuadro.contenido as Enlace).plegada!!
+        assertEquals(plegada.ancho * 2, (cuadro.enOtraHoja(1000f, doble, Punto(1000f, 900f)).contenido as Enlace).plegada!!.ancho, 0.05f)
+        assertEquals(56f, (texto(300f).enOtraHoja(1000f, doble, Punto(1000f, 900f)).contenido as Texto).tamano, 0.02f)
+    }
+
     @Test fun repetirLaPeticionLoSenalaSinTocarNada() {
         mostrar(hoja())
         pedir()

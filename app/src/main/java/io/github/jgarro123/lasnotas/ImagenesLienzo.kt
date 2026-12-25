@@ -327,7 +327,7 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         return parte
     }
 
-    private fun dibujar(lienzo: Canvas, objeto: Objeto) {
+    fun dibujar(lienzo: Canvas, objeto: Objeto) {
         val marco = objeto.marco ?: return
         val enlace = objeto.contenido as? Enlace
         if (enlace != null) hoja?.zona?.let { h ->

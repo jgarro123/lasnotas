@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.RenderNode
 import android.view.View
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import io.github.jgarro123.lasnotas.almacen.Objeto
 import kotlin.math.abs
 
 /**
@@ -137,6 +138,9 @@ class CapaHoja(
         escritos.clear()
         invalidate()
     }
+
+    /** Para el que se está llevando a otra hoja: lo que ya salió de esta lo pinta la herramienta, encima de todas. */
+    fun dibujarObjeto(canvas: Canvas, objeto: Objeto) = objetos.dibujar(canvas, objeto)
 
     override fun hasOverlappingRendering() = false
 

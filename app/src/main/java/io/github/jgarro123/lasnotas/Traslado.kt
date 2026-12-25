@@ -1,8 +1,10 @@
 package io.github.jgarro123.lasnotas
 
+import io.github.jgarro123.lasnotas.almacen.Objeto
+
 /**
- * Unos trazos que pasaron de una hoja a otra. En cada una son distintos, con su propio id, y nunca deben estar en
- * las dos ni faltar en ambas.
+ * Unos trazos, o un objeto, que pasaron de una hoja a otra. En cada una son distintos, con su propio id, y nunca deben
+ * estar en las dos ni faltar en ambas.
  *
  * Cada hoja tiene su historial, así que hay un paso en cada una, y los dos llevan el mismo traslado. Al deshacer o
  * rehacer uno, [volver] pone de acuerdo a la otra hoja.
@@ -11,13 +13,20 @@ class Traslado<T : Guardable>(
     val origen: String, val deOrigen: List<T>, val destino: String, val enDestino: List<T>,
     /** La hoja de origen, si es de un cuaderno ya cerrado. Nadie más la tiene abierta: se sigue guardando en ella. */
     val desdeFuera: Hoja<T>? = null,
+    /** Lo que pasó, si no son trazos: como estaba en [origen] y como queda en [destino]. */
+    val objeto: Pair<Objeto, Objeto>? = null,
 ) {
     fun de(id: String) = if (id == origen) deOrigen else enDestino
+    fun objetoDe(id: String) = if (id == origen) objeto?.first else objeto?.second
     fun otra(id: String) = if (id == origen) destino else origen
 }
 
 /** Aparecen en [destino] y desaparecen de [origen]. En el disco, en ese orden: a mitad quedarían en las dos. */
-fun <T : Guardable> pasarTrazos(t: Traslado<T>, origen: Hoja<T>, destino: Hoja<T>) {
+fun <T : Guardable> pasar(t: Traslado<T>, origen: Hoja<T>, destino: Hoja<T>) {
+    if (t.objeto != null) {
+        destino.ponerObjeto(t)
+        return origen.quitarObjeto(t, despuesDe = destino)
+    }
     destino.agregar(t.enDestino, t)
     origen.borrar(t.deOrigen.toSet(), t, despuesDe = destino)
 }

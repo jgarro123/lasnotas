@@ -25,6 +25,9 @@ interface Mesa {
     /** Cómo pasar de las unidades de esa hoja a las de la activa: la escala y cuánto más abajo empieza. Null si no se ve. */
     fun respectoALaActiva(id: String): Pair<Float, Float>? = if (pagina.hoja?.paginaId == id) 1f to 0f else null
 
+    /** Pinta un objeto de la hoja activa como se ve en ella. [canvas] ya está en unidades de página. */
+    fun dibujarObjeto(canvas: Canvas, objeto: Objeto) {}
+
     /** Vuelve a dibujar lo que pinta la herramienta. */
     fun redibujar()
 

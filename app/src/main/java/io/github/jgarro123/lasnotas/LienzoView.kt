@@ -28,6 +28,7 @@ import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
 import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Lado
+import io.github.jgarro123.lasnotas.almacen.Objeto
 import kotlin.math.abs
 
 /**
@@ -116,6 +117,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             return if (sitio.indice < 0 || i !in sitio.visibles) null else sitio.respectoALaActiva(i)
         }
         override val tocaUnDedo get() = puntero != NINGUNO && !escribeElLapiz
+        override fun dibujarObjeto(canvas: Canvas, objeto: Objeto) {
+            capaDe(this@LienzoView.pagina.hoja)?.dibujarObjeto(canvas, objeto)
+        }
         override fun redibujar() = this@LienzoView.invalidate()
         override fun redibujarTrazos() {
             capaDe(this@LienzoView.pagina.hoja)?.invalidate()

@@ -118,6 +118,9 @@ class Objeto(val json: String) {
         return Objeto(datos.toString())
     }
 
+    /** El mismo, con todo lo suyo, para que viva en otra página. */
+    fun conId(nuevo: String) = Objeto(JSONObject(json).put("id", nuevo).toString())
+
     /** Otro igual en otro sitio, suelto aunque este esté bloqueado. Usa el mismo archivo de imagen. */
     fun copia(id: String, creadoEn: String, marco: Recuadro) =
         Objeto(JSONObject(json).put("id", id).put("creadoEn", creadoEn).toString()).con(marco, bloqueado = false)

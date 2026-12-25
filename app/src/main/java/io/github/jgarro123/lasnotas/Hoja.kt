@@ -94,8 +94,9 @@ class Hoja<T : Guardable>(
     }
 
     /** Queda encima de los demás objetos. */
-    fun agregarObjeto(nuevo: Objeto) =
-        registrarObjetos(historialObjetos.agregar(listOf(nuevo.con(orden = siguienteOrdenObjetos++))))
+    fun agregarObjeto(nuevo: Objeto) = registrarObjetos(historialObjetos.agregar(listOf(encimaDeTodos(nuevo))))
+
+    internal fun encimaDeTodos(objeto: Objeto) = objeto.con(orden = siguienteOrdenObjetos++)
 
     /** Cambia un objeto por otra versión suya, con el mismo id. A uno bloqueado solo se le puede quitar el bloqueo. */
     fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) {
@@ -143,7 +144,12 @@ class Hoja<T : Guardable>(
     /** Las hojas que hacen falta para deshacer o rehacer lo de esta. */
     internal val parejas get() = (hechos + deshechos).mapNotNullTo(HashSet()) { it.traslado?.otra(paginaId) }
 
+    internal fun ponerObjeto(t: Traslado<T>) = registrarObjetos(historialObjetos.agregar(listOfNotNull(t.objetoDe(paginaId))), t)
+    internal fun quitarObjeto(t: Traslado<T>, despuesDe: Hoja<T>?) =
+        registrarObjetos(historialObjetos.borrar(setOfNotNull(t.objetoDe(paginaId))), t, despuesDe)
+
     internal fun tiene(t: Traslado<T>): Boolean {
+        if (t.objeto != null) return objetos.any { it === t.objetoDe(paginaId) }
         val suyos = t.de(paginaId).toHashSet()
         return trazos.any { it in suyos }
     }
@@ -156,9 +162,10 @@ class Hoja<T : Guardable>(
         val actuales = trazos.toHashSet()
         val mueve = t.de(paginaId).filter { (it in actuales) != poner }
         when {
-            mueve.isEmpty() -> Unit
+            if (t.objeto != null) tiene(t) == poner else mueve.isEmpty() -> Unit
             trasladoHecho === t -> deshacer(despuesDe)
             trasladoDeshecho === t -> rehacer(despuesDe)
+            t.objeto != null -> if (poner) ponerObjeto(t) else quitarObjeto(t, despuesDe)
             poner -> registrar(historial.agregar(mueve), t) // con el orden que tenían
             else -> registrar(historial.borrar(mueve.toSet()), t, despuesDe)
         }
@@ -169,7 +176,7 @@ class Hoja<T : Guardable>(
         deshechos.addLast(paso)
         when (paso.clase) {
             ClasePaso.TRAZOS -> guardar(historial.deshacer(), despuesDe)
-            ClasePaso.OBJETOS -> guardarObjetos(historialObjetos.deshacer())
+            ClasePaso.OBJETOS -> guardarObjetos(historialObjetos.deshacer(), despuesDe)
             ClasePaso.MARGEN -> margenesHechos.removeLast().let {
                 margenesDeshechos.addLast(it)
                 alVolverMargen?.invoke(it.first)
@@ -182,7 +189,7 @@ class Hoja<T : Guardable>(
         hechos.addLast(paso)
         when (paso.clase) {
             ClasePaso.TRAZOS -> guardar(historial.rehacer(), despuesDe)
-            ClasePaso.OBJETOS -> guardarObjetos(historialObjetos.rehacer())
+            ClasePaso.OBJETOS -> guardarObjetos(historialObjetos.rehacer(), despuesDe)
             ClasePaso.MARGEN -> margenesDeshechos.removeLast().let {
                 margenesHechos.addLast(it)
                 alVolverMargen?.invoke(it.second)
@@ -199,9 +206,9 @@ class Hoja<T : Guardable>(
         guardar(cambio, despuesDe)
     }
 
-    private fun registrarObjetos(cambio: Cambio<Objeto>?) {
-        if (cambio != null) anotarPaso(ClasePaso.OBJETOS)
-        guardarObjetos(cambio)
+    private fun registrarObjetos(cambio: Cambio<Objeto>?, traslado: Traslado<T>? = null, despuesDe: Hoja<T>? = null) {
+        if (cambio != null) anotarPaso(ClasePaso.OBJETOS, traslado)
+        guardarObjetos(cambio, despuesDe)
     }
 
     /** Lo que quede deshecho en el otro historial ya no se alcanza: manda esta lista. */
@@ -210,12 +217,12 @@ class Hoja<T : Guardable>(
         deshechos.clear()
     }
 
-    private fun guardarObjetos(cambio: Cambio<Objeto>?) {
+    private fun guardarObjetos(cambio: Cambio<Objeto>?, despuesDe: Hoja<T>? = null) {
         if (cambio == null) return
         // Un objeto cambiado conserva su id: se reemplaza, no se quita.
         cambios++
         val salen = cambio.salieron.map { it.id } - cambio.entraron.mapTo(HashSet()) { it.id }
-        sesion.cambiar(salen, cambio.entraron) { emptyList() }
+        sesion.cambiar(salen, cambio.entraron, despuesDe?.sesion) { emptyList() }
     }
 
     private fun guardar(cambio: Cambio<T>?, despuesDe: Hoja<T>? = null) {

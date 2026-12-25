@@ -335,9 +335,19 @@ class Pagina : ViewModel() {
     fun trasladar(t: Traslado<Trazo>) {
         val origen = cargadas[t.origen] ?: t.desdeFuera ?: return
         val destino = cargadas[t.destino] ?: return
-        cambiar(origen) { pasarTrazos(t, origen, destino) }
+        cambiar(origen) { pasar(t, origen, destino) }
         alCambiar?.invoke(destino)
         cerrarSiEsDeFuera(origen)
+    }
+
+    /** El objeto pasa de la hoja activa a otra cargada, que queda activa y con él elegido. [nuevo]: como se ve allí. */
+    fun trasladarObjeto(viejo: Objeto, nuevo: Objeto, destino: Hoja<Trazo>) {
+        val origen = hoja ?: return
+        if (viejo.bloqueado || cargadas[destino.paginaId] !== destino) return
+        val puesto = destino.encimaDeTodos(nuevo)
+        trasladar(Traslado(origen.paginaId, emptyList(), destino.paginaId, emptyList(), objeto = viejo to puesto))
+        activar(destino)
+        objetoElegido = puesto.id
     }
 
     /** Nadie la va a cerrar después: su archivo tiene que quedar al día para la copia en Drive. */

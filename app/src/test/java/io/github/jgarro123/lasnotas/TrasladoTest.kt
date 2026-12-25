@@ -5,6 +5,8 @@ import io.github.jgarro123.lasnotas.almacen.Papel
 import io.github.jgarro123.lasnotas.almacen.SesionPagina
 import io.github.jgarro123.lasnotas.almacen.TrazoGuardado
 import io.github.jgarro123.lasnotas.almacen.almacenDePrueba
+import io.github.jgarro123.lasnotas.almacen.enlace
+import io.github.jgarro123.lasnotas.almacen.imagen
 import io.github.jgarro123.lasnotas.almacen.trazo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -52,7 +54,7 @@ class TrasladoTest {
     /** Pasa «x» e «y», que allí se llaman «x2» e «y2». */
     private fun pasar(origen: Hoja<Letra> = a, destino: Hoja<Letra> = b): Traslado<Letra> {
         val t = Traslado(origen.paginaId, origen.trazos.filter { it.id in setOf("x", "y") }, destino.paginaId, listOf(Letra("x2"), Letra("y2")))
-        pasarTrazos(t, origen, destino)
+        pasar(t, origen, destino)
         return t
     }
 
@@ -197,7 +199,7 @@ class TrasladoTest {
     /** Se cortó en un cuaderno y se pegó en otro: la hoja de origen ya no está cargada, pero se sigue guardando en ella. */
     @Test fun desdeUnCuadernoYaCerradoTambienEsUnSoloPaso() {
         val t = Traslado(a.paginaId, a.trazos.filter { it.id != "z" }, b.paginaId, listOf(Letra("x2"), Letra("y2")), desdeFuera = a)
-        pasarTrazos(t, a, b)
+        pasar(t, a, b)
         a.consolidar()
         quedan("z", "m x2 y2")
         assertSame(a, b.volver(atras = true) { null })
@@ -215,7 +217,7 @@ class TrasladoTest {
         otraVez.borrar(otraVez.trazos.filter { it.id == "x" }.toSet())
         otraVez.escribir("w")
         avanzar()
-        pasarTrazos(Traslado(a.paginaId, cortados, b.paginaId, listOf(Letra("x2"), Letra("y2")), desdeFuera = vieja), vieja, b)
+        pasar(Traslado(a.paginaId, cortados, b.paginaId, listOf(Letra("x2"), Letra("y2")), desdeFuera = vieja), vieja, b)
         avanzar()
         assertEquals("lo escrito después sigue", listOf("z", "w"), a.enDisco())
         assertEquals(listOf("m", "x2", "y2"), b.enDisco())
@@ -230,6 +232,92 @@ class TrasladoTest {
         assertEquals(setOf(a.paginaId), b.parejas)
         b.escribir("n") // ya no se puede rehacer
         assertEquals(emptySet<String>(), b.parejas)
+    }
+
+    private fun Hoja<Letra>.objetosEnDisco() = almacenDePrueba(carpeta.root).leerPagina(paginaId).objetos.map { it.id }
+
+    /** Los trazos de cada hoja no cambian nunca: solo pasa el objeto. */
+    private fun objetoEn(enA: String, enB: String) {
+        assertEquals(enA, a.objetos.joinToString(" ") { it.id })
+        assertEquals(enB, b.objetos.joinToString(" ") { it.id })
+        avanzar()
+        assertEquals(a.objetos.map { it.id }.toSet(), a.objetosEnDisco().toSet())
+        assertEquals(b.objetos.map { it.id }.toSet(), b.objetosEnDisco().toSet())
+        quedan("x y z", "m")
+    }
+
+    private fun pasarObjeto() {
+        a.agregarObjeto(enlace("o", "nota-1"))
+        b.agregarObjeto(imagen("foto"))
+        avanzar()
+        val viejo = a.objetos.single()
+        val t = Traslado(a.paginaId, emptyList<Letra>(), b.paginaId, emptyList(), objeto = viejo to b.encimaDeTodos(viejo.conId("o2")))
+        pasar(t, a, b)
+    }
+
+    @Test fun unObjetoTambienPasaYVuelveConUnSoloDeshacer() {
+        pasarObjeto()
+        assertEquals("encima de lo que había", 1L, b.objetos.last().orden)
+        assertEquals(setOf(b.paginaId), a.parejas)
+        objetoEn("", "foto o2")
+        assertSame(a, b.atras())
+        objetoEn("o", "foto")
+        assertSame(a, b.adelante())
+        objetoEn("", "foto o2")
+        assertSame(b, a.atras())
+        objetoEn("o", "foto")
+        assertSame(b, a.adelante())
+        objetoEn("", "foto o2")
+        // Moverlo un poco allí y arrepentirse de todo, paso a paso.
+        val puesto = b.objetos.last()
+        b.cambiarObjeto(puesto, puesto.con(puesto.marco!!.copy(centroY = 900f)))
+        assertNull(b.atras())
+        assertSame(a, b.atras())
+        objetoEn("o", "foto")
+    }
+
+    @Test fun deshacerDesdeElOrigenQuitaElObjetoDelDestinoAunqueSeHayaPuestoOtro() {
+        pasarObjeto()
+        b.agregarObjeto(imagen("otra"))
+        assertSame(b, a.atras())
+        objetoEn("o", "foto otra")
+        assertSame(b, a.adelante())
+        objetoEn("", "foto o2 otra")
+    }
+
+    @Test fun unObjetoApareceEnElDiscoAntesDeDesaparecer() {
+        pasarObjeto()
+        disco.removeFirst().run()
+        assertEquals(listOf("foto", "o2"), b.objetosEnDisco())
+        assertEquals(listOf("o"), a.objetosEnDisco())
+        avanzar()
+        assertEquals(emptyList<String>(), a.objetosEnDisco())
+        b.atras()
+        disco.removeFirst().run()
+        assertEquals(listOf("o"), a.objetosEnDisco())
+        assertEquals(listOf("foto", "o2"), b.objetosEnDisco())
+        avanzar()
+        assertEquals(listOf("foto"), b.objetosEnDisco())
+    }
+
+    @Test fun siElDestinoNoSePuedeGuardarElObjetoSigueEnElOrigen() {
+        var lleno = true
+        b = Hoja("estreno", emptyList(), SesionPagina(almacen, "estreno", disco::addLast) {
+            if (lleno) throw IOException("Sin espacio")
+            almacen.estrenarPagina("estreno", cuaderno, Papel.BLANCA)
+        }, 0)
+        a.agregarObjeto(enlace("o", "nota-1"))
+        avanzar()
+        val viejo = a.objetos.single()
+        pasar(Traslado(a.paginaId, emptyList<Letra>(), b.paginaId, emptyList(), objeto = viejo to b.encimaDeTodos(viejo.conId("o2"))), a, b)
+        avanzar()
+        assertEquals(listOf("o"), a.objetosEnDisco())
+        lleno = false
+        b.reintentar()
+        a.reintentar()
+        avanzar()
+        assertEquals(emptyList<String>(), a.objetosEnDisco())
+        assertEquals(listOf("o2"), b.objetosEnDisco())
     }
 
     @Test fun sinLaOtraHojaNoSeDeshaceNada() {
