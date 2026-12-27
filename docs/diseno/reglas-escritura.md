@@ -17,6 +17,7 @@ Cómo están hechas la barra, la nube y sus paneles, y qué respetar al añadir 
 ## Cómo se comporta
 
 - El primer toque elige; el segundo, sobre un pincel o el borrador, abre sus ajustes. En imagen y texto, el segundo añade.
+- La cadena activa el [pincel de enlaces](../enlaces-entre-notas.md). Otro toque abre sus ajustes. En «Icono» se coloca una flecha y en «Zona» se delimita un rectángulo. «Mini» reduce la flecha a 4 unidades de hoja y conserva un área táctil de al menos 44 dp. La vista previa permite colocar la vuelta. «Enlazar» conserva la herramienta y «Enlazar e ir» abre el destino con el lápiz listo.
 - Escribir en la hoja cierra el panel. El toque del lápiz solo lo esconde; lo demás se hace al levantarlo.
 - La nube admite pinceles (con su color y grosor; se puede repetir el tipo), colores y herramientas. En un borde lateral queda de pie y en medio, acostada. Tocar el asa la pliega.
 - El fondo (blanca, líneas, cuadrícula o puntos) se cambia de un toque en su panel, en la barra o en «Más opciones». El color y las medidas siguen en su ventana. En una página de PDF el panel explica por qué no cambia.

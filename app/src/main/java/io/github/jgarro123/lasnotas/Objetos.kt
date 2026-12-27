@@ -6,6 +6,7 @@ import android.graphics.Paint
 import io.github.jgarro123.lasnotas.almacen.Contenido
 import io.github.jgarro123.lasnotas.almacen.DE_ABAJO_ARRIBA
 import io.github.jgarro123.lasnotas.almacen.Enlace
+import io.github.jgarro123.lasnotas.almacen.EnlaceInterno
 import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.ImagenRecibida
 import io.github.jgarro123.lasnotas.almacen.Objeto
@@ -38,7 +39,9 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     private val relleno by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE } }
 
     private fun controlEn(elegido: Objeto?, x: Float, y: Float) = elegido?.takeIf { !it.bloqueado }?.marco?.let {
-        it.controlEn(x, y, ALCANCE * mesa.dp, SEPARACION * mesa.dp, ladoGiro(it), controles(elegido))
+        if ((elegido.contenido as? EnlaceInterno)?.icono == true && it.ancho < ALCANCE * mesa.dp &&
+            it.holgado(0f, ALCANCE * mesa.dp).contiene(x, y)) Control.DENTRO
+        else it.controlEn(x, y, ALCANCE * mesa.dp, SEPARACION * mesa.dp, ladoGiro(it), controles(elegido))
     }
 
     override fun agarra(x: Float, y: Float) = controlEn(pagina.elegido, x, y) != null
@@ -80,6 +83,7 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         val hoja = pagina.hoja ?: return
         val marco = movido.marco ?: return
         val (destino, punto) = mesa.lugarDe(Punto(marco.centroX, marco.centroY))
+        if (destino != null && (viejo.contenido as? EnlaceInterno)?.destino == destino.paginaId) return
         if (destino == null || destino === hoja) pagina.cambiarObjeto(viejo, movido.con(hoja.zona.retener(marco)))
         else pagina.trasladarObjeto(viejo, movido.enOtraHoja(hoja.ancho, destino, punto), destino)
     }
@@ -171,7 +175,8 @@ private const val MINIMO = 20f
 
 internal fun arrastrado(objeto: Objeto, control: Control, desdeX: Float, desdeY: Float, x: Float, y: Float, hoja: Hoja<*>): Objeto {
     val antes = objeto.marco ?: return objeto
-    var marco = antes.arrastrado(control, desdeX, desdeY, x, y, MINIMO)
+    val minimo = if ((objeto.contenido as? EnlaceInterno)?.icono == true) AjusteEnlace.MINIMO else MINIMO
+    var marco = antes.arrastrado(control, desdeX, desdeY, x, y, minimo)
     // El centro no sale de la hoja: siempre queda algo a la vista para volver a cogerlo.
     if (control == Control.DENTRO) marco = hoja.zona.retener(marco)
     val enlace = objeto.contenido as? Enlace

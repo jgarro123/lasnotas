@@ -206,6 +206,7 @@ fun RegistroLapiz.Toque.titulo(): String {
         Herramienta.BORRADOR -> "Borró"
         Herramienta.LAZO -> "Usó el lazo"
         Herramienta.OBJETOS -> "Usó imágenes y texto"
+        Herramienta.ENLACE -> "Marcó una zona para enlazar"
     }
     if (usada != elegida || usada == Herramienta.LAPIZ && duda == Duda.NINGUNA && ajuste == BotonLapiz.ULTIMO_PINCEL) {
         return "$hizo por ${if (senal == Senal.PUNTA) "la punta de borrador" else botonDe(senal)} del lápiz"

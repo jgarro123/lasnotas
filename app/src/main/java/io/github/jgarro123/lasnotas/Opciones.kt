@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.jgarro123.lasnotas.almacen.Enlace
+import io.github.jgarro123.lasnotas.almacen.EnlaceInterno
 import io.github.jgarro123.lasnotas.almacen.Texto
 
 /** Lo que se puede hacer con lo elegido en la hoja. [VistaOpciones] lo pone a su lado. */
@@ -32,6 +34,12 @@ fun Opciones(mando: Mando) {
     when (pagina.herramienta) {
         Herramienta.LAZO -> OpcionesLazo(pagina)
         Herramienta.OBJETOS -> OpcionesObjetos(mando)
+        Herramienta.ENLACE -> Pildora {
+            Text(if (pagina.ajustes.enlace.icono) "Toca para poner un icono" else "Rodea la zona con el lápiz",
+                Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            TextButton({ mando.alternar(Panel.ENLACE, pagina.ancla) }) { Text("Ajustes") }
+            TextButton({ pagina.herramienta = Herramienta.LAPIZ }) { Text("Listo") }
+        }
         else -> Unit
     }
 }
@@ -82,8 +90,30 @@ private fun OpcionesObjetos(mando: Mando) {
         return
     }
     val texto = elegido.contenido as? Texto
+    var tamano by remember(elegido) { mutableStateOf<Float?>(null) }
+    tamano?.let { lado ->
+        AlertDialog(onDismissRequest = { tamano = null }, title = { Text("Tamaño del icono") },
+            text = { TamanoIcono(lado, { tamano = it }) },
+            confirmButton = { TextButton({
+                val marco = elegido.marco ?: return@TextButton
+                val zona = pagina.hoja?.zona ?: return@TextButton
+                pagina.cambiarObjeto(elegido, elegido.con(zona.meter(marco.copy(ancho = lado, alto = lado))))
+                tamano = null
+            }) { Text("Guardar") } },
+            dismissButton = { TextButton({ tamano = null }) { Text("Cancelar") } })
+    }
     Pildora {
         // También para quien escribe con el dedo: así, tocar la etiqueta no la sigue.
+        (elegido.contenido as? EnlaceInterno)?.let { enlace ->
+            val hoja = pagina.hoja ?: return@let
+            val marco = elegido.marco ?: return@let
+            TextButton({
+                val salto = Salto(Extremo(hoja.paginaId, elegido.id), Extremo(enlace.destino, zona = enlace.vuelta), marco, enlace)
+                mando.libreta.seguirZona(salto, pagina)
+            }) { Text("Ir a ${pagina.conexiones.biblioteca.nombrePagina(enlace.destino)}") }
+            if (!elegido.bloqueado && enlace.icono) TextButton({ tamano = marco.ancho }) { Text("Tamaño") }
+            if (!elegido.bloqueado) TextButton({ pagina.edicionEnlace = EdicionEnlace(hoja.paginaId, marco, elegido, pagina.ajustes.enlace) }) { Text("Cambiar destino") }
+        }
         (elegido.contenido as? Enlace)?.let { enlace ->
             TextButton({ mando.libreta.seguirEnlace(enlace, pagina) }) { Text("Ir al libro") }
             if (!elegido.bloqueado) TextButton({ pagina.cambiarForma(elegido) }) { Text(if (enlace.esCuadro) "Mostrar cita" else "Hacer cuadrito") }

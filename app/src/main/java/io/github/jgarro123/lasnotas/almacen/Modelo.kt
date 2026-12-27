@@ -104,12 +104,16 @@ data class PaginaGuardada(
     val imagenes: List<String> = emptyList(),
     /** Lo que se amplió. [ancho] y [alto] son siempre los del original. */
     val margen: Margen = Margen.NADA,
+    val enlaces: List<Referencia> = emptyList(),
 ) : Ficha {
     /** Una hoja sin PDF que no es la vertical de siempre. */
     val otroTamano get() = fondo == null && !esHojaDeSiempre(ancho, alto)
 
     /** Lo que la ficha dice de sus objetos, al día con ellos. */
-    fun con(objetos: List<Objeto>) = copy(objetos = objetos.size, imagenes = objetos.mapNotNull { it.imagen }.distinct().sorted())
+    fun con(objetos: List<Objeto>) = copy(
+        objetos = objetos.size, imagenes = objetos.mapNotNull { it.imagen }.distinct().sorted(),
+        enlaces = objetos.mapNotNull { it.referencia },
+    )
 }
 
 /** Todas las fichas. Es inmutable: la interfaz puede leerla sin bloqueos mientras se guarda otra. */
@@ -150,7 +154,9 @@ data class Biblioteca(
     fun paginasDe(cuadernoId: String): List<PaginaGuardada> = porCuaderno[cuadernoId].orEmpty()
 
     /** Hace ya ese reparto, en el hilo que la crea: así la interfaz no lo paga nunca. */
-    internal fun preparada() = also { porCuaderno }
+    internal fun preparada() = also { porCuaderno; conEnlaces }
+
+    internal val conEnlaces by lazy { paginas.filterValues { it.enlaces.isNotEmpty() }.mapValues { it.value.enlaces } }
 
     /** Sin los de [cuadernos] que siguen tal como llegaron. Al cambiar algo en uno, su ficha o la de su hoja sube de versión. */
     fun sinIntactos(cuadernos: Set<String>): Biblioteca {

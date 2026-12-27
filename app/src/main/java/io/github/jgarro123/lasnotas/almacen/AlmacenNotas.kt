@@ -708,7 +708,7 @@ class AlmacenNotas(
                         poner += p.id
                         // Si aquí se cambió su lugar o su papel, eso se queda.
                         fichas[p.id] = if (sinCambios(actual, p)) p else actual.copy(
-                            versionContenido = maxOf(actual.versionContenido, p.versionContenido), objetos = p.objetos, imagenes = p.imagenes,
+                            versionContenido = maxOf(actual.versionContenido, p.versionContenido), objetos = p.objetos, imagenes = p.imagenes, enlaces = p.enlaces,
                         )
                     }
                     actual.version == 0 && actual.cuadernoId == p.cuadernoId -> fichas[p.id] = p.conLoDe(actual)
@@ -778,7 +778,7 @@ class AlmacenNotas(
         val intacta = !archivoPropio(id).exists() || Formato.sinTocar(archivoPropio(id).readBytes()) && !archivoDiario(id).exists()
         return copy(
             version = if (intacta) 1 else 2, versionContenido = maxOf(rescatada.versionContenido, versionContenido),
-            objetos = rescatada.objetos, imagenes = rescatada.imagenes, papel = rescatada.papel ?: papel, margen = rescatada.margen,
+            objetos = rescatada.objetos, imagenes = rescatada.imagenes, enlaces = rescatada.enlaces, papel = rescatada.papel ?: papel, margen = rescatada.margen,
         )
     }
 
@@ -1067,10 +1067,14 @@ class AlmacenNotas(
             val traidos = ArrayList<Cuaderno>()
             val paginas = ArrayList<PaginaGuardada>()
             val preparadas = ArrayList<String>()
+            // Una hoja puede apuntar a otra que se trae después, incluso de otro cuaderno.
+            val libres = cuadernos.filter(::estaLibre).mapTo(HashSet()) { it.cuadernos.keys.single() }
+            val nuevosIds = cuadernos.filter { it.cuadernos.keys.single() !in libres }
+                .flatMap { it.paginas.values }.filter { it.borradoEn == null }.associate { it.id to nuevoId() }
             var faltan = 0
             for (copia in cuadernos) {
                 val cuaderno = copia.cuadernos.values.single()
-                val libre = estaLibre(copia)
+                val libre = cuaderno.id in libres
                 val tirado = cuaderno.borradoEn ?: deEntonces.ruta(cuaderno.carpetaId).firstNotNullOfOrNull { it.borradoEn }
                 val nuevo = cuaderno.copy(
                     id = if (libre) cuaderno.id else nuevoId(), nombre = limpiar(cuaderno.nombre.ifBlank { "Sin nombre" }),
@@ -1082,12 +1086,20 @@ class AlmacenNotas(
                 traidos += nuevo
                 for (p in copia.paginas.values.sortedWith(compareBy({ it.orden }, { it.id }))) {
                     if (!libre && p.borradoEn != null) continue
-                    val id = if (libre) p.id else nuevoId()
+                    val id = if (libre) p.id else nuevosIds.getValue(p.id)
                     var version = 0
+                    var enlaces = emptyList<Referencia>()
                     if (p.versionContenido > 0) {
                         val datos = contenido(p)
                         val listos = try {
-                            if (datos == null || libre) datos?.also { Formato.leerPagina(it) } else Formato.conOtroId(datos, id, nuevo.id)
+                            datos?.let {
+                                val pagina = Formato.leerPagina(it)
+                                val referencias = pagina.objetos.mapNotNull { o -> o.referencia }
+                                enlaces = referencias.map { r ->
+                                    nuevosIds[r.enlace.destino]?.let { otro -> r.copy(enlace = r.enlace.copy(destino = otro)) } ?: r
+                                }
+                                if (libre && enlaces == referencias) it else Formato.conOtroId(it, id, nuevo.id, nuevosIds)
+                            }
                         } catch (_: ArchivoDanado) {
                             null
                         }
@@ -1102,6 +1114,7 @@ class AlmacenNotas(
                     paginas += p.copy(
                         id = id, cuadernoId = nuevo.id, versionContenido = version, version = if (libre) p.version else 1, actualizadoEn = momento,
                         objetos = if (version == 0) 0 else p.objetos, imagenes = if (version == 0) emptyList() else p.imagenes,
+                        enlaces = enlaces,
                     )
                 }
             }

@@ -8,7 +8,7 @@ import io.github.jgarro123.lasnotas.almacen.PaginaGuardada
 import io.github.jgarro123.lasnotas.almacen.Papel
 
 /** Lo que se despliega bajo la barra. Solo hay uno abierto a la vez. */
-enum class Panel { PINCEL, BORRADOR, COLOR, GROSOR, FONDO, AMPLIAR, PAGINAS, NUBE, MENU }
+enum class Panel { PINCEL, BORRADOR, ENLACE, COLOR, GROSOR, FONDO, AMPLIAR, PAGINAS, NUBE, MENU }
 
 /** Dónde estamos: el cuaderno y la página [i] de [paginas], o la hoja en blanco que va después de la última. */
 class Lugar(val cuaderno: Cuaderno, val paginas: List<PaginaGuardada>, val i: Int) {
@@ -62,7 +62,11 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
     }
 
     fun tocar(util: Util, ancla: Int) {
-        if (util == Util.BORRADOR && pagina.herramienta == Herramienta.BORRADOR) alternar(Panel.BORRADOR, ancla) else usar(util, ancla, "la barra")
+        when {
+            util == Util.BORRADOR && pagina.herramienta == Herramienta.BORRADOR -> alternar(Panel.BORRADOR, ancla)
+            util == Util.ENLACE && pagina.herramienta == Herramienta.ENLACE -> alternar(Panel.ENLACE, ancla)
+            else -> usar(util, ancla, "la barra")
+        }
     }
 
     // --- Desde la nube: solo se usa, nunca se configura ---
@@ -88,6 +92,7 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
             }
             Util.LAZO -> pagina.herramienta = Herramienta.LAZO
             Util.IMAGEN, Util.TEXTO -> objetos(util)
+            Util.ENLACE -> pagina.herramienta = Herramienta.ENLACE
             Util.INSERTAR_PDF -> pedirPdf()
             Util.HOJA -> return alternar(Panel.FONDO, ancla)
             Util.AMPLIAR -> return alternar(Panel.AMPLIAR, ancla)
@@ -137,6 +142,7 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
     fun estado(util: Util): Boolean? = when (util) {
         Util.BORRADOR -> pagina.herramienta == Herramienta.BORRADOR
         Util.LAZO -> pagina.herramienta == Herramienta.LAZO
+        Util.ENLACE -> pagina.herramienta == Herramienta.ENLACE
         Util.IMAGEN, Util.TEXTO -> pagina.herramienta == Herramienta.OBJETOS && pagina.utilObjetos == util
         Util.ZOOM -> pagina.ajustes.zoomFijo
         Util.DEDO -> pagina.conDedo

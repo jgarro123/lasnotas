@@ -131,6 +131,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         Herramienta.BORRADOR to Borrador(mesa),
         Herramienta.LAZO to Lazo(mesa),
         Herramienta.OBJETOS to Objetos(mesa),
+        Herramienta.ENLACE to PincelEnlace(mesa),
     )
 
     /** La que está tocando la página ahora: puede no ser la elegida, si se usa el botón del lápiz. */
@@ -162,6 +163,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** Se tocó con el dedo un enlace al libro. El lápiz nunca los sigue: escribe encima. */
     var alSeguirEnlace: (Enlace) -> Unit = {}
+    internal var alSeguirZona: (Salto) -> Unit = {}
     private val esquinas = FloatArray(8)
     private val mesaColor = colorMesa(
         resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
@@ -444,7 +446,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         val senal = pagina.senal ?: return
         if (puntero != NINGUNO || width == 0 || sitio.indice < 0 || senal.paginaId != pagina.hoja?.paginaId) return
         detener()
-        sitio.acercar(senal.donde.arriba)
+        val centro = if (senal.centrarX) (senal.donde.izquierda + senal.donde.derecha) / 2 else null
+        sitio.acercar(senal.donde.arriba, centro)
         recienEncuadrada = false
         actualizarMatrices()
         alQuedarQuieto()
@@ -728,8 +731,32 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun elegirEn(x: Float, y: Float, sostenido: Boolean = false) {
         if (pagina.tecleando) return
         val (i, punto) = sitio.hojaEn(x, y) ?: return soltarElegido()
-        val hoja = pagina.cargadas[sitio.tira.hojas[i].id]
-        val tocado = hoja?.objetos?.en(punto.x, punto.y, densidad / sitio.escalaDe(i)) ?: return soltarElegido()
+        val hoja = pagina.cargadas[sitio.tira.hojas[i].id] ?: return soltarElegido()
+        val dp = densidad / sitio.escalaDe(i)
+        val zonas = pagina.conexiones.en(hoja, punto.x, punto.y, dp)
+        val origen = zonas.singleOrNull()?.desde?.objetoId
+        val tocado = origen?.let { id -> hoja.objetos.find { it.id == id } } ?: hoja.objetos.en(punto.x, punto.y, dp)
+        if (!sostenido || origen == null) {
+            if (zonas.isNotEmpty()) {
+                soltarElegido()
+                if (gestos.lapizCerca(SystemClock.uptimeMillis(), CALMA_ENLACE)) return
+                if (zonas.size == 1 && !sostenido) alSeguirZona(zonas.single()) else {
+                    pagina.activar(hoja)
+                    pagina.listaEnlaces = zonas
+                }
+                return
+            }
+        }
+        if (!sostenido && pagina.herramienta == Herramienta.ENLACE && tocado?.contenido !is Enlace) {
+            if (gestos.lapizCerca(SystemClock.uptimeMillis(), CALMA_ENLACE)) return
+            soltarElegido()
+            pagina.activar(hoja)
+            val ajuste = pagina.ajustes.enlace
+            val marco = ZonaEnlace(hoja.zona, punto.x, punto.y, 24f * dp, ajuste).marco()
+            pagina.edicionEnlace = EdicionEnlace(hoja.paginaId, marco, ajuste = ajuste)
+            return
+        }
+        if (tocado == null) return soltarElegido()
         val enlace = tocado.contenido as? Enlace
         if (enlace != null && !sostenido) {
             soltarElegido()

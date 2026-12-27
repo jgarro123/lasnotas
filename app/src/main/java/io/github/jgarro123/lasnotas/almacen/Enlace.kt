@@ -8,6 +8,15 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/** El marco del objeto es la zona de origen. [vuelta] se mide en la hoja de destino. */
+data class EnlaceInterno(
+    val destino: String, val vuelta: Recuadro, val icono: Boolean = false, val grosor: Float = 2f,
+    val iconoVuelta: Boolean = icono,
+) : Contenido
+
+/** Resumen en la ficha de la hoja para encontrar la otra punta sin leer la tinta de todos los cuadernos. */
+data class Referencia(val id: String, val creadoEn: String, val enlace: EnlaceInterno)
+
 /**
  * Una etiqueta con una cita que lleva a su pasaje en MI lector (docs/puente-milector.md). [enlaceId] es el de la
  * entrada en el cuaderno del libro. Guarda su [libroId] para seguir sirviendo si acaba en otro cuaderno.
@@ -123,7 +132,7 @@ internal fun Objeto.conOtraForma(zona: Limites): Objeto? {
 }
 
 /** De abajo arriba. Los cuadritos van por delante de todo: uno tapado por una foto no se vería ni se podría tocar. */
-internal val DE_ABAJO_ARRIBA = compareBy<Objeto>({ (it.contenido as? Enlace)?.esCuadro == true }, { it.orden })
+internal val DE_ABAJO_ARRIBA = compareBy<Objeto>({ it.contenido is EnlaceInterno || (it.contenido as? Enlace)?.esCuadro == true }, { it.orden })
 
 /**
  * A qué altura va la raya de esta etiqueta, o null si no lleva o cae fuera de la hoja. Cruza la hoja entera y sigue
@@ -155,6 +164,21 @@ internal fun piezasDe(enlace: Enlace, marco: Recuadro, letras: Letras, zona: Lim
     val flecha = Etiqueta.FORMA_FLECHA.map { it.puesta(Etiqueta.LADO * s, Etiqueta.ARRIBA * s + 0.25f * s, Etiqueta.FLECHA * s) }
     val renglones = letras.de(texto, anchoTexto).map { it.puesta(Etiqueta.TEXTO * s, Etiqueta.ARRIBA * s) }
     return listOfNotNull(raya) + fondoDe(marco, Etiqueta.ESQUINA * s, Etiqueta.BORDE) + Pieza.Formas(Enlace.TINTA, (flecha + renglones).enSuSitio(marco))
+}
+
+internal const val COLOR_ENLACE = 0xFF048464.toInt()
+
+/** El centro queda transparente para poder enlazar una imagen, una fórmula o una línea de escritura. */
+internal fun marcaEnlace(marco: Recuadro, enlace: EnlaceInterno): List<Pieza> {
+    val lado = if (enlace.icono) min(marco.ancho, marco.alto) else minOf(32f, marco.ancho, marco.alto)
+    val marca = marco.desdeSuEsquina(lado, lado)
+    val flecha = Etiqueta.FORMA_FLECHA.map { it.puesta(lado * 0.25f, lado * 0.25f, lado * 0.5f) }
+    val fondo = cuadroRedondo(lado, lado, lado * 0.24f)
+    return listOfNotNull(
+        if (enlace.icono) null else Pieza.Lineas(COLOR_ENLACE, enlace.grosor, hueco(marco).extremos),
+        Pieza.Formas(COLOR_ENLACE, listOf(fondo).enSuSitio(marca)),
+        Pieza.Formas(Enlace.FONDO, flecha.enSuSitio(marca)),
+    )
 }
 
 private fun piezasDeCuadro(marco: Recuadro): List<Pieza> {

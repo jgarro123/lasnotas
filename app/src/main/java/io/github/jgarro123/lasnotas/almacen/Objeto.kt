@@ -79,6 +79,7 @@ class Objeto(val json: String) {
 
     /** Null si es de un tipo desconocido o está dañado. */
     val contenido: Contenido?
+    val referencia: Referencia?
 
     /** No se mueve, no cambia y no se borra hasta desbloquearlo. */
     val bloqueado: Boolean
@@ -93,9 +94,10 @@ class Objeto(val json: String) {
         contenido = when (datos.optString("tipo")) {
             IMAGEN -> datos.optString("imagen").takeIf(Imagen::esNombre)?.let { Imagen(it, recorte) }
             TEXTO -> leerTexto(datos)
-            ENLACE -> leerEnlace(datos, entero)
+            ENLACE -> if (datos.has("destino")) Formato.leerInterno(datos) else leerEnlace(datos, entero)
             else -> null
         }
+        referencia = if (contenido is EnlaceInterno && entero != null) Referencia(id, datos.optString("creadoEn"), contenido) else null
         marco = when {
             contenido is Imagen && recorte != null -> entero?.let(recorte::parteDe)
             contenido is Enlace && contenido.esCuadro -> leerCuadro(datos)?.let { lado -> entero?.desdeSuEsquina(lado, lado) }
@@ -158,6 +160,7 @@ class Objeto(val json: String) {
                 }
                 is Texto -> put("tipo", TEXTO).put("texto", contenido.texto).put("tamano", centesimas(contenido.tamano))
                     .put("color", Formato.color(contenido.color))
+                is EnlaceInterno -> Formato.escribirInterno(put("tipo", ENLACE), contenido)
                 is Enlace -> {
                     put("tipo", ENLACE).put("enlaceId", contenido.enlaceId).put("libroId", contenido.libroId)
                     // La cita entera va aparte: una versión anterior recorta `texto` al mover la etiqueta, y `cita` ni la toca.

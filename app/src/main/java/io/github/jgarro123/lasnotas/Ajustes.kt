@@ -22,6 +22,14 @@ enum class BotonLapiz(val nombre: String, val herramienta: Herramienta?) {
 /** Lo que hace un toque breve con varios dedos. Hoy solo se enciende o se apaga; se guarda así para poder elegirlo. */
 enum class AccionToque { NADA, DESHACER, REHACER }
 
+/** El tamaño se mide en la hoja. El alcance del dedo se calcula aparte, en pantalla. */
+data class AjusteEnlace(val icono: Boolean = true, val lado: Float = 16f, val grosor: Float = 2f) {
+    companion object {
+        const val MINIMO = 4f
+        const val MAXIMO = 256f
+    }
+}
+
 /** Cómo le gusta escribir al usuario. Se conserva al cerrar la app. */
 data class Ajustes(
     val boton: BotonLapiz = BotonLapiz.BORRADOR,
@@ -41,6 +49,7 @@ data class Ajustes(
     /** La hoja con que empiezan los cuadernos nuevos, o null si es la blanca. */
     val hojaNueva: Papel? = null,
     val favoritos: AjustesFavoritos = AjustesFavoritos(),
+    val enlace: AjusteEnlace = AjusteEnlace(),
 ) {
     fun aTexto(): String = JSONObject()
         .put("boton", boton.name)
@@ -53,6 +62,7 @@ data class Ajustes(
         .put("pantallaEncendida", pantallaEncendida)
         .putOpt("hojaNueva", hojaNueva?.let(Formato::papel))
         .put("favoritos", favoritos.aJson())
+        .put("enlace", JSONObject().put("icono", enlace.icono).put("lado", enlace.lado).put("grosor", enlace.grosor))
         .toString()
 
     companion object {
@@ -75,6 +85,11 @@ data class Ajustes(
                 pantallaEncendida = json.optBoolean("pantallaEncendida", base.pantallaEncendida),
                 hojaNueva = Formato.leerPapel(json, "hojaNueva"),
                 favoritos = AjustesFavoritos.deJson(json.optJSONObject("favoritos")),
+                enlace = json.optJSONObject("enlace")?.let {
+                    AjusteEnlace(it.optBoolean("icono", true),
+                        it.optDouble("lado", 16.0).toFloat().coerceIn(AjusteEnlace.MINIMO, AjusteEnlace.MAXIMO),
+                        it.optDouble("grosor", 2.0).toFloat().coerceIn(1f, 8f))
+                } ?: base.enlace,
             )
         }
 

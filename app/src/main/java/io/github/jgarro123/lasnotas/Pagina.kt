@@ -24,7 +24,7 @@ import kotlin.math.sin
 const val ANCHO_PAGINA = 1000f
 const val ALTO_PAGINA = 1414f
 
-enum class Herramienta { LAPIZ, BORRADOR, LAZO, OBJETOS }
+enum class Herramienta { LAPIZ, BORRADOR, LAZO, OBJETOS, ENLACE }
 
 /** Un trazo terminado y el pincel con que se hizo. El contorno ya calculado hace que borrar sea rápido. */
 class Trazo(
@@ -244,6 +244,9 @@ class Pagina : ViewModel() {
         this.estreno = estreno
         this.tira = tira ?: nueva?.let(Tira::de) ?: Tira("", emptyList())
         cargadas = listOfNotNull(nueva, estreno).associateBy { it.paginaId }
+        cargadas.values.forEach(::vigilarEnlaces)
+        edicionEnlace = null
+        listaEnlaces = null
         abierto = null
         avisarHoja()
         alCambiarHerramienta?.invoke()
@@ -271,6 +274,7 @@ class Pagina : ViewModel() {
     /** Va a una hoja recién leída que ya está en la [tira]. Las demás siguen cargadas, con su «Deshacer». */
     fun llegar(nueva: Hoja<Trazo>) {
         val hoja = cargadas[nueva.paginaId] ?: nueva
+        vigilarEnlaces(hoja)
         cargadas = cargadas + (hoja.paginaId to hoja)
         saltar(hoja)
     }
@@ -284,6 +288,7 @@ class Pagina : ViewModel() {
     }
 
     fun cargar(hoja: Hoja<Trazo>) {
+        vigilarEnlaces(hoja)
         cargadas = cargadas + (hoja.paginaId to hoja)
         alCambiarTira?.invoke()
     }
@@ -318,6 +323,7 @@ class Pagina : ViewModel() {
     fun ponerTira(nueva: Tira, estreno: Hoja<Trazo>) {
         tira = nueva
         this.estreno = estreno
+        vigilarEnlaces(estreno)
         if (estreno.paginaId !in cargadas) cargadas = cargadas + (estreno.paginaId to estreno)
         alCambiarTira?.invoke()
     }
@@ -389,14 +395,27 @@ class Pagina : ViewModel() {
     var editandoTexto by mutableStateOf(false)
     var nuevoTexto by mutableStateOf(false)
 
+    internal var edicionEnlace by mutableStateOf<EdicionEnlace?>(null)
+    internal var listaEnlaces by mutableStateOf<List<Salto>?>(null)
+    internal var conexiones by mutableStateOf(Conexiones())
+
+    private fun vigilarEnlaces(hoja: Hoja<Trazo>) {
+        hoja.alCambiarEnlaces = { origen ->
+            if (cargadas[origen.paginaId] === origen) {
+                conexiones = conexiones.cambiar(origen.paginaId, origen.objetos.mapNotNull { it.referencia })
+                alCambiar?.invoke(null) // también las vueltas que se ven en otra hoja
+            }
+        }
+    }
+
     /** Hay un texto a medio teclear: cambiar de hoja ahora lo perdería. */
-    val tecleando get() = hoja != null && (nuevoTexto || editandoTexto && elegido?.contenido is Texto)
+    val tecleando get() = hoja != null && (nuevoTexto || edicionEnlace != null || editandoTexto && elegido?.contenido is Texto)
 
     /** Qué parte de la hoja se ve, para poner ahí lo nuevo. Lo mantiene al día el lienzo. */
     var zonaVisible: Limites? = null
 
     /** Algo que hay que encontrar de un vistazo, y en qué hoja. Se apaga solo. */
-    class Senal(val paginaId: String, val donde: Limites)
+    class Senal(val paginaId: String, val donde: Limites, val centrarX: Boolean = false)
 
     var senal: Senal? = null
         private set
@@ -404,8 +423,8 @@ class Pagina : ViewModel() {
     /** El lienzo se suscribe aquí para llevar la hoja hasta la [senal]. */
     var alSenalar: (() -> Unit)? = null
 
-    fun senalar(donde: Limites) {
-        senal = Senal(hoja?.paginaId ?: return, donde)
+    fun senalar(donde: Limites, centrarX: Boolean = false) {
+        senal = Senal(hoja?.paginaId ?: return, donde, centrarX)
         alSenalar?.invoke()
     }
 
@@ -415,6 +434,11 @@ class Pagina : ViewModel() {
 
     fun agregarObjeto(nuevo: Objeto) = cambiar { agregarObjeto(nuevo) }
     fun cambiarObjeto(viejo: Objeto, nuevo: Objeto) = cambiar { cambiarObjeto(viejo, nuevo) }
+    internal fun moverVuelta(en: Hoja<Trazo>, salto: Salto, nuevo: Recuadro): Boolean {
+        val original = salto.origenEn(en.objetos) ?: return false
+        cambiar(en) { cambiarObjeto(original, original.con(contenido = salto.enlace.copy(vuelta = nuevo))) }
+        return true
+    }
     fun traerAlFrente(objeto: Objeto) = cambiar { traerAlFrente(objeto) }
     fun enviarAtras(objeto: Objeto) = cambiar { enviarAtras(objeto) }
     fun borrarObjeto(objeto: Objeto) = cambiar { borrarObjeto(objeto) }

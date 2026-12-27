@@ -34,6 +34,14 @@ class ColocacionTest {
         assertTrue("$texto: $esperado y $real", abs(esperado.first - real.first) < 0.05 && abs(esperado.second - real.second) < 0.05)
     }
 
+    @Test fun volverAUnEnlaceConElZoomFijoMuestraTambienElMargenLateral() {
+        val s = en("ampliada")
+        s.aumento = 3f
+        s.acercar(200f, 1700f)
+        assertEquals(3f, s.aumento)
+        assertEquals(800f, s.origenX + s.escala * 1700f, 0.01f)
+    }
+
     @Test fun acercarDejaEsaAlturaALaVistaConSitioDebajo() {
         val s = en("ampliada")
         s.mover(0f, 0f, 0f, 0f, 3f)

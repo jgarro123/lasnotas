@@ -15,6 +15,7 @@ import io.github.jgarro123.lasnotas.almacen.COLOR_HUECO
 import io.github.jgarro123.lasnotas.almacen.Cuadrito
 import io.github.jgarro123.lasnotas.almacen.DE_ABAJO_ARRIBA
 import io.github.jgarro123.lasnotas.almacen.Enlace
+import io.github.jgarro123.lasnotas.almacen.EnlaceInterno
 import io.github.jgarro123.lasnotas.almacen.Etiqueta
 import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.ImagenRechazada
@@ -317,8 +318,9 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
     fun dibujar(lienzo: Canvas, cambiados: Map<String, Objeto>) {
         if (pagina.revision != revisada) revisar()
         val objetos = hoja?.objetos.orEmpty()
-        if (objetos.isEmpty()) return
-        for (objeto in objetos.sortedWith(DE_ABAJO_ARRIBA)) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
+        if (objetos.isNotEmpty()) for (objeto in objetos.sortedWith(DE_ABAJO_ARRIBA)) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
+        val id = hoja?.paginaId ?: return
+        for (vuelta in pagina.conexiones.vueltas(id)) marca.dibujar(lienzo, vuelta.marco, vuelta.icono, vuelta.enlace.grosor)
     }
 
     private fun parteDe(recorte: Recorte, mapa: Bitmap): Rect {
@@ -327,8 +329,11 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         return parte
     }
 
+    private val marca by lazy { MarcaEnlace() }
+
     fun dibujar(lienzo: Canvas, objeto: Objeto) {
         val marco = objeto.marco ?: return
+        (objeto.contenido as? EnlaceInterno)?.let { return marca.dibujar(lienzo, marco, it.icono, it.grosor) }
         val enlace = objeto.contenido as? Enlace
         if (enlace != null) hoja?.zona?.let { h ->
             alturaDeRaya(enlace, marco, h)?.let { y -> lienzo.drawLine(h.izquierda, y, h.derecha, y, rayaEnlace) }

@@ -82,6 +82,7 @@ fun PanelBarra(mando: Mando) {
                 when (panel) {
                     Panel.PINCEL -> PanelPincel(mando)
                     Panel.BORRADOR -> PanelBorrador(pagina)
+                    Panel.ENLACE -> PanelEnlace(pagina)
                     Panel.COLOR -> PanelColor(mando)
                     Panel.GROSOR -> {
                         Titulo("Grosor")
@@ -427,6 +428,9 @@ private fun PanelMenu(mando: Mando) {
         accion()
     }
     mando.lugar()?.let { Fila(it.texto) { pagina.abrir(Panel.PAGINAS, pagina.ancla) } }
+    Fila("Enlazar páginas", alTocar = luego { pagina.herramienta = Herramienta.ENLACE })
+    Fila("Enlaces de esta página", alTocar = luego { pagina.hoja?.let { pagina.listaEnlaces = pagina.conexiones.de(it) } })
+    if (mando.libreta.puedeVolverAlEnlace) Fila("Volver a los cuadernos", alTocar = luego { mando.libreta.cerrarCuaderno(pagina) })
     // La barra es larga y su botón puede quedar fuera de la vista: aquí se encuentra leyendo.
     Fila("Fondo de la página: líneas, cuadrícula…") { pagina.abrir(Panel.FONDO, pagina.ancla) }
     Fila("Ampliar la página") { pagina.abrir(Panel.AMPLIAR, pagina.ancla) }

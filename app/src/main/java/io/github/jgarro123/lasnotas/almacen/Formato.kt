@@ -1,5 +1,6 @@
 package io.github.jgarro123.lasnotas.almacen
 
+import io.github.jgarro123.lasnotas.Recuadro
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -37,6 +38,9 @@ object Formato {
                 .putOpt("fondo", it.fondo?.let(::fondo))
                 .putOpt("papel", it.papel?.let(::papel))
                 .apply { if (it.objetos > 0) put("objetos", it.objetos) }
+                .apply { if (it.enlaces.isNotEmpty()) put("enlaces", lista(it.enlaces) { r ->
+                    escribirInterno(JSONObject().put("id", r.id).put("creadoEn", r.creadoEn), r.enlace)
+                }) }
                 .apply { if (it.imagenes.isNotEmpty()) put("imagenes", lista(it.imagenes) { nombre -> nombre }) }
                 .putOpt("margen", margen(it.margen))
         })
@@ -66,6 +70,7 @@ object Formato {
                         it.getInt("versionContenido"), it.getString("creadoEn"),
                         it.getString("actualizadoEn"), it.getInt("version"), it.texto("borradoEn"), papel = leerPapel(it),
                         objetos = it.optInt("objetos"), imagenes = leerImagenes(it), margen = leerMargen(it),
+                        enlaces = leerReferencias(it),
                     )
                     val fondo = leerFondo(it)
                     if (fondo == null) conTamano(ficha, it) else ficha.copy(ancho = medida(it, "ancho"), alto = medida(it, "alto"), fondo = fondo)
@@ -131,9 +136,16 @@ object Formato {
      * La misma página con otro id y en otro cuaderno. Se cambia sobre el JSON: lo que esta versión no entienda se
      * conserva. Deja de ser una importada sin tocar, porque ya no es la del paquete.
      */
-    fun conOtroId(datos: ByteArray, paginaId: String, cuadernoId: String): ByteArray {
-        leerPagina(datos) // si está dañada o es más nueva, mejor saberlo ahora
+    internal fun conOtroId(datos: ByteArray, paginaId: String, cuadernoId: String, nuevosIds: Map<String, String>): ByteArray {
         val json = JSONObject(String(descomprimir(datos)))
+        json.optJSONArray("objetos")?.let { lista ->
+            for (i in 0 until lista.length()) {
+                val objeto = lista.optJSONObject(i) ?: continue
+                if (objeto.optString("tipo") != "enlace") continue
+                val enlace = leerInterno(objeto) ?: continue
+                nuevosIds[enlace.destino]?.let { objeto.put("destino", it) }
+            }
+        }
         json.remove("importada")
         return comprimir(json.put("paginaId", identificador(paginaId)).put("cuadernoId", identificador(cuadernoId)).toString().toByteArray())
     }
@@ -241,6 +253,34 @@ object Formato {
         .apply { if (p.colorHoja != Papel.BLANCO) put("colorHoja", color(p.colorHoja)) }
 
     internal fun objetos(objetos: List<Objeto>) = lista(objetos) { JSONObject(it.json) }
+
+    internal fun escribirInterno(json: JSONObject, enlace: EnlaceInterno): JSONObject = with(enlace.vuelta) {
+        json.put("icono", enlace.icono).put("iconoVuelta", enlace.iconoVuelta).put("grosor", decimal(enlace.grosor))
+            .put("destino", enlace.destino).put("vuelta", JSONObject()
+            .put("x", decimal(centroX)).put("y", decimal(centroY)).put("ancho", decimal(ancho)).put("alto", decimal(alto)))
+    }
+
+    /** Una zona dañada o un destino desconocido nunca se interpretan como una petición al lector. */
+    internal fun leerInterno(j: JSONObject): EnlaceInterno? {
+        if (j.has("libroId") || j.has("enlaceId")) return null
+        val destino = (j.opt("destino") as? String)?.takeIf(::esIdentificador) ?: return null
+        val v = j.optJSONObject("vuelta") ?: return null
+        fun numero(clave: String) = v.optDouble(clave).toFloat()
+        val marco = Recuadro(numero("x"), numero("y"), numero("ancho"), numero("alto"))
+        if (!marco.centroX.isFinite() || !marco.centroY.isFinite() || !sirveDeLado(marco.ancho) || !sirveDeLado(marco.alto)) return null
+        val icono = j.optBoolean("icono", false)
+        return EnlaceInterno(destino, marco, icono, j.optDouble("grosor", 2.0).toFloat().coerceIn(1f, 8f),
+            j.optBoolean("iconoVuelta", icono))
+    }
+
+    private fun leerReferencias(j: JSONObject): List<Referencia> {
+        val lista = j.optJSONArray("enlaces") ?: return emptyList()
+        return (0 until lista.length()).mapNotNull { i ->
+            val r = lista.optJSONObject(i) ?: return@mapNotNull null
+            val id = r.optString("id").takeIf(::esIdentificador) ?: return@mapNotNull null
+            leerInterno(r)?.let { Referencia(id, r.optString("creadoEn"), it) }
+        }
+    }
 
     /** Nunca falla: un objeto que no se entienda no puede impedir leer los trazos. */
     internal fun leerObjetos(j: JSONObject): List<Objeto> {

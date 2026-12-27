@@ -84,6 +84,11 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     /** El cuaderno que abrió MI lector: desde él, «atrás» vuelve al libro. */
     private var desdeLector by mutableStateOf<String?>(null)
+    private val rutaEnlaces = RutaEnlaces()
+    val puedeVolverAlEnlace get() = rutaEnlaces.ultimo != null
+
+    fun volverDesde(paginaId: String): String? = rutaEnlaces.ultimo?.takeIf { it.hasta.paginaId == paginaId }
+        ?.let { biblioteca?.nombrePagina(it.desde.paginaId) }
     private var pedido: Pedido? = null
 
     /** Cambia con cada petición: lo que se sabe del origen puede ser nuevo. */
@@ -218,6 +223,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         atendidas++
         // Si ya está abierta se queda como está, en la misma página y con su «Deshacer».
         if (cuadernoAbierto(p.pagina) == id && enlace == null) {
+            rutaEnlaces.cerrar()
             desdeLector = id
             return
         }
@@ -225,6 +231,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             enDisco({ it.abrirConEnlace(p.peticion, p.crear, p.restaurar) }) { resultado ->
                 when (resultado) {
                     is NotaPedida.Lista -> {
+                        rutaEnlaces.cerrar()
                         desdeLector = id
                         if (enlace == null) abrir(p.pagina) { dondeSeDejo(it.biblioteca, id) ?: resultado.paginaId }
                         else llevarAlEnlace(p, resultado.paginaId, enlace)
@@ -284,10 +291,79 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     fun origenDe(cuadernoId: String): Origen = origenes.de(cuadernoId)
 
-    /** El gesto de atrás: al libro si la hoja se abrió desde allí; si no, a los cuadernos. */
+    /** Primero se desanda lo recorrido dentro de Las notas. */
     fun salir(pagina: Pagina) {
+        if (puedeVolverAlEnlace) return volverAlEnlace(pagina)
         val abierto = cuadernoAbierto(pagina)
         if (abierto != null && abierto == desdeLector) volverAlLibro(pagina) else cerrarCuaderno(pagina)
+    }
+
+    internal fun seguirZona(salto: Salto, pagina: Pagina) {
+        irAlExtremo(salto.hasta, pagina) { rutaEnlaces.llegar(salto) }
+    }
+
+    internal fun moverVuelta(salto: Salto, pagina: Pagina, nuevo: Recuadro) {
+        val error = "El enlace cambió o está bloqueado. No se pudo mover."
+        val id = salto.hasta.paginaId
+        val origen = pagina.cargadas[id]
+        if (origen != null) {
+            if (!pagina.moverVuelta(origen, salto, nuevo)) aviso = error
+            return
+        }
+        enDisco({ it.moverVuelta(salto, nuevo) }) { referencias ->
+            if (referencias == null) aviso = error
+            else if (pagina.hoja?.paginaId == salto.desde.paginaId) {
+                pagina.conexiones = pagina.conexiones.cambiar(id, referencias)
+                pagina.alCambiar?.invoke(null)
+            }
+        }
+    }
+
+    fun volverAlEnlace(pagina: Pagina) {
+        val anterior = rutaEnlaces.ultimo ?: return
+        if (biblioteca?.disponible(anterior.desde.paginaId) == null) {
+            rutaEnlaces.volver()
+            aviso = "La página de origen ya no está disponible."
+            return
+        }
+        irAlExtremo(anterior.desde, pagina) { rutaEnlaces.volver() }
+    }
+
+    /** Antes de cambiar de cuaderno se guarda igual que al cerrarlo. Dentro del mismo se conserva el historial. */
+    private fun irAlExtremo(fin: Extremo, pagina: Pagina, alLlegar: () -> Unit) {
+        val id = fin.paginaId
+        val destino = biblioteca?.disponible(id)
+        if (destino == null) {
+            aviso = if (biblioteca?.paginas?.containsKey(id) == true) "El destino está en la papelera. Restáuralo para abrir el enlace."
+                else "Esta página ya no está disponible. Mantén pulsado el enlace para cambiar el destino."
+            return
+        }
+        fun terminar() {
+            val hoja = pagina.hoja ?: return
+            if (hoja.paginaId != id) return
+            pagina.cerrarPanel()
+            pagina.objetoElegido = null
+            pagina.herramienta = Herramienta.LAPIZ
+            alLlegar()
+            fin.marcoEn(hoja)?.let { pagina.senalar(it.limites(), centrarX = true) }
+        }
+        dejar(pagina) {
+            if (cuadernoAbierto(pagina) != destino.cuadernoId) {
+                abrir(pagina, ::terminar) { id }
+            } else {
+                fun mostrar(hoja: Hoja<Trazo>) = pagina.alLevantar {
+                    if (pagina.tira.indiceDe(id) >= 0) {
+                        pagina.llegar(hoja)
+                        terminar()
+                    }
+                }
+                val lista = pagina.cargadas[id]
+                if (lista != null) mostrar(lista) else enDisco({ leerHoja(it, id) }) { (hoja, omitidos) ->
+                    mostrar(hoja)
+                    if (omitidos > 0) avisarSinDibujar(id, omitidos)
+                }
+            }
+        }
     }
 
     /** Guarda, cierra la hoja y lleva a su sitio del libro. */
@@ -422,6 +498,8 @@ class Libreta(app: Application) : AndroidViewModel(app) {
     fun cerrarCuaderno(pagina: Pagina) = dejar(pagina) { cerrar(pagina) }
 
     private fun cerrar(pagina: Pagina) {
+        rutaEnlaces.cerrar()
+        pagina.conexiones = Conexiones()
         desdeLector = null
         tamanos.olvidar()
         pagina.mostrar(null)
@@ -493,6 +571,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
             if (this.biblioteca?.paginas?.containsKey(vista) == true) vistas.edit().putString(pagina.tira.cuadernoId, vista).apply()
         }
         val estreno = hojaDeEstreno(biblioteca, cuadernoId)
+        pagina.conexiones = Conexiones(biblioteca)
         pagina.mostrar(hoja, tiraDe(biblioteca, cuadernoId, estreno), estreno)
         if (sinDibujar > 0) avisarSinDibujar(hoja.paginaId, sinDibujar)
         luego()
@@ -604,6 +683,7 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         val cuadernoId = cuadernoAbierto(pagina) ?: return
         val activa = pagina.hoja ?: return
         var estreno = pagina.estreno ?: return
+        pagina.conexiones = pagina.conexiones.actualizar(biblioteca)
         for (hoja in pagina.cargadas.values) biblioteca.paginas[hoja.paginaId]?.let {
             hoja.papel = biblioteca.papelDe(it)
             hoja.margen = tamanos.margenDe(it) // sin volver a leerla: conserva lo no guardado y su «Deshacer»

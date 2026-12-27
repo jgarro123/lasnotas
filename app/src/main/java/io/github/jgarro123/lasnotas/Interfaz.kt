@@ -81,6 +81,8 @@ fun Barra(mando: Mando) {
     if (pagina.hoja != null) {
         Avisos(libreta)
         DialogosObjetos(pagina, libreta)
+        pagina.edicionEnlace?.let { DialogoEnlace(mando, it) }
+        pagina.listaEnlaces?.let { ListaEnlaces(mando, it) }
     }
     mando.configurandoHoja?.let { DialogoTipoHoja(it, pagina, libreta) { mando.configurandoHoja = null } }
     // El selector de fotos de Android entrega solo la elegida: no hace falta ningún permiso.
@@ -103,7 +105,9 @@ fun Barra(mando: Mando) {
             BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(insetsBarra.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                 val corta = maxWidth < BARRA_CORTA
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BotonIcono(Iconos.Atras, "Volver a los cuadernos") { libreta.cerrarCuaderno(pagina) }
+                    if (libreta.puedeVolverAlEnlace) {
+                        BotonIcono(Iconos.Atras, "Volver al enlace") { libreta.volverAlEnlace(pagina) }
+                    } else BotonIcono(Iconos.Atras, "Volver a los cuadernos") { libreta.cerrarCuaderno(pagina) }
                     BotonIcono(Iconos.Deshacer, "Deshacer", pagina.puedeDeshacer) { pagina.deshacer() }
                     BotonIcono(Iconos.Rehacer, "Rehacer", pagina.puedeRehacer) { pagina.rehacer() }
                     Separador()
@@ -153,7 +157,7 @@ private fun Herramientas(mando: Mando) {
     }
     Util.entries.forEachIndexed { i, util ->
         if (i > 0 && Util.entries[i - 1].grupo != util.grupo) Separador()
-        val estado = if (util == Util.BORRADOR && mando.estado(util) == true) CONFIGURAR else null
+        val estado = if ((util == Util.BORRADOR || util == Util.ENLACE) && mando.estado(util) == true) CONFIGURAR else null
         BotonUtil(mando, util, estado = estado) { mando.tocar(util, it) }
     }
 }
@@ -196,13 +200,21 @@ fun AvisosHoja(mando: Mando) {
     val sinGuardar = pagina.conError // puede ser otra que no sea la activa
     val error = sinGuardar?.error?.value
     val enlazado = mando.lugar()?.cuaderno?.id?.takeIf { esEnlazado(it) && !pagina.pantallaCompleta }
-    if (error == null && enlazado == null) return
+    val volver = libreta.volverDesde(hoja.paginaId)
+    if (error == null && enlazado == null && volver == null) return
     // La barra ya aparta la de estado. En pantalla completa le toca a esto, y se deja libre el botón de salir.
     val bordes = if (pagina.pantallaCompleta) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal
     Column(
         Modifier.windowInsetsPadding(insetsBarra.only(bordes)).padding(horizontal = if (pagina.pantallaCompleta) BOTON + 8.dp else 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (volver != null) {
+            Surface(Modifier.padding(4.dp), shape = MaterialTheme.shapes.extraLarge, shadowElevation = 3.dp) {
+                TextButton({ libreta.volverAlEnlace(pagina) }) {
+                    Text("Volver a $volver", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+        }
         if (enlazado != null) FranjaLector(remember(hoja, enlazado, libreta.atendidas) { libreta.origenDe(enlazado) }) { libreta.volverAlLibro(pagina) }
         if (sinGuardar != null) {
             Surface(Modifier.padding(8.dp), MaterialTheme.shapes.large, shadowElevation = 4.dp) {

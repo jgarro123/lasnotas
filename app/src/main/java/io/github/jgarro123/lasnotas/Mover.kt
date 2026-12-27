@@ -103,7 +103,7 @@ internal fun Biblioteca.cuadernosPara(cuadernoId: String): List<Pair<String, Str
     .map { it.id to if (it.carpetaId == null) it.nombre else "${camino(it.carpetaId)} › ${it.nombre}" }
     .sortedBy { it.second.lowercase() }
 
-private fun Biblioteca.camino(carpetaId: String?) = ruta(carpetaId).reversed().joinToString(" › ", transform = Carpeta::nombre)
+internal fun Biblioteca.camino(carpetaId: String?) = ruta(carpetaId).reversed().joinToString(" › ", transform = Carpeta::nombre)
 
 internal fun Biblioteca.loQueSeLleva(ids: Set<String>) = if (ids.size == 1) "«${nombreDe(ids.first())}»" else "${ids.size} elementos"
 

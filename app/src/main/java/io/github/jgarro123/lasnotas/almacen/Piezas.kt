@@ -69,6 +69,7 @@ fun piezasDe(pagina: ContenidoPagina, letras: Letras = LetrasSimples): List<Piez
             is Imagen -> add(Pieza.Foto(contenido, marco))
             is Texto -> add(Pieza.Formas(contenido.color, letras.de(contenido, marco.ancho).enSuSitio(marco)))
             is Enlace -> addAll(piezasDe(contenido, marco, letras, pagina.zona))
+            is EnlaceInterno -> addAll(marcaEnlace(marco, contenido))
             null -> add(hueco(marco))
         }
     }

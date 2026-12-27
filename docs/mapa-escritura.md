@@ -79,7 +79,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 | **Tipo de hoja** | Blanca, líneas, cuadrícula o puntos; separación, grosor, opacidad y color de las guías, y color de la hoja | Medio | 1 |
 | **Imagen o foto** | Desde la galería o la cámara; se mueve, se recorta y se escribe encima | Grande | 2 |
 | Cuadro de texto | Texto con teclado, tamaño y color | Grande | 2 |
-| Enlace | A una web, a otra página o, en el futuro, a un libro de MI lector | Medio | 3 |
+| Enlace | Entre zonas de dos páginas, en ambos sentidos, o a una cita de MI lector | Medio | Hecho |
 | Mis recortes | Guarda dibujos o firmas para volver a usarlos | Medio, después del lazo | 3 |
 | Notas adhesivas | Un papelito de color encima de la hoja | Medio | 3 |
 | Tabla | Casillas que se ajustan | Grande | — |
@@ -87,7 +87,7 @@ A cambio, no se ve la figura hasta levantar. Para mostrarla antes haría falta, 
 
 **Estado:** el tipo de hoja, las imágenes desde la galería y los cuadros de texto están construidos y falta probarlos en la tablet. Faltan la cámara y el recorte de fotos.
 
-**Enlaces y recortes.** Los enlaces a un pasaje de MI lector ya son un objeto de la página ([cómo](puente-milector.md#enlaces-al-libro)); hacia una web u otra página, no. Los recortes no están construidos: uno sería un grupo de trazos y objetos guardado aparte. Para ambos hace falta que el lazo seleccione también objetos. El formato está en [almacenamiento-y-drive.md](almacenamiento-y-drive.md#lo-que-puede-venir).
+**Enlaces y recortes.** El [pincel de enlaces](enlaces-entre-notas.md) conecta páginas con iconos o zonas sin modificar la tinta. Las [citas de MI lector](puente-milector.md#enlaces-al-libro) conservan su propio destino. Quedan pendientes los enlaces web y los recortes de grupos de trazos y objetos.
 
 ## 4. Gestos, lápiz y comodidad
 

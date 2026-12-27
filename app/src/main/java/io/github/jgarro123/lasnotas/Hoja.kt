@@ -82,6 +82,7 @@ class Hoja<T : Guardable>(
 
     /** Imágenes y textos. Para dibujarlos hay que ordenarlos por [Objeto.orden]. */
     val objetos: List<Objeto> get() = historialObjetos.elementos
+    internal var alCambiarEnlaces: ((Hoja<T>) -> Unit)? = null
     /** Cuántas veces se encargó guardar algo. Con 0 está como en el disco. */
     var cambios = 0
         private set
@@ -223,6 +224,7 @@ class Hoja<T : Guardable>(
         cambios++
         val salen = cambio.salieron.map { it.id } - cambio.entraron.mapTo(HashSet()) { it.id }
         sesion.cambiar(salen, cambio.entraron, despuesDe?.sesion) { emptyList() }
+        if (cambio.entraron.any { it.referencia != null } || cambio.salieron.any { it.referencia != null }) alCambiarEnlaces?.invoke(this)
     }
 
     private fun guardar(cambio: Cambio<T>?, despuesDe: Hoja<T>? = null) {

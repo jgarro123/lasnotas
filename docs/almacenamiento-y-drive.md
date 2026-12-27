@@ -24,7 +24,7 @@ Carpeta ─┬─ Carpeta…
 - **Papelera:** borrar una carpeta solo la marca a ella; su contenido se oculta y vuelve con ella. Si al restaurar algo su carpeta sigue en la papelera, va a la raíz. **Todavía no existe «vaciar papelera».**
 - **Fondo:** una página puede apoyarse en una página de un PDF importado ([§11](#11-pdf-importados)). El tamaño va con cada página: el lado corto mide 1000 y puede ser horizontal.
 - **Tipo de hoja:** blanca, líneas, cuadrícula o puntos. Lo tiene el cuaderno, y una página puede llevar otro ([§12](#12-tipo-de-hoja)).
-- **Objeto:** una imagen o un cuadro de texto dentro de la página ([§13](#13-objetos-imágenes-y-texto)).
+- Un **objeto** puede ser una imagen, un cuadro de texto, una cita de MI lector o un [enlace entre zonas de dos páginas](enlaces-entre-notas.md#qué-se-guarda).
 - **Trazo:** `orden` decide cuál queda encima. Al deshacer un borrado, el trazo vuelve a su lugar exacto.
 
 ## 3. Formato en disco
@@ -483,7 +483,7 @@ El contenido debe leerse con `AlmacenNotas.leerPagina`, que da el tipo de hoja v
 
 Cada objeto conserva lo que no se entiende, así que añadir un tipo o un campo no pierde nada. El número solo sube si una versión anterior mostraría algo engañoso:
 
-- **Otros enlaces.** Ya existe `"tipo": "enlace"` hacia un pasaje de MI lector ([puente-milector.md](puente-milector.md#enlaces-al-libro)). Uno a una web o a otra página llevaría `destino` en vez de `enlaceId` y `libroId`; hoy se conservaría como desconocido.
+- **Otros enlaces.** Los [enlaces internos](enlaces-entre-notas.md#qué-se-guarda) llevan `destino` y `vuelta`. Los [pasajes de MI lector](puente-milector.md#enlaces-al-libro) llevan `enlaceId` y `libroId`. Si se añaden enlaces web, necesitarán una forma de distinguirlos de los identificadores de página.
 - **Mis recortes:** un archivo aparte con trazos y objetos en este mismo formato. Usar uno los copia con otro `id`.
 
 ## Fuentes
