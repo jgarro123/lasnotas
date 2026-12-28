@@ -16,8 +16,10 @@ import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.OverScroller
+import androidx.core.view.WindowInsetsCompat
 import androidx.ink.authoring.ExperimentalLatencyDataApi
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
@@ -174,6 +176,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     private val densidad = resources.displayMetrics.density
     private val gestos = Gestos(densidad, Movimiento())
+    private val bordeLapiz = BordeLapiz(BordeEnVista(this), pagina.atrasDelLapiz)
     private val cursor = CursorLapiz(context)
 
     private val papelVacio = Paint()
@@ -238,6 +241,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     override fun onDetachedFromWindow() {
+        bordeLapiz.reiniciar()
         pagina.alCambiar = null
         pagina.alCambiarHerramienta = null
         pagina.alDejarHoja = null
@@ -256,8 +260,20 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         super.onDetachedFromWindow()
     }
 
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val zonas = WindowInsetsCompat.toWindowInsetsCompat(insets, this)
+        bordeLapiz.ajustar(zonas.getInsets(WindowInsetsCompat.Type.systemGestures()).left)
+        return super.onApplyWindowInsets(insets)
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) bordeLapiz.reiniciar()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        bordeLapiz.reiniciar()
         if (w == 0 || h == 0) return
         if (w != oldw) {
             encuadrar()
@@ -561,6 +577,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (puntero != NINGUNO) {
             if (escribeElLapiz) return
             cancelarTrazo(evento)
+        }
+        if (evento.actionMasked == MotionEvent.ACTION_DOWN || esLapiz) {
+            bordeLapiz.bajar(esLapiz, evento.getX(i), evento.getY(i))
         }
         val deslizaba = !deslizador.isFinished
         detener()
@@ -926,6 +945,9 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         // Android avisa así cuando decide que el contacto era la palma de la mano.
         val eraPalma = evento.flags and MotionEvent.FLAG_CANCELED != 0
         val i = evento.actionIndex
+        if (evento.actionMasked == MotionEvent.ACTION_UP || evento.getPointerId(i) == puntero) {
+            bordeLapiz.levantar(cancelado = eraPalma, tiempo = evento.eventTime)
+        }
         if (evento.getPointerId(i) != puntero) {
             if (evento.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER) gestos.levantar(evento.getPointerId(i), evento.eventTime, eraPalma)
             return
@@ -957,6 +979,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     }
 
     private fun cancelar(evento: MotionEvent?) {
+        if (evento == null) bordeLapiz.reiniciar()
+        else if (evento.actionMasked == MotionEvent.ACTION_CANCEL) bordeLapiz.levantar(cancelado = true, tiempo = evento.eventTime)
         cancelarTrazo(evento)
         gestos.abandonar(evento?.eventTime ?: SystemClock.uptimeMillis())
         detener()
@@ -1053,11 +1077,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         if (puntero != NINGUNO || pagina.hoja == null) return true
         gestos.lapiz(evento.eventTime)
         if (evento.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
+            bordeLapiz.salir(evento.eventTime)
             filtro.salir(evento.eventTime)
             pulsacion.salir()
             cursor.ocultar()
             return true
         }
+        bordeLapiz.flotar(evento.x, evento.y, evento.eventTime)
         if (pagina.ajustes.segundoBoton == BotonLapiz.DESHACER &&
             pulsacion.flotar(evento.buttonState and SEGUNDO_BOTON != 0, evento.eventTime) && pagina.puedeDeshacer
         ) pagina.deshacer()

@@ -57,6 +57,21 @@ class ReglasLapizTest {
         assertTrue("if (puntaEscribe) return seguirComoLapiz(evento)" in toque)
     }
 
+    @Test fun elBordeSePreparaConLaPuntaYSeLiberaSinIntervenirEnLosPuntosDeTinta() {
+        val flotar = funcion("LienzoView.kt", "onHoverEvent")
+        val filtro = flotar.substringBefore("bordeLapiz.flotar(")
+        assertTrue("TOOL_TYPE_STYLUS" in filtro && "TOOL_TYPE_ERASER" in filtro && filtro != flotar)
+        assertTrue("ACTION_HOVER_EXIT" in filtro && "bordeLapiz.salir(" in filtro)
+        assertTrue("bordeLapiz.bajar(esLapiz," in funcion("LienzoView.kt", "alBajar"))
+        assertFalse("bordeLapiz" in funcion("LienzoView.kt", "alMover"))
+        assertTrue("bordeLapiz.levantar(" in funcion("LienzoView.kt", "alLevantar"))
+        assertTrue("bordeLapiz.levantar(cancelado = true" in funcion("LienzoView.kt", "cancelar"))
+        for (nombre in listOf("onDetachedFromWindow", "onWindowFocusChanged", "onSizeChanged")) {
+            assertTrue(nombre, "bordeLapiz.reiniciar()" in funcion("LienzoView.kt", nombre))
+        }
+        assertTrue("pagina.atrasEnHoja(" in funcion("Interfaz.kt", "Barra"))
+    }
+
     /** Lo que lee `revision` se redibuja con cada trazo. Solo pueden hacerlo paneles que no se ven al escribir. */
     @Test fun laInterfazNoSeRehaceConCadaTrazo() {
         val lectores = carpeta.walk().filter { it.extension == "kt" && "pagina.revision" in it.readText().sinComentarios() }.map { it.name }.toSet()

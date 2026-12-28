@@ -115,6 +115,7 @@ class Pagina : ViewModel() {
 
     val medidor = MedidorLapiz()
     val registro = RegistroLapiz()
+    internal val atrasDelLapiz = AtrasDelLapiz()
 
     /**
      * Cambia con cada modificación. Quien la lee se redibuja con cada trazo: solo sirve para paneles que
@@ -239,6 +240,7 @@ class Pagina : ViewModel() {
 
     /** Abre [nueva] y deja solo esa. Lo demás de la [tira] se carga después. */
     fun mostrar(nueva: Hoja<Trazo>?, tira: Tira? = null, estreno: Hoja<Trazo>? = null) {
+        atrasDelLapiz.olvidar()
         organizando = null
         colocandoCuadrito = null
         vistaCuadrito = null

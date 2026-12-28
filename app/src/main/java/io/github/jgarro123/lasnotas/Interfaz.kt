@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -75,11 +76,9 @@ internal val BARRA_CORTA = 600.dp
 @Composable
 fun Barra(mando: Mando) {
     val (pagina, libreta) = mando.pagina to mando.libreta
-    BackHandler(enabled = pagina.hoja != null) { libreta.salir(pagina) }
-    BackHandler(enabled = pagina.hoja != null && pagina.pantallaCompleta) { pagina.pantallaCompleta = false }
-    BackHandler(enabled = pagina.propuestaEnlace != null && pagina.edicionEnlace == null) { pagina.propuestaEnlace = null }
-    BackHandler(enabled = pagina.colocandoCuadrito != null) { pagina.cancelarCuadrito() }
-    BackHandler(enabled = pagina.hoja != null && pagina.imagenes.esperando) { pagina.imagenes.cancelar() }
+    BackHandler(enabled = pagina.hoja != null) {
+        pagina.atrasEnHoja(SystemClock.uptimeMillis()) { libreta.salir(pagina) }
+    }
     LaunchedEffect(pagina.tecleando) { if (!pagina.tecleando) libreta.atender() }
     if (pagina.hoja != null) {
         pagina.organizando?.let { OrganizarPaginas(it, pagina, libreta) }

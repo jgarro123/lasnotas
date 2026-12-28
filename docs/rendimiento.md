@@ -8,7 +8,7 @@ Dos reglas por encima de todas: **nada añade trabajo mientras el lápiz se muev
 
 | Momento | Qué se hace | Dónde |
 |---|---|---|
-| Flota sobre la hoja | Comparar unos números para saber si se sostiene un botón (`FiltroLapiz`, `PulsacionLapiz`), sin crear objetos. Si el segundo botón deshace, se deshace aquí, una vez por pulsación. Con el borrador, mover su círculo, que es una vista pequeña | `onHoverEvent`, `CursorLapiz` |
+| Flota sobre la hoja | Comprobar los botones sin crear objetos. Si el segundo botón deshace, hacerlo una vez por pulsación. Con el borrador, mover su círculo. Cerca del borde izquierdo, avisar a Android solo cuando cambia la franja reservada | `onHoverEvent`, `CursorLapiz`, `BordeLapiz` |
 | Se apoya | Detener lo que se movía, hacer activa la hoja que hay debajo (solo cuentas), elegir pincel (ya preparado), anotar el toque en un sitio ya reservado (`RegistroLapiz`) y empezar el trazo | `alBajar` |
 | Cada punto | Anotarlo en el medidor, predecir el siguiente y entregarlo a `androidx.ink`. **Nada más** | `alMover` |
 | Se levanta | Cerrar el trazo | `alLevantar`, `soltar` |
@@ -32,6 +32,14 @@ Las marcadas con ✔ las vigila una prueba en el PC.
 9. No se cambia de versión ninguna biblioteca del lápiz sin comparar antes y después en la tablet.
 
 **Una excepción a la regla 1:** si el lápiz dice ser la punta de borrador y no se le cree, se copia cada aviso para que la tinta lo trate como un lápiz ([por qué](borradores.md#que-el-lápiz-no-borre-sin-querer)). Con la punta normal solo se comprueba un sí o no.
+
+## Escribir desde el borde izquierdo
+
+Al detectar la punta o el borrador cerca del borde, el lienzo pide a Android una [exclusión del gesto Atrás](https://developer.android.com/develop/ui/views/touch-and-input/gestures/gesturenav) de hasta 196 dp de alto junto a la punta. La conserva entre el fin de la proximidad y el contacto. Al apartar el lápiz la libera y, si se pierde ese aviso, caduca sola. La franja se reutiliza mientras la punta se mantenga cerca del centro. Durante el trazo no se recalcula.
+
+Si la punta entra desde fuera sin aviso previo, Android puede haber empezado el gesto y cancelar la tinta. Cuando el lienzo recibe ese contacto y su cancelación, descarta un único Atrás durante los 900 ms siguientes. Un contacto nuevo, incluso de dedo, cancela esa espera. La reserva de Android afecta a cualquier contacto dentro de esa franja mientras está activa. El borde derecho sigue libre.
+
+`BordeLapizTest` comprueba los tiempos, los límites y el comportamiento de Atrás. `ReglasLapizTest` vigila el recorrido de los eventos. En la tablet, con navegación por gestos, probar trazos desde la izquierda arriba, en el centro y abajo, tanto acercando la punta primero como entrando directamente. Probar también en pantalla completa y volver con el dedo al apartar la punta.
 
 ## Las hojas seguidas
 
