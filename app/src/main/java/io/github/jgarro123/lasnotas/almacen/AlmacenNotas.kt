@@ -279,6 +279,31 @@ class AlmacenNotas(
     @Synchronized
     fun borrarPagina(id: String) = cambiarPagina(id) { it.copy(borradoEn = it.borradoEn ?: ahora()) }
 
+    /** Una sola escritura de la biblioteca. No se abren ni se vuelven a guardar los archivos de las hojas. */
+    @Synchronized
+    internal fun organizarPaginas(cuadernoId: String, inicial: List<String>, orden: List<String>, quitar: Set<String>) {
+        exigirCuaderno(cuadernoId)
+        val hojas = biblioteca.paginasDe(cuadernoId)
+        require(hojas.map { it.id } == inicial) { "El cuaderno cambió. Vuelve a abrir Organizar páginas." }
+        val ids = orden.toSet()
+        require(ids.size == orden.size && ids.none { it in quitar } && ids + quitar == inicial.toSet()) {
+            "El orden no coincide con las páginas de este cuaderno."
+        }
+        if (orden == inicial) return
+        // Conserva los huecos de las eliminadas para que restaurarlas no desplace las demás.
+        val huecos = hojas.filterNot { it.id in quitar }
+        var anterior = -1
+        val cambios = mutableMapOf<String, PaginaGuardada>()
+        for ((i, id) in orden.withIndex()) {
+            val hoja = pagina(id)
+            val puesto = maxOf(huecos[i].orden, anterior + 1)
+            if (hoja.orden != puesto) cambios[id] = tocar(hoja).copy(orden = puesto)
+            anterior = puesto
+        }
+        for (id in quitar) cambios[id] = tocar(pagina(id)).copy(borradoEn = ahora())
+        guardar(biblioteca.copy(paginas = biblioteca.paginas + cambios))
+    }
+
     @Synchronized
     fun restaurarPagina(id: String) {
         exigirCuaderno(pagina(id).cuadernoId)

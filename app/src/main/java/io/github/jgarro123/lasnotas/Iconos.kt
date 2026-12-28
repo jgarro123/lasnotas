@@ -30,6 +30,7 @@ object Iconos {
     val Hoja = icono("Hoja", "M5 3.5 H19 V20.5 H5 Z M8 7.5 H16 M8 11 H16 M8 14.5 H16 V17.5 H8 Z M12 14.5 V17.5")
     val Ampliar = icono("Ampliar", "M4 4 H12.5 V20 H4 Z M12.5 4 H15 M18 4 H20 V6.5 M20 10 V14 M20 17.5 V20 H18 M15 20 H12.5 M15 12 H17.8")
     val NuevaPagina = icono("NuevaPagina", "M14 3.5 H6 V20.5 H18.5 V8 Z M14 3.5 V8 H18.5 M12.2 11.5 V17 M9.5 14.2 H15")
+    val OrganizarPaginas = icono("OrganizarPaginas", "M4 3 H10 V11 H4 Z M14 3 H20 V11 H14 Z M4 15 H10 V21 H4 Z M13 18 H21 M18 15 L21 18 L18 21")
     val Candado = icono("Candado", "M5 10.5 H19 V20 H5 Z M8 10.5 V8 C8 5.5 9.7 4 12 4 C14.3 4 16 5.5 16 8 V10.5 M12 14.5 V16")
     val Dedo = icono(
         "Dedo",

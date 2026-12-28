@@ -520,6 +520,42 @@ class Libreta(app: Application) : AndroidViewModel(app) {
         Drive.programar(getApplication())
     }
 
+    /** Antes de preparar las miniaturas, incluso la última raya debe estar ya en disco. */
+    internal fun organizarPaginas(pagina: Pagina) = dejar(pagina) {
+        val b = biblioteca ?: return@dejar
+        val cuaderno = b.cuadernos[pagina.tira.cuadernoId] ?: return@dejar
+        val activa = pagina.hoja?.paginaId ?: return@dejar
+        pagina.organizando = OrdenPaginas(cuaderno.id, cuaderno.nombre, b.paginasDe(cuaderno.id).map { it.id }, activa)
+    }
+
+    internal fun guardarOrden(pagina: Pagina, cambio: OrdenPaginas) {
+        if (ocupada || pagina.organizando !== cambio || cuadernoAbierto(pagina) != cambio.cuadernoId) return
+        val orden = cambio.ids
+        val quitar = cambio.aPapelera()
+        val destino = cambio.volverA
+        val cargada = destino?.let { pagina.cargadas[it] }
+        enDisco({ almacen ->
+            // Si la vecina no se puede leer, se conserva la hoja que aún se está viendo.
+            val vecina = if (destino != null && cargada == null) leerHoja(almacen, destino) else null
+            almacen.organizarPaginas(cambio.cuadernoId, cambio.originales, orden, quitar)
+            vecina
+        }) { vecina ->
+            if (pagina.organizando !== cambio) return@enDisco
+            pagina.organizando = null
+            when {
+                destino == null -> cerrar(pagina)
+                destino != pagina.hoja?.paginaId -> {
+                    if (vecina != null) {
+                        pagina.llegar(vecina.first)
+                        if (vecina.second > 0) avisarSinDibujar(destino, vecina.second)
+                    } else cargada?.let(pagina::llegar)
+                    rehacerTira()
+                }
+            }
+            Drive.programar(getApplication())
+        }
+    }
+
     /** La manda a la papelera y muestra la vecina o, si era la única, vuelve a los cuadernos. */
     fun borrarPagina(id: String, vecina: String?, pagina: Pagina) = dejar(pagina) {
         if (vecina != null) {

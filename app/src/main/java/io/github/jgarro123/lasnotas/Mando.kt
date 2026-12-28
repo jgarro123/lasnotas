@@ -101,6 +101,7 @@ class Mando(val pagina: Pagina, val libreta: Libreta, private val exportacion: E
             Util.DEDO -> pagina.conDedo = !pagina.conDedo
             Util.PDF -> lugar()?.let { exportacion.elegir(libreta.biblioteca, it.cuaderno.id, pagina.hoja, pagina.cargadas.values) }
             Util.PANTALLA_COMPLETA -> pagina.pantallaCompleta = !pagina.pantallaCompleta
+            Util.ORGANIZAR_PAGINAS -> libreta.organizarPaginas(pagina)
         }
         pagina.cerrarPanel()
     }

@@ -82,6 +82,7 @@ fun Barra(mando: Mando) {
     BackHandler(enabled = pagina.hoja != null && pagina.imagenes.esperando) { pagina.imagenes.cancelar() }
     LaunchedEffect(pagina.tecleando) { if (!pagina.tecleando) libreta.atender() }
     if (pagina.hoja != null) {
+        pagina.organizando?.let { OrganizarPaginas(it, pagina, libreta) }
         Avisos(libreta)
         DialogosObjetos(pagina, libreta)
         pagina.edicionEnlace?.let { DialogoEnlace(mando, it) }

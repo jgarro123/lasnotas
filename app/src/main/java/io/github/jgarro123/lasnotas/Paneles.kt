@@ -377,6 +377,10 @@ private fun PanelPaginas(mando: Mando) {
         BotonIcono(Iconos.Siguiente, "Página siguiente", lugar.siguiente != null) { lugar.siguiente?.let { libreta.irA(it, pagina) } }
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    Fila("Organizar páginas") {
+        pagina.cerrarPanel()
+        libreta.organizarPaginas(pagina)
+    }
     PasarPagina(mando, lugar)
     Fila("Mandar página a la papelera", activa = !lugar.esNueva) {
         pagina.cerrarPanel()
@@ -428,6 +432,7 @@ private fun PanelMenu(mando: Mando) {
         accion()
     }
     mando.lugar()?.let { Fila(it.texto) { pagina.abrir(Panel.PAGINAS, pagina.ancla) } }
+    Fila("Organizar páginas", alTocar = luego { mando.libreta.organizarPaginas(pagina) })
     Fila("Enlazar páginas", alTocar = luego { pagina.herramienta = Herramienta.ENLACE })
     Fila("Enlaces de esta página", alTocar = luego { pagina.hoja?.let { pagina.listaEnlaces = pagina.conexiones.de(it) } })
     if (mando.libreta.puedeVolverAlEnlace) Fila("Volver a los cuadernos", alTocar = luego { mando.libreta.cerrarCuaderno(pagina) })

@@ -181,6 +181,7 @@ class Pagina : ViewModel() {
         }
     val seleccion = Seleccion(this)
     internal val imagenes = ImagenesHoja(this)
+    internal var organizando by mutableStateOf<OrdenPaginas?>(null)
     var borrador by mutableStateOf(AjusteBorrador())
 
     private var estucheCargado = false
@@ -238,6 +239,7 @@ class Pagina : ViewModel() {
 
     /** Abre [nueva] y deja solo esa. Lo demás de la [tira] se carga después. */
     fun mostrar(nueva: Hoja<Trazo>?, tira: Tira? = null, estreno: Hoja<Trazo>? = null) {
+        organizando = null
         colocandoCuadrito = null
         vistaCuadrito = null
         seleccion.quitar() // no pasa de una hoja a otra

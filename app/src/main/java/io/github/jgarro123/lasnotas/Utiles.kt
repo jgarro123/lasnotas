@@ -35,6 +35,7 @@ enum class Util(val nombre: String, val grupo: Int) : Favorito {
     DEDO("Escribir con el dedo", 3),
     PDF("Exportar a PDF", 3),
     PANTALLA_COMPLETA("Pantalla completa", 3),
+    ORGANIZAR_PAGINAS("Organizar páginas", 3),
     ;
 
     override fun aJson(): JSONObject = JSONObject().put("util", name)

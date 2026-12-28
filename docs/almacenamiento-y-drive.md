@@ -319,7 +319,13 @@ Si algún día cambia la clave de firma, hay que crear otro cliente con la huell
 - `Tinta.kt` convierte entre `androidx.ink` y `Puntos`. Al leer corrige lo que el redondeo pudo sacar de rango, porque la biblioteca rechazaría el trazo entero.
 - Se consolida al cambiar de página y al salir de la app. Si algo no se pudo guardar, la barra lo muestra y la app pregunta antes de salir de la página.
 
-Falta: reordenar páginas y mostrar miniaturas.
+### Organizar páginas
+
+Al abrir el organizador, `Libreta` termina de guardar la escritura y carga el orden de las páginas activas. La hoja nueva del final no ocupa un puesto hasta que se usa. Las miniaturas visibles se preparan con la misma caché que las portadas.
+
+`OrdenPaginas` conserva el borrador y los pasos de deshacer. Al confirmar, `AlmacenNotas.organizarPaginas` comprueba que ninguna página haya aparecido, desaparecido o cambiado de lugar mientras se editaba. Cada id debe aparecer una sola vez, en el orden nuevo o entre las hojas que van a la papelera.
+
+Se actualizan las fichas que cambiaron en una sola escritura de la biblioteca. Cada página mantiene su id, su archivo, sus enlaces y su versión de contenido. Si la página en pantalla sigue en el cuaderno se conserva su posición de lectura. Si se elimina se abre la siguiente o, al llegar al final, la anterior. Si se eliminan todas, el cuaderno queda vacío y las hojas se pueden restaurar desde la papelera.
 
 ### Cómo está conectado Drive
 

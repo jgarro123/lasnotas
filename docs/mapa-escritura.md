@@ -13,7 +13,16 @@ Qué funciones puede tener Las notas al escribir, qué cuesta cada una y en qué
 - Mover la hoja con un dedo, deshacer con un toque de dos dedos y rehacer con tres, hojas seguidas hacia abajo con una nueva al final, botón del lápiz a elegir, barra fija arriba con todas las herramientas, pantalla completa, zoom bloqueado y un círculo con el tamaño del borrador al acercar el lápiz (ver sección 4).
 - Lazo: mover, cambiar tamaño y color, girar, duplicar, borrar, y copiar o cortar para pegar en otra página o cuaderno. Enderezar al sostener. Ver la sección 2.
 - Pinceles propios con editor, importar PDF y exportar a PDF.
+- **Organizar páginas** aparece al final de las herramientas de escritura y en **Más opciones**. Permite mover y eliminar hojas del cuaderno abierto.
 - Nube de favoritos: pinceles ilustrados, colores y herramientas (ver sección 4).
+
+### Cambiar el orden de las páginas
+
+1. Abre **Organizar páginas**. La miniatura de la hoja donde escribías lleva la marca **Actual**.
+2. Mantén pulsada una miniatura y arrástrala hasta ver **Soltar en** con el número que buscas. Para recorrer varias filas, acerca el dedo o el lápiz al borde superior o inferior.
+3. También puedes tocar una miniatura y usar **Al inicio**, **Al final**, las flechas o **Mover a…** para escribir el número que debe tener al terminar.
+4. **Eliminar** aparta la página elegida. Puedes seguir moviendo o quitando hojas y usar **Deshacer** para recuperar cada paso antes de guardar.
+5. Pulsa **Guardar** para aplicar el conjunto de cambios. Si quitaste hojas, confirma el envío a la papelera. Usa **×** para salir y descartar el borrador.
 
 ## 1. Borradores
 

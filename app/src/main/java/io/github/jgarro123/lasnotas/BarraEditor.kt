@@ -180,6 +180,7 @@ private val Util.icono: ImageVector?
         Util.DEDO -> Iconos.Dedo
         Util.PDF -> Iconos.Exportar
         Util.PANTALLA_COMPLETA -> Iconos.PantallaCompleta
+        Util.ORGANIZAR_PAGINAS -> Iconos.OrganizarPaginas
     }
 
 /** El dibujo de una herramienta, sin nombre. [color]: el del pincel elegido. */
