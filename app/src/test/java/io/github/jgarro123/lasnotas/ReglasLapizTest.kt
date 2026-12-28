@@ -151,6 +151,31 @@ class ReglasLapizTest {
         assertTrue("pagina.colocandoCuadrito != null" in funcion("LienzoView.kt", "elegirEn").substringBefore("sitio.hojaEn"))
     }
 
+    @Test fun laBarraDeImagenUsaLasAccionesYRespetaElCandado() {
+        val barra = funcion("Opciones.kt", "OpcionesObjetos")
+        val imagen = barra.substringAfter("if (elegido.contenido is Imagen) {", "").substringBefore("\n        }")
+        val acciones = mapOf(
+            "Candado" to "alternarBloqueo()", "Copiar" to "copiar()",
+            "Cortar" to "copiar(cortar = true)", "Duplicar" to "duplicar()", "Pegar" to "pegar()",
+        )
+        for ((icono, accion) in acciones) {
+            val boton = imagen.lines().single { "Iconos.$icono," in it }
+            assertTrue(icono, "imagenes.$accion" in boton)
+            if (icono == "Cortar") assertTrue("activa = !elegido.bloqueado" in boton)
+        }
+        assertTrue("\"Desbloquear\"" in imagen && "\"Bloquear\"" in imagen)
+        for (icono in listOf("AlFrente", "Borrar")) {
+            assertTrue(barra.lines().any { "Iconos.$icono," in it && "activo = !elegido.bloqueado" in it })
+        }
+    }
+
+    @Test fun alPegarImagenSeAdmiteLaPuntaYElDedoSinActivarEnlaces() {
+        val bajar = funcion("LienzoView.kt", "alBajar")
+        assertTrue("pagina.imagenes.esperando -> Herramienta.OBJETOS" in bajar.substringBefore("enUso = utensilios"))
+        assertTrue("pagina.imagenes.pegar(punto)" in funcion("LienzoView.kt", "pegarEn"))
+        assertTrue("pagina.imagenes.esperando" in funcion("LienzoView.kt", "elegirEn").substringBefore("sitio.hojaEn"))
+    }
+
     /** Un punto sobre una «i» no puede sacar de la hoja: los enlaces solo los sigue un dedo, y no justo después del lápiz. */
     @Test fun elLapizNuncaSigueUnEnlace() {
         val lienzo = codigo("LienzoView.kt")

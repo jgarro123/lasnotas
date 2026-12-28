@@ -127,6 +127,7 @@ class Pagina : ViewModel() {
         get() = elegida
         set(nueva) {
             cancelarCuadrito()
+            imagenes.cancelar()
             if (nueva == elegida) return
             seleccion.quitar()
             seleccion.noEsperar()
@@ -179,6 +180,7 @@ class Pagina : ViewModel() {
             alCambiarAjustes?.invoke()
         }
     val seleccion = Seleccion(this)
+    internal val imagenes = ImagenesHoja(this)
     var borrador by mutableStateOf(AjusteBorrador())
 
     private var estucheCargado = false
@@ -354,9 +356,12 @@ class Pagina : ViewModel() {
     /** La hoja de destino queda activa y con el objeto elegido. Al colocar una cita ya puede estar activa. */
     fun trasladarObjeto(viejo: Objeto, nuevo: Objeto, destino: Hoja<Trazo>, desde: Hoja<Trazo>? = hoja) {
         val origen = desde ?: return
-        if (viejo.bloqueado || cargadas[origen.paginaId] !== origen || cargadas[destino.paginaId] !== destino) return
+        if (viejo.bloqueado || viejo !in origen.objetos || origen === destino || cargadas[destino.paginaId] !== destino) return
+        val cargada = cargadas[origen.paginaId]
+        if (cargada != null && cargada !== origen) return
         val puesto = destino.encimaDeTodos(nuevo)
-        trasladar(Traslado(origen.paginaId, emptyList(), destino.paginaId, emptyList(), objeto = viejo to puesto))
+        trasladar(Traslado(origen.paginaId, emptyList(), destino.paginaId, emptyList(),
+            desdeFuera = if (cargada == null) origen else null, objeto = viejo to puesto))
         activar(destino)
         objetoElegido = puesto.id
     }
@@ -368,7 +373,7 @@ class Pagina : ViewModel() {
 
     /** Las que no se pueden soltar: en ellas está la otra mitad de algo que aún se puede deshacer. */
     val sujetas: Set<String> get() = cargadas.values.flatMapTo(HashSet()) { it.parejas } +
-        listOfNotNull(seleccion.hojaDelCorte, colocandoCuadrito?.origen?.paginaId)
+        listOfNotNull(seleccion.hojaDelCorte, imagenes.hojaDelCorte, colocandoCuadrito?.origen?.paginaId)
 
     private fun volverPaso(atras: Boolean) {
         var otra: Hoja<Trazo>? = null
@@ -380,6 +385,7 @@ class Pagina : ViewModel() {
     }
 
     fun deshacer() {
+        if (imagenes.esperando) return imagenes.cancelar()
         if (colocandoCuadrito != null) return cancelarCuadrito()
         // Cortar aún no ha cambiado nada: deshacerlo es arrepentirse, no volver un paso más atrás.
         if (seleccion.hojaDelCorte != null) return seleccion.noEsperar()
@@ -388,6 +394,7 @@ class Pagina : ViewModel() {
     }
 
     fun rehacer() {
+        if (imagenes.esperando) return imagenes.cancelar()
         if (colocandoCuadrito != null) return cancelarCuadrito()
         volverPaso(atras = false)
         seleccion.noEsperar()

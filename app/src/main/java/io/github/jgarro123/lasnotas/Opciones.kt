@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
@@ -24,10 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Cuadrito
 import io.github.jgarro123.lasnotas.almacen.EnlaceInterno
+import io.github.jgarro123.lasnotas.almacen.Imagen
 import io.github.jgarro123.lasnotas.almacen.Objeto
 import io.github.jgarro123.lasnotas.almacen.Texto
 
@@ -36,6 +39,13 @@ import io.github.jgarro123.lasnotas.almacen.Texto
 fun Opciones(mando: Mando) {
     val pagina = mando.pagina
     if (pagina.hoja == null) return
+    if (pagina.imagenes.esperando) return Pildora {
+        val cortada = pagina.imagenes.hojaDelCorte != null
+        Text(if (cortada) "Toca donde quieras mover la imagen" else "Toca donde quieras pegar la imagen",
+            Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+        AccionImagen(Iconos.Pegar, "Pegar") { pagina.imagenes.pegar() }
+        TextButton(pagina.imagenes::cancelar) { Text("Cancelar") }
+    }
     if (pagina.colocandoCuadrito != null) return Pildora {
         Text("Toca con el lápiz donde quieras el cuadrito", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
         TextButton(pagina::cancelarCuadrito) { Text("Cancelar") }
@@ -107,6 +117,7 @@ private fun OpcionesObjetos(mando: Mando) {
         val imagen = pagina.utilObjetos == Util.IMAGEN
         Pildora {
             TextButton(mando::anadir) { Text(if (imagen) "Añadir imagen" else "Añadir texto") }
+            if (imagen && pagina.imagenes.hayCopia) AccionImagen(Iconos.Pegar, "Pegar") { pagina.imagenes.pegar() }
             if (hay > 0) Text("o toca lo que quieras mover", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
         }
         return
@@ -133,6 +144,14 @@ private fun OpcionesObjetos(mando: Mando) {
             dismissButton = { TextButton({ tamano = null }) { Text("Cancelar") } })
     }
     Pildora {
+        if (elegido.contenido is Imagen) {
+            val imagenes = pagina.imagenes
+            AccionImagen(Iconos.Candado, if (elegido.bloqueado) "Desbloquear" else "Bloquear") { imagenes.alternarBloqueo() }
+            AccionImagen(Iconos.Copiar, "Copiar") { imagenes.copiar() }
+            AccionImagen(Iconos.Cortar, "Cortar", activa = !elegido.bloqueado) { imagenes.copiar(cortar = true) }
+            AccionImagen(Iconos.Duplicar, "Duplicar") { imagenes.duplicar() }
+            if (imagenes.hayCopia) BotonIcono(Iconos.Pegar, "Pegar imagen") { imagenes.pegar() }
+        }
         // También para quien escribe con el dedo: así, tocar la etiqueta no la sigue.
         (elegido.contenido as? EnlaceInterno)?.let { enlace ->
             val hoja = pagina.hoja ?: return@let
@@ -162,11 +181,19 @@ private fun OpcionesObjetos(mando: Mando) {
             BotonIcono(Iconos.Agregar, "Letra mayor") { pagina.cambiarTexto(elegido, texto.conTamano(1.15f)) }
             Muestra("Cambiar el color", texto.color, elegida = false) { eligiendoColor = true }
         }
-        if (hay > 1) BotonIcono(Iconos.AlFrente, "Traer al frente") { pagina.traerAlFrente(elegido) }
-        BotonIcono(Iconos.Borrar, "Borrar", tinta = MaterialTheme.colorScheme.error) { pagina.borrarObjeto(elegido) }
+        if (hay > 1) BotonIcono(Iconos.AlFrente, "Traer al frente", activo = !elegido.bloqueado) { pagina.traerAlFrente(elegido) }
+        BotonIcono(Iconos.Borrar, "Borrar", activo = !elegido.bloqueado, tinta = MaterialTheme.colorScheme.error) { pagina.borrarObjeto(elegido) }
     }
     if (eligiendoColor && texto != null) {
         SelectorColor(texto.color, { eligiendoColor = false }) { pagina.cambiarTexto(elegido, texto.copy(color = it)) }
+    }
+}
+
+@Composable
+private fun AccionImagen(icono: ImageVector, nombre: String, activa: Boolean = true, alTocar: () -> Unit) {
+    TextButton(alTocar, enabled = activa) {
+        Icon(icono, contentDescription = null)
+        Text(nombre, Modifier.padding(start = 4.dp))
     }
 }
 

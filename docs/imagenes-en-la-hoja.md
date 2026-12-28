@@ -1,6 +1,16 @@
 # Imágenes que se manejan mientras se escribe
 
-Diseño del 23-12-2026. Muestra: [diseno/imagenes.html](diseno/imagenes.html). **Ya están el guardado, las salidas y elegir y mover con el dedo. El menú, pegar, recortar en pantalla y bloquear esperan el visto bueno de Juan.**
+Desde la versión 0.25.2, toca una imagen para abrir su barra. Puedes usar el dedo o el lápiz para pulsar los botones. El [diseño inicial](diseno/imagenes.html) también muestra ideas pendientes, como recortar en pantalla.
+
+## La barra de la imagen
+
+- **Bloquear** deja fija la imagen. El borde pasa a gris y desaparecen los controles de tamaño y giro. Para volver a editarla, tócala y pulsa **Desbloquear**. El bloqueo se guarda al cerrar el cuaderno.
+- **Copiar** deja la imagen original en su sitio. Navega con el dedo y toca con el lápiz o el dedo donde quieras la copia. Puedes pasar a otra hoja o a otro cuaderno. Mientras apoyas el lápiz ves el contorno de la copia. Al levantarlo queda seleccionada.
+- **Cortar** oculta la imagen hasta que elijas el destino. **Cancelar** la devuelve al sitio original. Si la aplicación se cierra antes de pegar, la imagen sigue guardada en su hoja. Puedes deshacer el traslado en un paso.
+- **Duplicar** crea una copia al lado y la selecciona. Mantiene el tamaño, el giro y el recorte siempre que quepa en la hoja. La imagen que ya tenías copiada sigue disponible.
+- **Pegar** coloca la imagen en la hoja visible sin tener que tocar un punto. Para volver a pegar mientras la aplicación sigue abierta, elige la herramienta Imagen o toca otra imagen y pulsa el icono de pegar.
+
+Puedes copiar o duplicar una imagen bloqueada. La nueva queda libre y el original sigue fijo. Cortar, traer al frente y borrar quedan desactivados hasta que desbloquees el original.
 
 ## La regla
 
@@ -13,9 +23,9 @@ Diseño del 23-12-2026. Muestra: [diseno/imagenes.html](diseno/imagenes.html). *
 | Arrastrar con el dedo lo elegido, o sus controles | Lo mueve, agranda o gira |
 | Arrastrar con el dedo en otro sitio, o algo sin elegir | Mueve la hoja, como siempre. Lo elegido sigue elegido |
 | Dos dedos | Amplían la hoja, también encima de la imagen; el toque de dos dedos sigue deshaciendo, si no se apagó en la configuración |
-| Lápiz, en cualquier sitio | Escribe con el pincel de siempre y suelta lo elegido |
+| Lápiz con un pincel de escritura | Escribe y suelta lo elegido, salvo al elegir el destino de una imagen o colocar o mover un cuadrito de MI lector |
 | Toque quieto fuera | Suelta lo elegido |
-| Dedo quieto medio segundo en un sitio vacío, con algo copiado | «Pegar aquí» |
+| Toque después de pulsar Copiar o Cortar | Pega la imagen una vez en el sitio elegido |
 
 - **Palma:** valen los filtros de hoy: nada elige con el lápiz cerca o con un contacto grande. Si el dedo que arrastra crece como una palma, la imagen vuelve a su sitio.
 - **«Escribir con el dedo»:** el dedo deja tinta, así que no elige. Se usa el botón Imagen, como hasta ahora.
@@ -32,7 +42,7 @@ Diseño del 23-12-2026. Muestra: [diseno/imagenes.html](diseno/imagenes.html). *
 ## Bloquear
 
 - Campo `bloqueado`. Lo hace cumplir `Hoja`, no el menú: ningún camino puede mover, cambiar o borrar lo bloqueado. «Deshacer» sí lo atraviesa.
-- Arrastrar encima mueve la hoja. Al tocarla se ve un borde gris con candado y «Desbloquear».
+- Arrastrar encima mueve la hoja. Al tocarla se ve un borde gris y aparece el candado con **Desbloquear** en la barra.
 - Una versión anterior no conoce el bloqueo, pero lo conserva.
 - «Vaciar la página» solo borra tinta: las imágenes y los textos ya se quedaban.
 
@@ -47,9 +57,13 @@ Diseño del 23-12-2026. Muestra: [diseno/imagenes.html](diseno/imagenes.html). *
 
 ## Textos
 
-Elegir, mover, copiar, cortar, duplicar, bloquear, orden y borrar son los mismos para los textos, sin código aparte. Recortar es solo de imágenes.
+Las opciones de copiar, cortar, duplicar y bloquear de esta barra se aplican a imágenes. Los textos conservan su barra de edición.
 
 ## Comprobar en la tablet
+
+- Bloquear una foto, escribir encima, mover la hoja con el dedo y volver a abrir el cuaderno. Desbloquear y comprobar que vuelven los controles.
+- Copiar con el lápiz, confirmar una sola copia y pegar otra con el dedo. Cancelar un corte y luego probarlo entre cuadernos. Deshacer el traslado.
+- Duplicar una foto bloqueada y mover la copia sin alterar el original.
 
 - Medidor, «Al apoyar»: con una imagen elegida y sin ella.
 - Arrastrar una imagen en una hoja con 5000 trazos.

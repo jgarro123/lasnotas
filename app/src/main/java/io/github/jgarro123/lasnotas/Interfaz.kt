@@ -79,6 +79,7 @@ fun Barra(mando: Mando) {
     BackHandler(enabled = pagina.hoja != null && pagina.pantallaCompleta) { pagina.pantallaCompleta = false }
     BackHandler(enabled = pagina.propuestaEnlace != null && pagina.edicionEnlace == null) { pagina.propuestaEnlace = null }
     BackHandler(enabled = pagina.colocandoCuadrito != null) { pagina.cancelarCuadrito() }
+    BackHandler(enabled = pagina.hoja != null && pagina.imagenes.esperando) { pagina.imagenes.cancelar() }
     LaunchedEffect(pagina.tecleando) { if (!pagina.tecleando) libreta.atender() }
     if (pagina.hoja != null) {
         Avisos(libreta)

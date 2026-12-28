@@ -319,7 +319,8 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
         if (pagina.revision != revisada) revisar()
         val objetos = hoja?.objetos.orEmpty()
         if (objetos.isNotEmpty()) for (objeto in objetos.sortedWith(DE_ABAJO_ARRIBA)) {
-            if (objeto !== pagina.colocandoCuadrito?.cita) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
+            if (objeto === pagina.colocandoCuadrito?.cita || pagina.imagenes.ocultar(hoja, objeto)) continue
+            dibujar(lienzo, cambiados[objeto.id] ?: objeto)
         }
         val id = hoja?.paginaId ?: return
         for (vuelta in pagina.conexiones.vueltas(id)) {

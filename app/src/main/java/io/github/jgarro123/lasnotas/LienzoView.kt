@@ -138,7 +138,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** La que está tocando la página ahora: puede no ser la elegida, si se usa el botón del lápiz. */
     private var enUso: Utensilio? = null
-    private val utensilioVisible get() = enUso ?: if (pagina.objetoElegido != null || pagina.colocandoCuadrito != null) objetos else utensilios[pagina.herramienta]
+    private val utensilioVisible get() = enUso ?: if (pagina.objetoElegido != null ||
+        pagina.colocandoCuadrito != null || pagina.imagenes.esperando) objetos else utensilios[pagina.herramienta]
 
     /** Hay algo elegido con el dedo, sin cambiar de herramienta: el lápiz sigue haciendo lo suyo. */
     private val elegidoConDedo get() = pagina.objetoElegido != null && pagina.herramienta != Herramienta.OBJETOS
@@ -579,6 +580,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
         val usada = when {
             pagina.origenExcluido != null -> Herramienta.ENLACE
+            pagina.imagenes.esperando -> Herramienta.OBJETOS
             pagina.colocandoCuadrito != null || tomaObjeto -> Herramienta.OBJETOS
             else -> pagina.ajustes.herramientaCon(creida, pagina.herramienta)
         }
@@ -710,7 +712,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         val t = evento.eventTime
         val palma = esPalma(evento, i)
         if (evento.actionMasked == MotionEvent.ACTION_DOWN) gestos.abandonar(t) // por si se perdió el final del anterior
-        val escribe = pagina.conDedo && pagina.colocandoCuadrito == null
+        val escribe = pagina.conDedo && pagina.colocandoCuadrito == null && !pagina.imagenes.esperando
         if (evento.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER) {
             gestos.unDedoMueve = !escribe
             anotarDedos(evento)
@@ -740,7 +742,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
      * breve en un enlace no lo elige: lo sigue, salvo que el lápiz acabe de escribir, porque pudo ser la mano. Solo con un dedo.
      */
     private fun elegirEn(x: Float, y: Float, sostenido: Boolean = false) {
-        if (pagina.tecleando || pagina.origenExcluido != null || pagina.propuestaEnlace != null || pagina.colocandoCuadrito != null) return
+        if (pagina.tecleando || pagina.origenExcluido != null || pagina.propuestaEnlace != null ||
+            pagina.colocandoCuadrito != null || pagina.imagenes.esperando) return
         val (i, punto) = sitio.hojaEn(x, y) ?: return soltarElegido()
         val hoja = pagina.cargadas[sitio.tira.hojas[i].id] ?: return soltarElegido()
         val dp = densidad / sitio.escalaDe(i)
@@ -782,11 +785,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
     /** Tras copiar o cortar, también un dedo dice dónde se pega. Devuelve si el toque era para eso. */
     private fun pegarEn(x: Float, y: Float): Boolean {
-        if (!pagina.seleccion.esperandoSitio) return false
+        if (!pagina.seleccion.esperandoSitio && !pagina.imagenes.esperando) return false
         if (gestos.lapizCerca(SystemClock.uptimeMillis(), CALMA_ENLACE)) return true // pudo ser la mano
         val (i, punto) = sitio.hojaEn(x, y) ?: return true
         pagina.activar(pagina.cargadas[sitio.tira.hojas[i].id] ?: return true)
-        pagina.seleccion.pegarEn(punto)
+        if (pagina.imagenes.esperando) pagina.imagenes.pegar(punto) else pagina.seleccion.pegarEn(punto)
         return true
     }
 
@@ -931,7 +934,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
 
         // El último movimiento de una corrección corta puede venir en el propio evento de levantar.
         (enUso as? PincelEnlace)?.let { enlace -> enPagina(evento.getX(i), evento.getY(i), enlace::mover) }
-        if (enUso === objetos && escribeElLapiz && objetos.ajustandoCuadrito) {
+        if (enUso === objetos && escribeElLapiz && (objetos.ajustandoCuadrito || pagina.imagenes.esperando)) {
             enPagina(evento.getX(i), evento.getY(i), objetos::mover)
         }
         trazo?.let { trazoEnCurso.finishStroke(evento, puntero, it) }

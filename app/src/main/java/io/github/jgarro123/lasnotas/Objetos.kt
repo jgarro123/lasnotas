@@ -65,6 +65,11 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     }
 
     override fun bajar(x: Float, y: Float) {
+        if (pagina.imagenes.esperando) {
+            punta = Punto(x, y)
+            mesa.redibujar()
+            return
+        }
         pagina.colocandoCuadrito?.let {
             colocando = it
             punta = Punto(x, y)
@@ -124,6 +129,13 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     }
 
     override fun levantar() {
+        if (punta != null && colocando == null) {
+            val punto = punta
+            punta = null
+            if (pagina.imagenes.esperando) pagina.imagenes.pegar(punto)
+            mesa.redibujar()
+            return
+        }
         colocando?.let { pendiente ->
             val punto = punta
             colocando = null
@@ -164,6 +176,12 @@ class Objetos(private val mesa: Mesa) : Utensilio {
     }
 
     override fun dibujar(canvas: Canvas) {
+        if (pagina.imagenes.esperando) {
+            val punto = punta ?: return
+            val sitio = pagina.imagenes.marcoEn(punto) ?: return
+            contorno(canvas, sitio, AZUL)
+            return
+        }
         colocando?.let { pendiente ->
             val punto = punta ?: return
             val marco = pendiente.cuadro.marco ?: return
@@ -183,14 +201,14 @@ class Objetos(private val mesa: Mesa) : Utensilio {
         val marco = pagina.marcoVisible(objeto) ?: return
         val dp = mesa.dp
         if (provisional != null) dibujarLoQueSale(canvas, objeto, marco)
-        linea.strokeWidth = 1.5f * dp
         if (objeto.esCuadro && marco.ancho < 2 * ALCANCE * dp) {
             // Sin manijas que tapen la flecha. Incluso en Mini se ve por dónde cogerlo.
+            linea.color = AZUL
+            linea.strokeWidth = 1.5f * dp
             canvas.drawCircle(marco.centroX, marco.centroY, radioDelAro(marco), linea)
             return
         }
-        val e = marco.esquinas()
-        for (i in e.indices) canvas.drawLine(e[i].x, e[i].y, e[(i + 1) % 4].x, e[(i + 1) % 4].y, linea)
+        contorno(canvas, marco, if (objeto.bloqueado) 0xFF777C84.toInt() else AZUL)
         if (objeto.bloqueado) return
         val lado = ladoGiro(marco)
         val desde = marco.posicion(lado)
@@ -200,6 +218,13 @@ class Objetos(private val mesa: Mesa) : Utensilio {
             canvas.drawCircle(p.x, p.y, 7 * dp, relleno)
             canvas.drawCircle(p.x, p.y, 7 * dp, linea)
         }
+    }
+
+    private fun contorno(canvas: Canvas, marco: Recuadro, color: Int) {
+        linea.strokeWidth = 1.5f * mesa.dp
+        linea.color = color
+        val e = marco.esquinas()
+        for (i in e.indices) canvas.drawLine(e[i].x, e[i].y, e[(i + 1) % 4].x, e[(i + 1) % 4].y, linea)
     }
 
     /** Dentro de su hoja lo sigue pintando ella, debajo de lo escrito. */
