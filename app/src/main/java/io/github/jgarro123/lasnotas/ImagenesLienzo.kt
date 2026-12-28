@@ -318,9 +318,13 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
     fun dibujar(lienzo: Canvas, cambiados: Map<String, Objeto>) {
         if (pagina.revision != revisada) revisar()
         val objetos = hoja?.objetos.orEmpty()
-        if (objetos.isNotEmpty()) for (objeto in objetos.sortedWith(DE_ABAJO_ARRIBA)) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
+        if (objetos.isNotEmpty()) for (objeto in objetos.sortedWith(DE_ABAJO_ARRIBA)) {
+            if (objeto !== pagina.colocandoCuadrito?.cita) dibujar(lienzo, cambiados[objeto.id] ?: objeto)
+        }
         val id = hoja?.paginaId ?: return
-        for (vuelta in pagina.conexiones.vueltas(id)) marca.dibujar(lienzo, vuelta.marco, vuelta.icono, vuelta.enlace.grosor)
+        for (vuelta in pagina.conexiones.vueltas(id)) {
+            if (vuelta.hasta != pagina.ocultarVuelta) marca.dibujar(lienzo, vuelta.marco, vuelta.icono, vuelta.enlace)
+        }
     }
 
     private fun parteDe(recorte: Recorte, mapa: Bitmap): Rect {
@@ -332,8 +336,8 @@ class ImagenesLienzo(private val pagina: Pagina, private val alCambiar: () -> Un
     private val marca by lazy { MarcaEnlace() }
 
     fun dibujar(lienzo: Canvas, objeto: Objeto) {
-        val marco = objeto.marco ?: return
-        (objeto.contenido as? EnlaceInterno)?.let { return marca.dibujar(lienzo, marco, it.icono, it.grosor) }
+        val marco = pagina.marcoVisible(objeto) ?: return
+        (objeto.contenido as? EnlaceInterno)?.let { return marca.dibujar(lienzo, marco, it.icono, it) }
         val enlace = objeto.contenido as? Enlace
         if (enlace != null) hoja?.zona?.let { h ->
             alturaDeRaya(enlace, marco, h)?.let { y -> lienzo.drawLine(h.izquierda, y, h.derecha, y, rayaEnlace) }

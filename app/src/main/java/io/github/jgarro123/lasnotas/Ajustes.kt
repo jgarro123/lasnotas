@@ -1,6 +1,9 @@
 package io.github.jgarro123.lasnotas
 
 import io.github.jgarro123.lasnotas.almacen.Formato
+import io.github.jgarro123.lasnotas.almacen.BordeEnlace
+import io.github.jgarro123.lasnotas.almacen.COLOR_ENLACE
+import io.github.jgarro123.lasnotas.almacen.Cuadrito
 import io.github.jgarro123.lasnotas.almacen.Papel
 import org.json.JSONException
 import org.json.JSONObject
@@ -23,9 +26,12 @@ enum class BotonLapiz(val nombre: String, val herramienta: Herramienta?) {
 enum class AccionToque { NADA, DESHACER, REHACER }
 
 /** El tamaño se mide en la hoja. El alcance del dedo se calcula aparte, en pantalla. */
-data class AjusteEnlace(val icono: Boolean = true, val lado: Float = 16f, val grosor: Float = 2f) {
+data class AjusteEnlace(
+    val icono: Boolean = true, val lado: Float = 16f, val grosor: Float = 0.75f,
+    val color: Int = COLOR_ENLACE, val borde: BordeEnlace = BordeEnlace.PUNTOS, val ladoMarca: Float = 10f,
+) {
     companion object {
-        const val MINIMO = 4f
+        const val MINIMO = 2f
         const val MAXIMO = 256f
     }
 }
@@ -50,6 +56,7 @@ data class Ajustes(
     val hojaNueva: Papel? = null,
     val favoritos: AjustesFavoritos = AjustesFavoritos(),
     val enlace: AjusteEnlace = AjusteEnlace(),
+    val ladoLector: Float = Cuadrito.LADO,
 ) {
     fun aTexto(): String = JSONObject()
         .put("boton", boton.name)
@@ -62,7 +69,9 @@ data class Ajustes(
         .put("pantallaEncendida", pantallaEncendida)
         .putOpt("hojaNueva", hojaNueva?.let(Formato::papel))
         .put("favoritos", favoritos.aJson())
-        .put("enlace", JSONObject().put("icono", enlace.icono).put("lado", enlace.lado).put("grosor", enlace.grosor))
+        .put("ladoLector", ladoLector)
+        .put("enlace", JSONObject().put("icono", enlace.icono).put("lado", enlace.lado).put("grosor", enlace.grosor)
+            .put("color", Formato.color(enlace.color)).put("borde", enlace.borde.name).put("ladoMarca", enlace.ladoMarca))
         .toString()
 
     companion object {
@@ -85,10 +94,14 @@ data class Ajustes(
                 pantallaEncendida = json.optBoolean("pantallaEncendida", base.pantallaEncendida),
                 hojaNueva = Formato.leerPapel(json, "hojaNueva"),
                 favoritos = AjustesFavoritos.deJson(json.optJSONObject("favoritos")),
+                ladoLector = json.optDouble("ladoLector", base.ladoLector.toDouble()).toFloat().coerceIn(Cuadrito.MINIMO, AjusteEnlace.MAXIMO),
                 enlace = json.optJSONObject("enlace")?.let {
                     AjusteEnlace(it.optBoolean("icono", true),
                         it.optDouble("lado", 16.0).toFloat().coerceIn(AjusteEnlace.MINIMO, AjusteEnlace.MAXIMO),
-                        it.optDouble("grosor", 2.0).toFloat().coerceIn(1f, 8f))
+                        if (!it.has("borde") && it.optDouble("grosor") == 2.0) base.enlace.grosor
+                        else it.optDouble("grosor", 0.75).toFloat().coerceIn(0.25f, 8f),
+                        Formato.leerColor(it) ?: COLOR_ENLACE, BordeEnlace.leer(it.optString("borde")),
+                        it.optDouble("ladoMarca", 10.0).toFloat().coerceIn(2f, 36f))
                 } ?: base.enlace,
             )
         }

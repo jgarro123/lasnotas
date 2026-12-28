@@ -579,6 +579,18 @@ class Libreta(app: Application) : AndroidViewModel(app) {
 
     private val avisadas = HashSet<String>()
 
+    /** La navegación de destino tiene su propia carga. No altera la sesión ni la última lectura del cuaderno. */
+    internal fun leerParaEnlazar(id: String) = leerHoja(Disco.abrir(getApplication()), id).first
+
+    internal fun cargaParaEnlazar(pagina: Pagina) = CargaHojas(pagina, Disco.hilo, { principal.post(it) }) { id ->
+        try {
+            leerParaEnlazar(id)
+        } catch (e: Exception) {
+            Log.e("Libreta", "No se pudo abrir una hoja para enlazar", e)
+            null
+        }
+    }
+
     /** Una vez por hoja: al ir y venir se vuelve a leer. */
     private fun avisarSinDibujar(id: String, cuantos: Int) {
         if (avisadas.add(id)) aviso = "$cuantos trazos no se pueden mostrar en esta versión. Siguen guardados."

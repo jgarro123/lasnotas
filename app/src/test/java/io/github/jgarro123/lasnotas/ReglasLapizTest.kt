@@ -141,6 +141,16 @@ class ReglasLapizTest {
         assertTrue("if (!frenaba) elegirEn(x, y)" in codigo("LienzoView.kt"))
     }
 
+    /** Una punta sobre el cuadrito ya elegido lo mueve incluso si se estaba escribiendo. */
+    @Test fun laPuntaRecogeElCuadritoAntesDeEmpezarLaTinta() {
+        val bajar = funcion("LienzoView.kt", "alBajar")
+        val recoger = bajar.indexOf("tomaObjeto = objetos.agarraCuadrito(")
+        val colocar = bajar.indexOf("pagina.colocandoCuadrito != null || tomaObjeto -> Herramienta.OBJETOS")
+        assertTrue(recoger >= 0 && colocar > recoger && colocar < bajar.indexOf("enUso = utensilios[usada]"))
+        assertTrue("elegidoConDedo && !tomaObjeto" in bajar)
+        assertTrue("pagina.colocandoCuadrito != null" in funcion("LienzoView.kt", "elegirEn").substringBefore("sitio.hojaEn"))
+    }
+
     /** Un punto sobre una «i» no puede sacar de la hoja: los enlaces solo los sigue un dedo, y no justo después del lápiz. */
     @Test fun elLapizNuncaSigueUnEnlace() {
         val lienzo = codigo("LienzoView.kt")

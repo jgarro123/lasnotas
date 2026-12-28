@@ -84,7 +84,10 @@ class MainActivity : ComponentActivity() {
             if (pagina.abierto != null && panel.visibility == View.INVISIBLE) pagina.cerrarPanel()
             if (opciones.tocando) opciones.tocando = false
         }
-        lienzo.alMoverMarco = opciones::seguir
+        lienzo.alMoverMarco = {
+            opciones.cerca = pagina.herramienta == Herramienta.ENLACE && pagina.objetoElegido == null
+            opciones.seguir(it)
+        }
         lienzo.alSeguirEnlace = { libreta.seguirEnlace(it, pagina) }
         lienzo.alSeguirZona = { libreta.seguirZona(it, pagina) }
 

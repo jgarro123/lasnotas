@@ -1,5 +1,6 @@
 package io.github.jgarro123.lasnotas
 
+import io.github.jgarro123.lasnotas.almacen.Cuadrito
 import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.Etiqueta
 import io.github.jgarro123.lasnotas.almacen.Objeto
@@ -52,7 +53,7 @@ private fun Hoja<Trazo>.enlaces(id: String): List<Objeto> = objetos.enOrdenDeLec
         l.derecha > zona.izquierda && l.izquierda < zona.derecha && l.abajo > zona.arriba && l.arriba < zona.abajo
 }
 
-private val Objeto.esCuadro get() = (contenido as? Enlace)?.esCuadro == true
+internal val Objeto.esCuadro get() = (contenido as? Enlace)?.esCuadro == true
 
 /** Con una letra que ocupe muchísimo, ni una hoja vacía bastaría: antes que no poner el enlace, se encoge. */
 private val REDUCCIONES = listOf(1f, 0.8f, 0.6f, 0.5f)
@@ -71,6 +72,7 @@ private fun Hoja<Trazo>.marcoPara(enlace: Enlace, medir: (Enlace, Float) -> Pair
  */
 fun Pagina.atenderEnlace(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, Float> = ::medirEnlace): Boolean {
     val activa = hoja ?: return false
+    cancelarCuadrito()
     objetoElegido = null
     // Todas en el orden del cuaderno, también la activa: con copias se elige la misma que en `abrirConEnlace`.
     val hojas = (cargadas.values + activa).distinct().sortedBy { tira.indiceDe(it.paginaId) }
@@ -92,8 +94,66 @@ fun Pagina.atenderEnlace(enlace: Enlace, medir: (Enlace, Float) -> Pair<Float, F
 /** De cita a cuadrito, o al revés. Es un solo paso de «Deshacer». */
 fun Pagina.cambiarForma(objeto: Objeto) {
     val zona = hoja?.zona ?: return
-    objeto.conOtraForma(zona)?.let { cambiarObjeto(objeto, it) }
+    objeto.conOtraForma(zona, ajustes.ladoLector)?.let { cambiarObjeto(objeto, it) }
 }
+
+/** La cita sigue guardada en su hoja hasta que se levante el lápiz sobre un sitio válido. */
+internal data class ColocacionCuadrito(val origen: Hoja<Trazo>, val cita: Objeto, val cuadro: Objeto)
+
+internal fun Pagina.empezarCuadrito(cita: Objeto) {
+    val origen = hoja ?: return
+    if (elegido !== cita || cita.bloqueado || cita.esCuadro || colocandoCuadrito != null) return
+    val cuadro = cita.conOtraForma(origen.zona, ajustes.ladoLector) ?: return
+    colocandoCuadrito = ColocacionCuadrito(origen, cita, cuadro)
+    objetoElegido = null
+    apagarSenal()
+    alCambiar?.invoke(origen)
+}
+
+internal fun Pagina.cancelarCuadrito() {
+    val pendiente = colocandoCuadrito ?: return
+    colocandoCuadrito = null
+    if (hoja === pendiente.origen && pendiente.cita in objetos) objetoElegido = pendiente.cita.id
+    alCambiar?.invoke(pendiente.origen)
+}
+
+internal fun Pagina.colocarCuadrito(pendiente: ColocacionCuadrito, punto: Punto) {
+    val destino = hoja ?: return
+    if (pendiente !== colocandoCuadrito || !destino.zona.contiene(punto.x, punto.y)) return
+    val (origen, cita, cuadro) = pendiente
+    if (cargadas[origen.paginaId] !== origen || cita !in origen.objetos) return cancelarCuadrito()
+    val marco = cuadro.marco ?: return
+    colocandoCuadrito = null
+    if (origen === destino) {
+        cambiarObjeto(cita, cuadro.con(destino.zona.meter(marco.copy(centroX = punto.x, centroY = punto.y))))
+        objetoElegido = cita.id
+    } else {
+        trasladarObjeto(cita, cuadro.enOtraHoja(origen.ancho, destino, punto), destino, origen)
+    }
+}
+
+/** Al deslizar solo cambia el dibujo en memoria. El ajuste completo se deshace en un paso. */
+internal fun Pagina.probarLado(cuadro: Objeto, lado: Float) {
+    val actual = hoja ?: return
+    val marco = cuadro.marco ?: return
+    if (cuadro !== elegido || cuadro.bloqueado || !cuadro.esCuadro || !lado.isFinite()) return
+    val valor = lado.coerceIn(Cuadrito.MINIMO, AjusteEnlace.MAXIMO)
+    vistaCuadrito = cuadro to actual.zona.meter(marco.copy(ancho = valor, alto = valor))
+    alCambiar?.invoke(actual)
+}
+
+internal fun Pagina.terminarLado(cuadro: Objeto, guardar: Boolean) {
+    val (_, marco) = vistaCuadrito?.takeIf { it.first === cuadro } ?: return
+    vistaCuadrito = null
+    if (!guardar || elegido !== cuadro) {
+        alCambiar?.invoke(hoja)
+        return
+    }
+    if (marco != cuadro.marco) cambiarObjeto(cuadro, cuadro.con(marco))
+    ajustes = ajustes.copy(ladoLector = marco.ancho)
+}
+
+internal fun Pagina.marcoVisible(objeto: Objeto) = vistaCuadrito?.takeIf { it.first === objeto }?.second ?: objeto.marco
 
 /** El cuaderno que se le dice a MI lector: el abierto, si es de ese libro; si no, el general del libro. */
 internal fun cuadernoDelEnlace(abierto: String, libroDelAbierto: String?, enlace: Enlace): String {

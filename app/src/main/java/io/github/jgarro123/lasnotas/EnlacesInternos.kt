@@ -56,19 +56,49 @@ internal class EdicionEnlace(
         busqueda = ""
     }
     var destino by mutableStateOf<String?>(null)
+    var visor: Pagina? = null
     var marca by mutableStateOf<Recuadro?>(null)
     private val previo = anterior?.referencia?.enlace
     var vuelta by mutableStateOf(if (previo == null) ajuste.copy(icono = true)
-        else AjusteEnlace(previo.iconoVuelta, if (previo.iconoVuelta) previo.vuelta.ancho else ajuste.lado, previo.grosor))
+        else previo.ajusteDeVuelta())
 
-    fun enlace(destino: String, marca: Recuadro) = EnlaceInterno(destino, marca,
-        previo?.icono ?: ajuste.icono, previo?.grosor ?: ajuste.grosor, vuelta.icono)
+    fun enlace(destino: String, marca: Recuadro) = previo?.copy(destino = destino, vuelta = marca, iconoVuelta = vuelta.icono)
+        ?: EnlaceInterno(destino, marca, ajuste.icono, ajuste.grosor, vuelta.icono, ajuste.color, ajuste.borde, ajuste.ladoMarca)
+
+    fun primeraHoja(hojas: List<PaginaGuardada>, ultima: String?): PaginaGuardada? =
+        listOfNotNull(previo?.destino, ultima).firstNotNullOfOrNull { id -> hojas.find { it.id == id && id != origen } }
+            ?: hojas.firstOrNull { it.id != origen }
 
     fun elegir(pagina: PaginaGuardada) {
         cuaderno = pagina.cuadernoId
         if (destino == pagina.id) return
+        visor = null
         destino = pagina.id
         marca = previo?.takeIf { it.destino == pagina.id && it.iconoVuelta == vuelta.icono }?.vuelta
+    }
+}
+
+internal fun EnlaceInterno.ajusteDeVuelta() = AjusteEnlace(iconoVuelta, if (iconoVuelta) vuelta.ancho else 16f,
+    grosor, color, borde, ladoMarca)
+
+internal fun Pagina.actualizarPropuesta(ajuste: AjusteEnlace) {
+    val anterior = propuestaEnlace ?: return
+    val hoja = hoja?.takeIf { it.paginaId == anterior.paginaId } ?: return
+    val lado = if (ajuste.icono) ajuste.lado else 36f
+    val marco = if (ajuste.icono || anterior.ajuste.icono) hoja.zona.meter(anterior.marco.copy(ancho = lado, alto = lado))
+        else anterior.marco
+    propuestaEnlace = anterior.copy(marco = marco, ajuste = ajuste)
+}
+
+/** Segundo Listo. La página real de la marca manda aunque se haya empezado a navegar desde otra. */
+internal fun Pagina.confirmarDestino(edicion: EdicionEnlace, punto: PropuestaEnlace): Salto? {
+    if (edicionEnlace !== edicion) return null
+    val ficha = conexiones.biblioteca.disponible(punto.paginaId) ?: return null
+    if (ficha.cuadernoId != edicion.cuaderno || ficha.id == edicion.origen) return null
+    edicion.vuelta = punto.ajuste
+    return guardarEnlace(edicion, edicion.enlace(ficha.id, punto.marco))?.also {
+        propuestaEnlace = null
+        edicionEnlace = null
     }
 }
 

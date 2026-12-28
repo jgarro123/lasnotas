@@ -28,6 +28,21 @@ input[type=search]{width:100%;padding:11px 12px;background:#f2f6f3;border:1px so
 .mark>span{display:block;position:relative;border-radius:6px;pointer-events:none}.mark svg{display:block}.mark:hover,.mark:focus-visible,.mark.focused{background:#00836016;outline:1px solid #04846496}
 .draft,.draft:hover{outline:1px dashed #048464;border-radius:15px;background:#0484640a;pointer-events:none}
 @media(max-width:650px){header{gap:2px;font-size:13px;padding:7px}button{padding:8px 10px}header b{font-size:15px}.brand{display:none}nav{font-size:13px}dialog{padding:15px}.paper{width:97vw}dialog .paper{width:100%}#status{font-size:13px}.row{gap:5px}}
+
+dialog.wide{width:98vw;height:97dvh;max-height:97dvh;padding:8px 14px;overflow:hidden}
+dialog.wide[open]{display:flex;flex-direction:column}
+#pages{overflow-y:auto;overscroll-behavior:contain;position:relative;padding:10px 0;flex:1;min-height:0;background:#eaf0ec}
+#pages .paper{width:min(96%,1010px);margin:10px auto;touch-action:pan-y pinch-zoom}
+#pages.draw .paper{touch-action:none}
+#pages small{text-align:center;padding-top:6px}
+#pages .blocked{cursor:default;opacity:.6}
+.draft.zone{background:transparent;outline:0}
+.mark.zone>span{border-radius:3px}
+.handle{position:absolute;width:8px;height:8px;border:1px solid white;border-radius:50%;transform:translate(-50%,-50%)}
+.confirm{display:flex;position:absolute;gap:2px;background:white;align-items:center;padding:3px;border-radius:24px;box-shadow:0 3px 14px #132b2240;z-index:5}
+.confirm button{white-space:nowrap;min-height:34px;padding:6px 10px;font-size:14px}
+#tone{width:48px;height:36px;border:none;padding:0;border-radius:8px;cursor:pointer}
+#pages .mark:not(.draft){pointer-events:none}
 </style>
 <header><b class="brand">Las notas</b><button id="library">Cuadernos</button><div class="spacer"></div><button id="chain"></button><button id="settings">Ajustes</button><button class="light" id="reset">Reiniciar</button></header>
 <nav><button id="back" hidden></button><span id="hint"></span><button id="finish"></button></nav>
@@ -51,7 +66,7 @@ const books=[
  ['Pendientes',0,'Esta semana','Antes del jueves','Revisar las tareas','Preparar el taller']
 ]
 const title=p=>books[p.b][0]+' · pág. '+p.n, same=(x,y)=>x.b===y.b&&x.n===y.n
-let cur={b:0,n:4},links=[],trail=[],tool=true,icon=true,side=16,weight=2,start=null,end=null,locationId=2,lastList=''
+let cur={b:0,n:4},links=[],trail=[],tool=true,icon=true,side=16,weight=.75,tone="#048464",edge="dotted",badge=10,start=null,end=null,locationId=2,lastList=''
 const row=(s)=>'<div class="row">'+s+'</div>', gap='<div class="spacer"></div>'
 const btn=(id,t,c='')=>'<button id="'+id+'" class="'+c+'">'+t+'</button>'
 const close=()=>modal.close(),bind=(id,fn)=>$(id).onclick=fn
@@ -67,8 +82,8 @@ function sheet(p){
  (math?'<g transform="translate(655 158)" fill="none" stroke-width="3" stroke-linecap="round"><path stroke="#355471" d="M0 181l254 -2-8 -6m8 6-9 6 M126 261V4l-6 10m6 -10 6 10"/><path stroke="#168a71" stroke-width="4" d="M15 18Q120 430 239 17"/><circle fill="#d77548" cx="72" cy="181" r="6"/><circle fill="#d77548" cx="177" cy="180" r="6"/></g>':'')+
  '<text x="109" y="475" font-size="23" fill="#aa593b">Nota '+num+'</text><text x="112" y="530" font-size="25">'+second+'</text></g></svg>'
 }
-function arrow(w){
- return '<svg width="'+w+'" height="'+w+'" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#048464"/><path fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M8 6H18V16"/></svg>'
+function arrow(w,c=tone){
+ return '<svg width="'+w+'" height="'+w+'" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="'+c+'"/><path fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M8 6H18V16"/></svg>'
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
 function fit(m){m.x=clamp(m.x,m.w/2,1000-m.w/2);m.y=clamp(m.y,m.h/2,630-m.h/2);return m}
@@ -77,7 +92,12 @@ function stamp(m,el,draft=false){
  v.className='mark'+(draft?' draft':'')
  const w=s*m.w,h=s*m.h,stroke=m.icon?0:Math.max(1,m.weight*s)
  v.style.cssText='left:'+m.x/10+'%;top:'+m.y/6.3+'%;width:'+w+'px;height:'+h+'px'
- v.innerHTML='<span style="width:'+w+'px;height:'+h+'px;box-shadow:inset 0 0 0 '+stroke+'px #048464">'+arrow(Math.min(w,h,m.icon?Infinity:32*s))+'</span>'
+ const strokeStyle=m.icon?'none':stroke+'px '+(draft&&m.edge==='none'?'dashed':m.edge)+' '+m.tone
+ if(!m.icon)v.className+=' zone'
+ let handles=''
+ if(draft&&!m.icon)for(const x of [0,50,100])for(const y of [0,50,100])if(x!==50||y!==50)
+  handles+='<i class="handle" style="left:'+x+'%;top:'+y+'%;background:'+m.tone+'"></i>'
+ v.innerHTML='<span style="width:'+w+'px;height:'+h+'px;border:'+strokeStyle+'">'+arrow(Math.min(w,h,m.icon?Infinity:m.badge*s),m.tone)+handles+'</span>'
  if(draft)v.tabIndex=-1
  el.append(v);return v
 }
@@ -89,8 +109,8 @@ function render(focus){
  $('label').textContent=title(cur)
  $('chain').innerHTML=chain+' '+(tool?(icon?'Icono · '+side:'Zona'):'Enlazar')
  $('chain').className=tool?'on':''
- $('hint').textContent=tool?(icon?'Toca un punto en la hoja':'Arrastra para rodear una zona'):'Toca una flecha para seguir el enlace'
- $('finish').textContent=tool?'Listo':'Crear enlace'
+ $('hint').textContent=tool?(icon?'Toca un punto en la hoja':'Arrastra entre dos esquinas'):'Toca una flecha para seguir el enlace'
+ $('finish').textContent=tool?'Salir':'Crear enlace'
  $('back').hidden=!trail.length
  if(trail.length)$('back').textContent='← Volver a '+title(trail.at(-1))
  $('prev').disabled=cur.n===1;$('next').disabled=cur.n===12
@@ -116,41 +136,93 @@ function render(focus){
  }
 }
 function follow(m,other){
+ start=null
  if(trail.at(-1)===other)trail.pop();else trail.push(m)
  cur={b:other.b,n:other.n};tool=false;render(other)
 }
-function select(el,base,callback){
+function clearDraft(el){
+ el.querySelector('.draft')?.remove()
+ el.querySelector('.confirm')?.remove()
+}
+function propose(el,m,source){
+ clearDraft(el);stamp(m,el,true)
+ const actions=document.createElement('div')
+ actions.className='confirm'
+ actions.innerHTML=btn('drop','×')+(source?'':btn('go','Listo e ir'))+btn('save','Listo','main')
+ el.append(actions)
+ const s=el.clientWidth/1000,w=actions.offsetWidth||130,h=actions.offsetHeight||40
+ const above=(m.y-m.h/2)*s-12-h,below=(m.y+m.h/2)*s+12
+ actions.style.left=clamp(m.x*s-w/2,3,el.clientWidth-w-3)+'px'
+ actions.style.top=clamp(above>=3?above:below,3,el.clientHeight-h-3)+'px'
+ actions.onpointerdown=e=>e.stopPropagation()
+ const click=(id,fn)=>actions.querySelector('#'+id).onclick=fn
+ click('drop',()=>{clearDraft(el);if(source)start=null;else end=null})
+ function finish(go){
+  if(source){locationId=books[cur.b][1];pick();return}
+  if(!start||!end)return
+  const a=start,b=end;links.push([a,b]);start=end=null;close()
+  if(go)follow(a,b);else render(a)
+ }
+ click('save',()=>finish(false))
+ if(!source)click('go',()=>finish(true))
+}
+function resize(p,old,x0,y0,x,y,r){
+ if(p.icon)return fit({...p,x,y})
+ if(old&&!old.icon){
+  let l=old.x-old.w/2,t=old.y-old.h/2,a=l+old.w,b=t+old.h
+  const dx=x-x0,dy=y-y0
+  const cx=Math.abs(x0-l)<r?-1:Math.abs(x0-a)<r?1:0,cy=Math.abs(y0-t)<r?-1:Math.abs(y0-b)<r?1:0
+  if(x0>=l-r&&x0<=a+r&&y0>=t-r&&y0<=b+r){
+   if(!cx&&!cy)return fit({...old,x:old.x+dx,y:old.y+dy})
+   if(cx===-1)l=clamp(l+dx,0,a-6);if(cx===1)a=clamp(a+dx,l+6,1000)
+   if(cy===-1)t=clamp(t+dy,0,b-6);if(cy===1)b=clamp(b+dy,t+6,630)
+   return {...old,x:(l+a)/2,y:(t+b)/2,w:a-l,h:b-t}
+  }
+ }
+ const min=Math.hypot(x-x0,y-y0)<4?36:6
+ return fit({...p,x:(x0+x)/2,y:(y0+y)/2,w:Math.max(min,Math.abs(x-x0)),h:Math.max(min,Math.abs(y-y0))})
+}
+function select(el,base){
+ const source=el===note
  el.onpointerdown=e=>{
-  if(e.button!==0||(!tool&&el===note)||!e.isPrimary)return
-  const r=el.getBoundingClientRect(),x=t=>(t.clientX-r.left)*1000/r.width,y=t=>(t.clientY-r.top)*630/r.height
-  let x0=x(e),y0=y(e),minX=x0,minY=y0,maxX=x0,maxY=y0,m
+  if(e.button!==0||(!tool&&source)||!e.isPrimary||(!source&&e.pointerType==='touch'&&!finger))return
+  const r=el.getBoundingClientRect(),x=t=>clamp((t.clientX-r.left)*1000/r.width,0,1000),y=t=>clamp((t.clientY-r.top)*630/r.height,0,630)
+  const old=source?start:end&&same(end,base())?end:null,x0=x(e),y0=y(e)
+  let m
   el.setPointerCapture(e.pointerId)
+  if(!source&&end&&!old)clearDraft($('dest'+end.n))
   function draw(t){
-   const p=base()
-   minX=clamp(Math.min(minX,x(t)),0,1000);maxX=clamp(Math.max(maxX,x(t)),0,1000)
-   minY=clamp(Math.min(minY,y(t)),0,630);maxY=clamp(Math.max(maxY,y(t)),0,630)
-   m=fit(p.icon?{...p,x:x(t),y:y(t)}:{...p,x:(maxX+minX)/2,y:(maxY+minY)/2,w:Math.max(36,maxX-minX),h:Math.max(36,maxY-minY)})
-   el.querySelector('.draft')?.remove();stamp(m,el,true)
+   m=resize(base(),old,x0,y0,x(t),y(t),10*1000/r.width)
+   clearDraft(el);stamp(m,el,true)
   }
   draw(e);el.onpointermove=draw
-  el.onpointerup=t=>{draw(t);el.onpointermove=null;el.onpointerup=null;callback(m)}
-  el.onpointercancel=()=>{el.onpointermove=null;el.onpointerup=null;if(el===note)render();else preview()}
+  el.onpointerup=t=>{draw(t);el.onpointermove=el.onpointerup=null;if(source)start=m;else end=m;propose(el,m,source)}
+  el.onpointercancel=()=>{el.onpointermove=el.onpointerup=null;clearDraft(el);if(old)propose(el,old,source)}
  }
 }
 function modes(i){return btn('icon','Icono',i?'on':'')+btn('zone','Zona',i?'':'on')}
 function sizeControl(i,n){
- return row('<label for="range">'+(i?'Tamaño':'Grosor')+' · <b id="value">'+n+'</b></label><input type="range" id="range" min="'+(i?2:1)+'" max="8" step="'+(i ? .01 : 1)+'" value="'+(i?Math.log2(n):n)+'">'+(i?btn('mini','Mini','on'):''))
+ return row('<label for="range">'+(i?'Tamaño':'Grosor')+' · <b id="value">'+n+'</b></label><input type="range" id="range" min="'+(i?1:.25)+'" max="8" step="'+(i ? .01 : .25)+'" value="'+(i?Math.log2(n):n)+'">'+(i?btn('mini','Mini','on'):''))
 }
 function sliding(i,fn){
  $('range').oninput=e=>{const x=Number(e.target.value),v=i?Math.round(2**x):x;$('value').textContent=v;fn(v)}
- if(i)bind('mini',()=>{$('range').value=2;$('value').textContent=4;fn(4)})
+ if(i)bind('mini',()=>{$('range').value=1;$('value').textContent=2;fn(2)})
 }
 function settings(){
+ const borders=[['dotted','Punteada'],['solid','Continua'],['none','Invisible']]
  show(row('<h2>Enlazar páginas</h2>'+gap+btn('done','Listo','main'))+row(modes(icon))+
- '<div id="swatch"></div>'+sizeControl(icon,icon?side:weight)+
- '<small>'+(icon?'Toca la hoja o desliza para colocar el icono.':'Rodea lo escrito o traza una diagonal entre dos esquinas.')+'</small>')
- const sample=()=>{$('swatch').innerHTML=icon?arrow(side*.43):'<div style="width:140px;height:68px;border:'+weight+'px solid #048464;border-radius:6px">'+arrow(20)+'</div>'}
- bind('icon',()=>{icon=true;settings()});bind('zone',()=>{icon=false;settings()});bind('done',close)
+ '<div id="swatch"></div>'+row('<label for="tone">Color</label><input type="color" id="tone" value="'+tone+'">')+
+ (icon?'':row(borders.map(([k,n])=>btn(k,n,edge===k?'on':'')).join('')))+sizeControl(icon,icon?side:weight)+
+ (icon?'':row('<label for="badge">Flecha</label><input type="range" id="badge" min="2" max="36" value="'+badge+'">'))+
+ '<small>'+(icon?'Toca la hoja o desliza para colocar el icono.':'Arrastra entre dos esquinas. Puedes retroceder o ajustar los bordes antes de confirmar.')+'</small>')
+ const sample=()=>{$('swatch').innerHTML=icon?arrow(side*.43):'<div style="width:140px;height:68px;border:'+weight+'px '+edge+' '+tone+';border-radius:4px">'+arrow(badge)+'</div>'}
+ bind('icon',()=>{icon=true;settings()});bind('zone',()=>{icon=false;settings()})
+ bind('done',()=>{if(start){start=fit({...start,icon,weight,tone,edge,badge,w:icon?side:start.icon?36:start.w,h:icon?side:start.icon?36:start.h})}close()})
+ $('tone').oninput=e=>{tone=e.target.value;sample()}
+ if(!icon){
+  for(const [k] of borders)bind(k,()=>{edge=k;settings()})
+  $('badge').oninput=e=>{badge=Number(e.target.value);sample()}
+ }
  sliding(icon,v=>{if(icon)side=v;else weight=v;sample()});sample()
 }
 function historyItems(){
@@ -172,7 +244,7 @@ function pick(historyFirst=true,query=''){
   if(!start){cur={b,n:[...links].reverse().flat().find(p=>p.b===b)?.n||1};trail=[];tool=false;close();render();return}
   const previous=[...links].reverse().find(l=>l[0].b===cur.b&&l[1].b===b)?.[1]
   const n=previous&&!same(cur,previous)?previous.n:b===cur.b&&cur.n===1?2:1
-  propose(b,n);preview()
+  preview(b,n)
  }
  const list=rows=>{
   $('options').innerHTML=rows.map((r,i)=>item('r'+i,r[0],r[1],r[2])).join('')||'<small>Sin coincidencias.</small>'
@@ -194,45 +266,48 @@ function pick(historyFirst=true,query=''){
   $('search').value=query;$('search').oninput=filter;filter()
  }
 }
-function propose(b,n){
- const s=side,step=Math.max(52,s*1.3)
- end=fit({b,n,icon:true,weight,w:s,h:s,x:1000-step*.65,y:step*.65})
- for(let i=0;i<14&&pair(end).some(([m])=>Math.abs(m.x-end.x)<(m.w+s)/2+8&&Math.abs(m.y-end.y)<(m.h+s)/2+8);i++){
-  end.x-=step;if(end.x<s/2){end.x=1000-step*.65;end.y+=step}
+let finger=false
+function preview(b,n){
+ end=null;finger=false
+ let shape=true
+ show(row(btn('choose','←')+'<b id="active"></b>'+gap+btn('finger','Dedo')+modes(true)+btn('cancel','Cancelar'))+
+ '<small>Desliza con el dedo o la rueda y marca con el lápiz o el ratón.</small>'+
+ '<div id="pages">'+Array.from({length:12},(_,i)=>'<small>'+title({b,n:i+1})+'</small><div class="paper" id="dest'+(i+1)+'"></div>').join('')+'</div>',true)
+ const pages=$('pages')
+ const set=i=>{shape=i;$('icon').className=i?'on':'';$('zone').className=i?'':'on'
+  if(end){end=fit({...end,icon:i,w:i?side:36,h:i?side:36});propose($('dest'+end.n),end,false)}
  }
- fit(end)
-}
-function preview(){
- const p=end
- show(row(btn('choose','←')+'<b>'+title(p)+'</b>'+gap+btn('cancel','Cancelar'))+
- '<div class="strip">'+Array.from({length:12},(_,i)=>btn('n'+(i+1),i+1,i+1===p.n?'on':'')).join('')+'</div>'+
- row('<b>Enlace de vuelta</b>'+gap+modes(p.icon))+'<small>'+(p.icon?'Toca o arrastra para mover la flecha.':'Rodea la zona en la página.')+'</small>'+
- '<div class="paper" id="dest">'+sheet(p)+'</div>'+(p.icon?sizeControl(true,p.w):'')+
- row(btn('undo','↶')+gap+btn('go','Enlazar e ir')+btn('save','Enlazar','main')),true)
- const d=$('dest')
- for(const [m] of pair(p)){const mark=stamp(m,d);mark.style.filter='grayscale(1)';mark.style.pointerEvents='none';mark.tabIndex=-1}
- stamp(p,d,true)
- select(d,()=>end,m=>{end=m})
- bind('cancel',close);bind('choose',()=>pick(lastList));bind('undo',()=>{propose(p.b,p.n);preview()})
- for(let n=1;n<=12;n++){$('n'+n).disabled=same(cur,{b:p.b,n});bind('n'+n,()=>{propose(p.b,n);preview()})}
- const set=i=>{const s=i?side:36;end=fit({...end,icon:i,w:s,h:s});preview()}
  bind('icon',()=>set(true));bind('zone',()=>set(false))
- if(p.icon)sliding(true,v=>{end=fit({...end,w:v,h:v});d.querySelector('.draft')?.remove();stamp(end,d,true)})
- function save(go){const a=start,b=end;links.push([a,b]);start=null;close();if(go)follow(a,b);else render(a)}
- bind('go',()=>save(true));bind('save',()=>save(false))
+ bind('finger',()=>{finger=!finger;pages.classList.toggle('draw',finger);$('finger').className=finger?'on':''})
+ bind('choose',()=>pick(lastList))
+ bind('cancel',close)
+ for(let j=1;j<=12;j++){
+  const p={b,n:j},d=$('dest'+j)
+  d.innerHTML=sheet(p)
+  for(const [m] of pair(p))stamp(m,d)
+  if(same(p,cur))d.classList.add('blocked')
+  else select(d,()=>({...p,icon:shape,w:side,h:side,weight,tone,edge,badge}))
+ }
+ $('active').textContent=title({b,n})
+ pages.scrollTop=$('dest'+n).offsetTop-30
+ pages.onscroll=()=>{
+  let i=1
+  while(i<12&&$('dest'+(i+1)).offsetTop<pages.scrollTop+pages.clientHeight*.44)i++
+  $('active').textContent=title({b,n:i})
+ }
 }
-modal.onclose=()=>{start=null;note.querySelector('.draft')?.remove();if(tool)render(pair(cur).at(-1)?.[0])}
+modal.onclose=()=>{end=null;render();if(start)propose(note,start,true)}
 modal.onclick=e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}}
-select(note,()=>({...cur,icon,w:side,h:side,weight}),m=>{start=m;locationId=books[cur.b][1];pick()})
+select(note,()=>({...cur,icon,w:side,h:side,weight,tone,edge,badge}))
 bind('chain',()=>{if(tool)settings();else{tool=true;render()}})
 bind('settings',()=>{tool=true;settings()})
-bind('finish',()=>{tool=!tool;render()})
-bind('reset',()=>{links=[];cur={b:0,n:4};trail=[];side=16;weight=2;icon=true;tool=true;render()})
-bind('back',()=>{const m=trail.pop();cur={b:m.b,n:m.n};tool=false;render(m)})
+bind('finish',()=>{start=null;tool=!tool;render()})
+bind('reset',()=>{links=[];cur={b:0,n:4};trail=[];start=end=null;side=16;weight=.75;tone="#048464";edge="dotted";badge=10;icon=true;tool=true;render()})
+bind('back',()=>{start=null;const m=trail.pop();cur={b:m.b,n:m.n};tool=false;render(m)})
 bind('library',()=>{start=null;locationId=books[cur.b][1];pick(false)})
-function turn(step){cur={...cur,n:cur.n+step};trail=[];render()}
+function turn(step){start=null;cur={...cur,n:cur.n+step};trail=[];render()}
 bind('prev',()=>turn(-1));bind('next',()=>turn(1))
-window.onresize=()=>{if($('dest')&&modal.open)preview();else if(!modal.open)render()}
+window.onresize=()=>{if(modal.open){if(end)propose($('dest'+end.n),end,false)}else{render();if(start)propose(note,start,true)}}
 render()
 </script>
 </html>

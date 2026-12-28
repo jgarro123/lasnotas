@@ -124,7 +124,7 @@ class VistaOpciones(context: Context, lienzo: LienzoView, contenido: View) : Vis
         val abajo = zona.height - bordes.bottom - margen - height
         val m = marco
         val x = (m?.centerX() ?: (zona.width / 2f)) - width / 2f
-        val hueco = SEPARACION * densidad
+        val hueco = (if (cerca) 12f else SEPARACION) * densidad
         val y = when {
             m == null -> arriba.toFloat() // aún no hay nada elegido: solo se puede pegar
             m.top - hueco - height >= arriba -> m.top - hueco - height
@@ -135,6 +135,13 @@ class VistaOpciones(context: Context, lienzo: LienzoView, contenido: View) : Vis
             y.toInt().coerceAtMost(abajo).coerceAtLeast(arriba),
         )
     }
+
+    var cerca = false
+        set(valor) {
+            if (field == valor) return
+            field = valor
+            colocar()
+        }
 
     private companion object {
         /** En dp. Deja libre el control de girar. */

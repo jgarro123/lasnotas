@@ -58,7 +58,12 @@ Un cuaderno del libro o de un capítulo reúne notas de muchos pasajes. Cada una
 
 **Las letras** son las once de MI lector, solo en cursiva: `assets/letras/{id}.ttf`, con sus licencias OFL al lado. Las prepara `scripts/letras-cita.py` con lo que ya hay instalado en MI lector. Traen el alfabeto latino básico; otro carácter sale con la letra de Android. Por los nombres reservados de la licencia, el archivo lleva otro nombre por dentro. Un id que no esté en `LetrasCita.IDS` se guarda igual, y la cita se ve con la cursiva de Android. **Al añadir una letra en MI lector hay que añadirla aquí.**
 
-**El cuadrito.** Con el enlace elegido, «Hacer cuadrito» lo deja en un cuadro pequeño con la flecha, sin texto ni raya, y «Mostrar cita» lo devuelve. Es un paso de «Deshacer». Los nuevos llegan siempre como cita.
+**El cuadrito de MI lector**
+
+1. Mantén el dedo sobre una cita y toca **Hacer cuadrito**. La cita se oculta mientras eliges sitio. Puedes recorrer las hojas del cuaderno con el dedo. Con **Cancelar** o Atrás recuperas la cita en el sitio original.
+2. Toca la hoja con la punta del lápiz. Al levantarlo queda allí el cuadrito, seleccionado. Si lo arrastras por el centro con el lápiz puedes moverlo, incluso con el pincel de escritura activo. Si escribes fuera, la herramienta de escritura sigue funcionando.
+3. En la barra de **Ir al libro**, desliza **Tamaño** con el lápiz o el dedo. Ves el cambio en la hoja y se guarda al soltar. **Mini** lo deja en una unidad de página. Un aro señala por dónde coger los cuadritos pequeños mientras están seleccionados. El tamaño se recuerda para la próxima cita que pliegues.
+4. **Mostrar cita** recupera el texto y las medidas de la cita. Puedes deshacer por separado la colocación, el movimiento y el cambio de tamaño. Si ya quitaste la selección, mantén el dedo sobre el cuadrito para recuperar la barra.
 
 - Lo dice el campo `cuadro`, con el lado del cuadrito. `x`, `y`, `ancho`, `alto` y `tamano` siguen siendo los de **la cita**, con su esquina de arriba a la izquierda donde está la del cuadrito. Por eso, al volver, la cita recupera sus medidas; solo se corre lo justo para no salirse de la hoja.
 - Va siempre por delante de las imágenes y de lo demás que no es tinta, aunque se pusiera antes. Uno diminuto se puede tocar igual.
@@ -108,5 +113,5 @@ En la tableta, en modo avión:
 11. Sostener el dedo sobre ella, soltar y arrastrarla. Borrarla y deshacer.
 12. Una cita larga: entera y en cursiva, con su raya encima, igual en la hoja, en el PDF y en MI lector. Las etiquetas que ya estaban solo cambian de color.
 13. Pedir un enlace desde libros con letras distintas: cada cita sale con la suya.
-14. «Hacer cuadrito», llevarlo encima de una foto, achicarlo del todo, tocarlo y volver a «Mostrar cita» en una esquina de la hoja. Deshacer cada paso.
+14. Probar **Hacer cuadrito** y **Cancelar**. Volver a intentarlo, navegar con el dedo y tocar otra hoja con el lápiz. Arrastrar el deslizador con el lápiz hasta **Mini** y mover el cuadrito encima de una foto sin dejar tinta. Comprobar que un toque con el dedo abre el libro y que mantenerlo pulsado selecciona el cuadrito. Volver a **Mostrar cita** junto al borde y deshacer cada paso.
 15. Pedir un enlace con Las notas cerrada, con otro cuaderno abierto y con la tableta en horizontal.

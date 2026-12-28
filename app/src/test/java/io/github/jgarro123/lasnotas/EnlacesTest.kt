@@ -102,7 +102,7 @@ class EnlacesTest {
         val m = pagina.elegido!!.marco!!
         bajar(m.centroX, m.centroY)
         mover(m.centroX + 5f, m.centroY) // hasta aquí se decide si es un toque
-        mover(x + 5f, y)
+        mover(x, y) // la punta lleva el cuadrito al punto exacto, incluido el primer tramo
         assertTrue(lleva)
         levantar()
         assertFalse(lleva)
@@ -301,6 +301,156 @@ class EnlacesTest {
 
     private fun elEnlace() = pagina.objetos.single { it.contenido is Enlace }
 
+    private fun elegirCita(): Objeto {
+        assertTrue(pagina.atenderEnlace(entera) { _, _ -> 400f to 80f })
+        val cita = elEnlace()
+        pagina.objetoElegido = cita.id
+        pagina.empezarCuadrito(cita)
+        return cita
+    }
+
+    @Test fun hacerCuadritoEsperaLaPuntaYSeDeshaceDeUnaVez() {
+        val hoja = hoja()
+        mostrar(hoja)
+        val cita = elegirCita()
+        val utiles = Objetos(mesaDeDos(hoja, null))
+        assertNull(pagina.elegido)
+        assertEquals(cita, pagina.colocandoCuadrito!!.cita)
+        utiles.bajar(351f, 772f)
+        assertFalse(almacen.enlacesDe(cuaderno).single().cuadro)
+        assertEquals(cita, elEnlace())
+        utiles.levantar()
+        assertNull(pagina.colocandoCuadrito)
+        assertEquals(elEnlace(), pagina.elegido)
+        assertEquals(Recuadro(351f, 772f, 36f, 36f), marco())
+        assertTrue("el aro sirve para arrastrar", utiles.agarraCuadrito(380f, 772f))
+        assertFalse("fuera del aro queda el pincel", utiles.agarraCuadrito(385f, 772f))
+        assertTrue(almacen.enlacesDe(cuaderno).single().cuadro)
+        assertTrue(hoja.trazos.isEmpty())
+        assertEquals(Herramienta.LAPIZ, pagina.herramienta)
+        pagina.deshacer()
+        assertEquals(cita.json, elEnlace().json)
+    }
+
+    @Test fun cancelarLaColocacionUnaPalmaOTocarFueraNoPierdeLaCita() {
+        val hoja = hoja()
+        mostrar(hoja)
+        val cita = elegirCita()
+        val utiles = Objetos(mesaDeDos(hoja, null))
+        val revision = pagina.revision
+        utiles.bajar(35f, 90f)
+        utiles.cancelar()
+        utiles.bajar(-100f, 90f)
+        utiles.levantar()
+        assertNotNull(pagina.colocandoCuadrito)
+        pagina.cancelarCuadrito()
+        assertEquals(cita, pagina.elegido)
+        assertEquals(revision, pagina.revision)
+        pagina.empezarCuadrito(cita)
+        pagina.deshacer()
+        assertNull(pagina.colocandoCuadrito)
+        assertEquals(cita, elEnlace())
+        assertFalse(almacen.enlacesDe(cuaderno).single().cuadro)
+    }
+
+    @Test fun puedoNavegarYColocarEnOtraHojaSinDuplicarLaCita() {
+        val origen = hoja()
+        val destino = hoja()
+        mostrar(destino, origen)
+        val cita = elegirCita()
+        pagina.activar(destino)
+        assertTrue(origen.paginaId in pagina.sujetas)
+        val utiles = Objetos(mesaDeDos(destino, null))
+        utiles.bajar(30f, 40f)
+        utiles.mover(150f, 300f)
+        utiles.levantar()
+        assertTrue(origen.objetos.isEmpty())
+        assertEquals(destino.paginaId, almacen.enlacesDe(cuaderno).single().paginaId)
+        assertEquals(Recuadro(150f, 300f, 36f, 36f), pagina.elegido!!.marco)
+        pagina.deshacer()
+        assertEquals(cita.json, origen.objetos.single().json)
+        assertTrue(destino.objetos.isEmpty())
+        assertEquals(origen.paginaId, almacen.enlacesDe(cuaderno).single().paginaId)
+    }
+
+    @Test fun elLapizMueveElMiniElegidoYNoAtrapaLaEscrituraDeAlLado() {
+        val hoja = hoja()
+        mostrar(hoja)
+        pagina.ajustes = Ajustes(ladoLector = 1f)
+        elegirCita()
+        val utiles = Objetos(mesaDeDos(hoja, null))
+        utiles.bajar(360f, 420f)
+        utiles.levantar()
+        val mini = pagina.elegido!!
+        assertTrue(utiles.agarraCuadrito(360f, 420f))
+        assertTrue(utiles.agarraCuadrito(368f, 420f))
+        assertTrue(utiles.agarraCuadrito(372f, 420f))
+        assertFalse(utiles.agarraCuadrito(400f, 420f))
+        utiles.bajar(368f, 420f)
+        utiles.mover(369f, 420f)
+        assertFalse(utiles.lleva)
+        utiles.mover(508f, 750f)
+        utiles.levantar()
+        assertEquals(Recuadro(500f, 750f, 1f, 1f), pagina.elegido!!.marco)
+        assertEquals(mini.contenido, pagina.elegido!!.contenido)
+        assertTrue(hoja.trazos.isEmpty())
+        pagina.deshacer()
+        assertEquals(mini.json, elEnlace().json)
+        pagina.objetoElegido = null
+        assertFalse(utiles.agarraCuadrito(360f, 420f))
+    }
+
+    @Test fun elDeslizadorPrevisualizaYGuardaUnaVezSinMoverElCentro() {
+        mostrar(hoja())
+        elegirCita()
+        val utiles = Objetos(mesaDeDos(pagina.hoja!!, null))
+        utiles.bajar(701f, 503f)
+        utiles.levantar()
+        val cuadro = pagina.elegido!!
+        val revision = pagina.revision
+        for (lado in listOf(70f, 256f, 32f, 3f, 1f)) {
+            pagina.probarLado(cuadro, lado)
+            assertEquals(Recuadro(701f, 503f, lado, lado), pagina.marcoVisible(cuadro))
+            assertEquals(cuadro, pagina.elegido)
+            assertEquals(revision, pagina.revision)
+        }
+        pagina.terminarLado(cuadro, guardar = true)
+        assertNull(pagina.vistaCuadrito)
+        assertEquals(1f, Ajustes.deTexto(pagina.ajustes.aTexto()).ladoLector)
+        assertEquals(Recuadro(701f, 503f, 1f, 1f), pagina.elegido!!.marco)
+        assertEquals(revision + 1, pagina.revision)
+        pagina.deshacer()
+        assertEquals(cuadro.json, elEnlace().json)
+        pagina.rehacer()
+        pagina.cambiarForma(elEnlace())
+        assertEquals(entera, elEnlace().contenido)
+        assertEquals(400f, marco().ancho)
+        assertEquals(80f, marco().alto)
+        pagina.empezarCuadrito(elEnlace())
+        utiles.bajar(120f, 150f)
+        utiles.levantar()
+        assertEquals(1f, marco().ancho)
+    }
+
+    @Test fun descartarElDeslizadorNoGuardaYElBloqueoSeRespeta() {
+        mostrar(hoja())
+        elegirCita()
+        val utiles = Objetos(mesaDeDos(pagina.hoja!!, null))
+        utiles.bajar(1f, 1f)
+        utiles.levantar()
+        val cuadro = pagina.elegido!!
+        pagina.probarLado(cuadro, 128f)
+        assertEquals(0f, pagina.marcoVisible(cuadro)!!.limites().izquierda, 0.01f)
+        pagina.terminarLado(cuadro, guardar = false)
+        assertEquals(cuadro.marco, pagina.marcoVisible(cuadro))
+        assertEquals(36f, pagina.ajustes.ladoLector)
+        val bloqueado = cuadro.con(bloqueado = true)
+        pagina.cambiarObjeto(cuadro, bloqueado)
+        assertFalse(utiles.agarraCuadrito(18f, 18f))
+        pagina.probarLado(bloqueado, 5f)
+        assertNull(pagina.vistaCuadrito)
+    }
+
     @Test fun cambiarDeFormaEsUnSoloPasoYSeGuarda() {
         mostrar(hoja())
         pagina.atenderEnlace(entera) { _, _ -> 860f to 200f }
@@ -339,7 +489,9 @@ class EnlacesTest {
         val l = cuadro.marco!!.limites()
         fun hasta(d: Float) = arrastrado(cuadro, Control.ABAJO_DERECHA, l.derecha, l.abajo, l.derecha + d, l.abajo + d, pagina.hoja!!)
         assertEquals(136f, hasta(100f).marco!!.ancho, 0.05f)
-        assertEquals("no baja del mínimo", 20f, hasta(-500f).marco!!.ancho, 0.05f)
+        assertEquals("admite medidas menores que el mínimo anterior", 8f, hasta(-28f).marco!!.ancho, 0.05f)
+        assertEquals(2f, hasta(-34f).marco!!.ancho, 0.05f)
+        assertEquals("el cuadrito llega hasta una unidad", 1f, hasta(-500f).marco!!.ancho, 0.05f)
         for (d in listOf(100f, -500f)) {
             assertEquals(hasta(d).marco!!.ancho, hasta(d).marco!!.alto, 0.01f)
             assertEquals(cuadro.contenido, hasta(d).contenido)

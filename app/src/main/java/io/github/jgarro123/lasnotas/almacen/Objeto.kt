@@ -167,7 +167,9 @@ class Objeto(val json: String) {
                     put("texto", contenido.texto.hasta(Enlace.MAXIMO_CORTO)).put("tamano", centesimas(contenido.tamano))
                     if (contenido.completa) put("cita", contenido.texto)
                     if (contenido.fuente != null) put("letra", contenido.fuente)
-                    if (contenido.esCuadro) marco?.let { put("cuadro", centesimas(it.ancho)) } else if (leerCuadro(this) != null) remove("cuadro")
+                    // Al llevar el icono mínimo a una hoja más estrecha, la escala puede dejarlo por debajo de 1.
+                    if (contenido.esCuadro) marco?.let { put("cuadro", centesimas(it.ancho.coerceAtLeast(Cuadrito.MINIMO))) }
+                    else if (leerCuadro(this) != null) remove("cuadro")
                 }
                 null -> Unit
             }
@@ -199,7 +201,7 @@ class Objeto(val json: String) {
         }
 
         /** El lado del cuadrito. Si no se entiende, se ve la cita. */
-        fun leerCuadro(j: JSONObject): Float? = j.optDouble("cuadro").toFloat().takeIf { it.isFinite() && it >= 1 }
+        fun leerCuadro(j: JSONObject): Float? = j.optDouble("cuadro").toFloat().takeIf { it.isFinite() && it >= Cuadrito.MINIMO }
 
         /** Sin `cita` es de las de antes, y se ve como siempre. [marcoCita]: el de la cita entera. */
         fun leerEnlace(j: JSONObject, marcoCita: Recuadro?): Enlace? {

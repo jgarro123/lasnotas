@@ -126,9 +126,11 @@ class Pagina : ViewModel() {
     var herramienta: Herramienta
         get() = elegida
         set(nueva) {
+            cancelarCuadrito()
             if (nueva == elegida) return
             seleccion.quitar()
             seleccion.noEsperar()
+            if (elegida == Herramienta.ENLACE) propuestaEnlace = null
             elegida = nueva
             alCambiarHerramienta?.invoke()
         }
@@ -234,6 +236,8 @@ class Pagina : ViewModel() {
 
     /** Abre [nueva] y deja solo esa. Lo demás de la [tira] se carga después. */
     fun mostrar(nueva: Hoja<Trazo>?, tira: Tira? = null, estreno: Hoja<Trazo>? = null) {
+        colocandoCuadrito = null
+        vistaCuadrito = null
         seleccion.quitar() // no pasa de una hoja a otra
         cargadas.values.forEach { it.consolidar() } // por si se escribió algo mientras se abría la otra
         turno++
@@ -246,6 +250,7 @@ class Pagina : ViewModel() {
         cargadas = listOfNotNull(nueva, estreno).associateBy { it.paginaId }
         cargadas.values.forEach(::vigilarEnlaces)
         edicionEnlace = null
+        propuestaEnlace = null
         listaEnlaces = null
         abierto = null
         avisarHoja()
@@ -346,10 +351,10 @@ class Pagina : ViewModel() {
         cerrarSiEsDeFuera(origen)
     }
 
-    /** El objeto pasa de la hoja activa a otra cargada, que queda activa y con él elegido. [nuevo]: como se ve allí. */
-    fun trasladarObjeto(viejo: Objeto, nuevo: Objeto, destino: Hoja<Trazo>) {
-        val origen = hoja ?: return
-        if (viejo.bloqueado || cargadas[destino.paginaId] !== destino) return
+    /** La hoja de destino queda activa y con el objeto elegido. Al colocar una cita ya puede estar activa. */
+    fun trasladarObjeto(viejo: Objeto, nuevo: Objeto, destino: Hoja<Trazo>, desde: Hoja<Trazo>? = hoja) {
+        val origen = desde ?: return
+        if (viejo.bloqueado || cargadas[origen.paginaId] !== origen || cargadas[destino.paginaId] !== destino) return
         val puesto = destino.encimaDeTodos(nuevo)
         trasladar(Traslado(origen.paginaId, emptyList(), destino.paginaId, emptyList(), objeto = viejo to puesto))
         activar(destino)
@@ -362,7 +367,8 @@ class Pagina : ViewModel() {
     }
 
     /** Las que no se pueden soltar: en ellas está la otra mitad de algo que aún se puede deshacer. */
-    val sujetas: Set<String> get() = cargadas.values.flatMapTo(HashSet()) { it.parejas } + listOfNotNull(seleccion.hojaDelCorte)
+    val sujetas: Set<String> get() = cargadas.values.flatMapTo(HashSet()) { it.parejas } +
+        listOfNotNull(seleccion.hojaDelCorte, colocandoCuadrito?.origen?.paginaId)
 
     private fun volverPaso(atras: Boolean) {
         var otra: Hoja<Trazo>? = null
@@ -374,6 +380,7 @@ class Pagina : ViewModel() {
     }
 
     fun deshacer() {
+        if (colocandoCuadrito != null) return cancelarCuadrito()
         // Cortar aún no ha cambiado nada: deshacerlo es arrepentirse, no volver un paso más atrás.
         if (seleccion.hojaDelCorte != null) return seleccion.noEsperar()
         volverPaso(atras = true)
@@ -381,6 +388,7 @@ class Pagina : ViewModel() {
     }
 
     fun rehacer() {
+        if (colocandoCuadrito != null) return cancelarCuadrito()
         volverPaso(atras = false)
         seleccion.noEsperar()
     }
@@ -391,11 +399,29 @@ class Pagina : ViewModel() {
 
     /** El id del que se está colocando. Es un id porque el objeto cambia con cada movimiento. */
     var objetoElegido by mutableStateOf<String?>(null)
+    internal var colocandoCuadrito by mutableStateOf<ColocacionCuadrito?>(null)
+    internal var vistaCuadrito by mutableStateOf<Pair<Objeto, Recuadro>?>(null)
     val elegido: Objeto? get() = objetoElegido?.let { id -> objetos.find { it.id == id } }
     var editandoTexto by mutableStateOf(false)
     var nuevoTexto by mutableStateOf(false)
 
     internal var edicionEnlace by mutableStateOf<EdicionEnlace?>(null)
+    /** Solo en el segundo lienzo. El origen sigue abierto e intacto detrás de él. */
+    internal var origenExcluido: String? = null
+    internal var ocultarVuelta: Extremo? = null
+    private var propuesta by mutableStateOf<PropuestaEnlace?>(null)
+    internal var propuestaEnlace: PropuestaEnlace?
+        get() = propuesta
+        set(nueva) {
+            propuesta = nueva
+            alCambiar?.invoke(hoja)
+        }
+
+    internal fun confirmarOrigen() {
+        val pendiente = propuestaEnlace ?: return
+        if (origenExcluido != null || hoja?.paginaId != pendiente.paginaId || herramienta != Herramienta.ENLACE) return
+        edicionEnlace = EdicionEnlace(pendiente.paginaId, pendiente.marco, ajuste = pendiente.ajuste)
+    }
     internal var listaEnlaces by mutableStateOf<List<Salto>?>(null)
     internal var conexiones by mutableStateOf(Conexiones())
 

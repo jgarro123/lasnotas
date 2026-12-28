@@ -126,17 +126,19 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
     }
 
+    private val objetos = Objetos(mesa)
+
     /** Las herramientas que no dejan tinta. Una nueva solo necesita su línea aquí. */
     private val utensilios: Map<Herramienta, Utensilio> = mapOf(
         Herramienta.BORRADOR to Borrador(mesa),
         Herramienta.LAZO to Lazo(mesa),
-        Herramienta.OBJETOS to Objetos(mesa),
+        Herramienta.OBJETOS to objetos,
         Herramienta.ENLACE to PincelEnlace(mesa),
     )
 
     /** La que está tocando la página ahora: puede no ser la elegida, si se usa el botón del lápiz. */
     private var enUso: Utensilio? = null
-    private val utensilioVisible get() = enUso ?: utensilios[if (pagina.objetoElegido != null) Herramienta.OBJETOS else pagina.herramienta]
+    private val utensilioVisible get() = enUso ?: if (pagina.objetoElegido != null || pagina.colocandoCuadrito != null) objetos else utensilios[pagina.herramienta]
 
     /** Hay algo elegido con el dedo, sin cambiar de herramienta: el lápiz sigue haciendo lo suyo. */
     private val elegidoConDedo get() = pagina.objetoElegido != null && pagina.herramienta != Herramienta.OBJETOS
@@ -295,7 +297,8 @@ class LienzoView(context: Context, private val pagina: Pagina) :
     private fun elegirActiva() {
         val actual = sitio.indice
         if (actual < 0 || width == 0 || height == 0 || puntero != NINGUNO || pagina.tecleando) return
-        if ((pagina.seleccion.recuadro != null || pagina.objetoElegido != null) && sitio.seVe(actual) > 0) return
+        if ((pagina.seleccion.recuadro != null || pagina.objetoElegido != null ||
+            pagina.propuestaEnlace?.paginaId == pagina.hoja?.paginaId) && sitio.seVe(actual) > 0) return
         if (sitio.seVe(actual) >= minOf(sitio.abajoDe(actual) - sitio.arribaDe(actual), height.toDouble()) / 4) return
         val mejor = sitio.visibles.maxByOrNull(sitio::seVe) ?: return
         pagina.cargadas[sitio.tira.hojas[mejor].id]?.let(pagina::activar)
@@ -571,7 +574,14 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
         val senal = if (esLapiz) senalDe(evento, i) else Senal.NADA
         creida = filtro.creer(senal, evento.eventTime)
-        val usada = if (tomaObjeto) Herramienta.OBJETOS else pagina.ajustes.herramientaCon(creida, pagina.herramienta)
+        if (esLapiz && creida == Senal.NADA && pagina.objetoElegido != null) {
+            enPagina(evento.getX(i), evento.getY(i)) { x, y -> tomaObjeto = objetos.agarraCuadrito(x, y) }
+        }
+        val usada = when {
+            pagina.origenExcluido != null -> Herramienta.ENLACE
+            pagina.colocandoCuadrito != null || tomaObjeto -> Herramienta.OBJETOS
+            else -> pagina.ajustes.herramientaCon(creida, pagina.herramienta)
+        }
         // Una hoja que aún se está abriendo no puede recibir nada: iría a parar a otra.
         if (!apoyarEn(evento.getX(i), evento.getY(i), utensilios[usada])) return
         if (elegidoConDedo && !tomaObjeto) pagina.alLevantar(::soltarElegido)
@@ -700,12 +710,13 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         val t = evento.eventTime
         val palma = esPalma(evento, i)
         if (evento.actionMasked == MotionEvent.ACTION_DOWN) gestos.abandonar(t) // por si se perdió el final del anterior
+        val escribe = pagina.conDedo && pagina.colocandoCuadrito == null
         if (evento.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER) {
-            gestos.unDedoMueve = !pagina.conDedo
+            gestos.unDedoMueve = !escribe
             anotarDedos(evento)
             gestos.bajar(evento.getPointerId(i), evento.getX(i), evento.getY(i), t, palma)
         }
-        return pagina.conDedo && evento.pointerCount == 1 && !palma && !gestos.lapizCerca(t)
+        return escribe && evento.pointerCount == 1 && !palma && !gestos.lapizCerca(t)
     }
 
     /** Un solo dedo sobre lo ya elegido lo mueve, en vez de mover la hoja. */
@@ -729,7 +740,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
      * breve en un enlace no lo elige: lo sigue, salvo que el lápiz acabe de escribir, porque pudo ser la mano. Solo con un dedo.
      */
     private fun elegirEn(x: Float, y: Float, sostenido: Boolean = false) {
-        if (pagina.tecleando) return
+        if (pagina.tecleando || pagina.origenExcluido != null || pagina.propuestaEnlace != null || pagina.colocandoCuadrito != null) return
         val (i, punto) = sitio.hojaEn(x, y) ?: return soltarElegido()
         val hoja = pagina.cargadas[sitio.tira.hojas[i].id] ?: return soltarElegido()
         val dp = densidad / sitio.escalaDe(i)
@@ -753,7 +764,7 @@ class LienzoView(context: Context, private val pagina: Pagina) :
             pagina.activar(hoja)
             val ajuste = pagina.ajustes.enlace
             val marco = ZonaEnlace(hoja.zona, punto.x, punto.y, 24f * dp, ajuste).marco()
-            pagina.edicionEnlace = EdicionEnlace(hoja.paginaId, marco, ajuste = ajuste)
+            pagina.propuestaEnlace = PropuestaEnlace(hoja.paginaId, marco, ajuste)
             return
         }
         if (tocado == null) return soltarElegido()
@@ -918,6 +929,11 @@ class LienzoView(context: Context, private val pagina: Pagina) :
         }
         if (eraPalma) return cancelar(evento)
 
+        // El último movimiento de una corrección corta puede venir en el propio evento de levantar.
+        (enUso as? PincelEnlace)?.let { enlace -> enPagina(evento.getX(i), evento.getY(i), enlace::mover) }
+        if (enUso === objetos && escribeElLapiz && objetos.ajustandoCuadrito) {
+            enPagina(evento.getX(i), evento.getY(i), objetos::mover)
+        }
         trazo?.let { trazoEnCurso.finishStroke(evento, puntero, it) }
         if (botonSueltoDesde == 0L || !seArrepintio(evento)) enUso?.levantar() else enUso?.cancelar()
         if (escribeElLapiz) terminarToque(evento, i)

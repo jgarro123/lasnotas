@@ -8,10 +8,21 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+enum class BordeEnlace(val nombre: String) {
+    PUNTOS("Punteada"), LINEA("Continua"), NINGUNO("Invisible");
+
+    companion object {
+        fun leer(nombre: String) = entries.find { it.name == nombre } ?: PUNTOS
+    }
+}
+
 /** El marco del objeto es la zona de origen. [vuelta] se mide en la hoja de destino. */
 data class EnlaceInterno(
     val destino: String, val vuelta: Recuadro, val icono: Boolean = false, val grosor: Float = 2f,
     val iconoVuelta: Boolean = icono,
+    val color: Int = COLOR_ENLACE,
+    val borde: BordeEnlace = BordeEnlace.PUNTOS,
+    val ladoMarca: Float = 10f,
 ) : Contenido
 
 /** Resumen en la ficha de la hoja para encontrar la otra punta sin leer la tinta de todos los cuadernos. */
@@ -112,6 +123,8 @@ object Etiqueta {
 
 /** Las medidas del cuadrito, en partes de su lado. */
 object Cuadrito {
+    /** Un lado menor dejaría de reconocerse como cuadrito al volver a leer la cita. */
+    const val MINIMO = 1f
     /** El de uno nuevo, en unidades de página: unos 7 mm en un A4. */
     const val LADO = 36f
     const val ESQUINA = 0.2f
@@ -123,11 +136,11 @@ object Cuadrito {
  * La misma etiqueta en su otra forma, desde la misma esquina y dentro de la hoja. Null si no es un enlace. La cita
  * vuelve con las medidas que tenía.
  */
-internal fun Objeto.conOtraForma(zona: Limites): Objeto? {
+internal fun Objeto.conOtraForma(zona: Limites, lado: Float = Cuadrito.LADO): Objeto? {
     val enlace = contenido as? Enlace ?: return null
     val antes = marco ?: return null
     val nuevo = if (enlace.plegada == null) enlace.copy(plegada = Enlace.Plegada(antes.ancho, antes.alto)) else enlace.copy(plegada = null)
-    val despues = if (enlace.plegada == null) antes.desdeSuEsquina(Cuadrito.LADO, Cuadrito.LADO) else enlace.plegada.let { antes.desdeSuEsquina(it.ancho, it.alto) }
+    val despues = if (enlace.plegada == null) antes.desdeSuEsquina(lado, lado) else enlace.plegada.let { antes.desdeSuEsquina(it.ancho, it.alto) }
     return con(zona.meter(despues), nuevo)
 }
 
@@ -168,16 +181,47 @@ internal fun piezasDe(enlace: Enlace, marco: Recuadro, letras: Letras, zona: Lim
 
 internal const val COLOR_ENLACE = 0xFF048464.toInt()
 
+internal fun tintaFlecha(color: Int): Int {
+    val luz = 299 * (color shr 16 and 255) + 587 * (color shr 8 and 255) + 114 * (color and 255)
+    return if (luz > 154000) Enlace.TINTA else Enlace.FONDO
+}
+
+/** Puntos espaciados en unidades de hoja, también al exportar y con la zona girada. */
+internal fun puntosEnlace(marco: Recuadro, grosor: Float): FloatArray {
+    val esquinas = marco.esquinas()
+    val paso = maxOf(5f, grosor * 3f)
+    fun cantidad(lado: Float) = (lado / paso).toInt().coerceIn(1, 4096)
+    val nx = cantidad(marco.ancho)
+    val ny = cantidad(marco.alto)
+    val puntos = FloatArray(4 * (nx + ny))
+    var k = 0
+    for (i in esquinas.indices) {
+        val a = esquinas[i]
+        val b = esquinas[(i + 1) % 4]
+        val n = if (i % 2 == 0) nx else ny
+        for (j in 0 until n) {
+            val t = j.toFloat() / n
+            puntos[k++] = a.x + (b.x - a.x) * t
+            puntos[k++] = a.y + (b.y - a.y) * t
+        }
+    }
+    return puntos
+}
+
 /** El centro queda transparente para poder enlazar una imagen, una fórmula o una línea de escritura. */
 internal fun marcaEnlace(marco: Recuadro, enlace: EnlaceInterno): List<Pieza> {
-    val lado = if (enlace.icono) min(marco.ancho, marco.alto) else minOf(32f, marco.ancho, marco.alto)
+    val lado = if (enlace.icono) min(marco.ancho, marco.alto) else minOf(enlace.ladoMarca, marco.ancho, marco.alto)
     val marca = marco.desdeSuEsquina(lado, lado)
     val flecha = Etiqueta.FORMA_FLECHA.map { it.puesta(lado * 0.25f, lado * 0.25f, lado * 0.5f) }
     val fondo = cuadroRedondo(lado, lado, lado * 0.24f)
     return listOfNotNull(
-        if (enlace.icono) null else Pieza.Lineas(COLOR_ENLACE, enlace.grosor, hueco(marco).extremos),
-        Pieza.Formas(COLOR_ENLACE, listOf(fondo).enSuSitio(marca)),
-        Pieza.Formas(Enlace.FONDO, flecha.enSuSitio(marca)),
+        if (enlace.icono) null else when (enlace.borde) {
+            BordeEnlace.PUNTOS -> Pieza.Puntos(enlace.color, enlace.grosor / 2, puntosEnlace(marco, enlace.grosor))
+            BordeEnlace.LINEA -> Pieza.Lineas(enlace.color, enlace.grosor, hueco(marco).extremos)
+            BordeEnlace.NINGUNO -> null
+        },
+        Pieza.Formas(enlace.color, listOf(fondo).enSuSitio(marca)),
+        Pieza.Formas(tintaFlecha(enlace.color), flecha.enSuSitio(marca)),
     )
 }
 

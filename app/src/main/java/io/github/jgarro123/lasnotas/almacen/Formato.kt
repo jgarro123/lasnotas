@@ -256,6 +256,7 @@ object Formato {
 
     internal fun escribirInterno(json: JSONObject, enlace: EnlaceInterno): JSONObject = with(enlace.vuelta) {
         json.put("icono", enlace.icono).put("iconoVuelta", enlace.iconoVuelta).put("grosor", decimal(enlace.grosor))
+            .put("colorEnlace", color(enlace.color)).put("borde", enlace.borde.name).put("ladoMarca", decimal(enlace.ladoMarca))
             .put("destino", enlace.destino).put("vuelta", JSONObject()
             .put("x", decimal(centroX)).put("y", decimal(centroY)).put("ancho", decimal(ancho)).put("alto", decimal(alto)))
     }
@@ -269,8 +270,9 @@ object Formato {
         val marco = Recuadro(numero("x"), numero("y"), numero("ancho"), numero("alto"))
         if (!marco.centroX.isFinite() || !marco.centroY.isFinite() || !sirveDeLado(marco.ancho) || !sirveDeLado(marco.alto)) return null
         val icono = j.optBoolean("icono", false)
-        return EnlaceInterno(destino, marco, icono, j.optDouble("grosor", 2.0).toFloat().coerceIn(1f, 8f),
-            j.optBoolean("iconoVuelta", icono))
+        return EnlaceInterno(destino, marco, icono, j.optDouble("grosor", 2.0).toFloat().coerceIn(0.25f, 8f),
+            j.optBoolean("iconoVuelta", icono), leerColor(j, "colorEnlace") ?: COLOR_ENLACE,
+            BordeEnlace.leer(j.optString("borde")), j.optDouble("ladoMarca", 10.0).toFloat().coerceIn(2f, 36f))
     }
 
     private fun leerReferencias(j: JSONObject): List<Referencia> {

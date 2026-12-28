@@ -2,6 +2,9 @@ package io.github.jgarro123.lasnotas
 
 import io.github.jgarro123.lasnotas.almacen.AlmacenNotas
 import io.github.jgarro123.lasnotas.almacen.Biblioteca
+import io.github.jgarro123.lasnotas.almacen.BordeEnlace
+import io.github.jgarro123.lasnotas.almacen.Pieza
+import io.github.jgarro123.lasnotas.almacen.marcaEnlace
 import io.github.jgarro123.lasnotas.almacen.Enlace
 import io.github.jgarro123.lasnotas.almacen.EnlaceInterno
 import io.github.jgarro123.lasnotas.almacen.FECHA
@@ -154,14 +157,15 @@ class EnlacesInternosTest {
         assertEquals(primera, Conexiones(almacen.biblioteca).vueltas(otra).single().hasta.paginaId)
     }
 
-    @Test fun elPincelMarcaUnaZonaSinTintaYUnToquePequenoNoSaleDeLaHoja() {
-        pagina.ajustes = Ajustes(enlace = AjusteEnlace(icono = false))
-        val pincel = PincelEnlace(object : Mesa {
-            override val pagina = this@EnlacesInternosTest.pagina
+    private fun pincelDe(p: Pagina) = PincelEnlace(object : Mesa {
+            override val pagina = p
             override val dp = 1f
             override fun redibujar() = Unit
             override fun redibujarTrazos() = Unit
         })
+    @Test fun elBordeSigueElLapizAlEncogerYEsperaListoParaAbrirElHistorial() {
+        pagina.ajustes = Ajustes(enlace = AjusteEnlace(icono = false))
+        val pincel = pincelDe(pagina)
         pagina.herramienta = Herramienta.ENLACE
         pincel.bajar(40f, 90f)
         pincel.cancelar()
@@ -170,19 +174,28 @@ class EnlacesInternosTest {
         pagina.apoyado()
         pincel.bajar(800f, 500f)
         pincel.mover(300f, 100f)
-        pincel.mover(799f, 499f)
+        pincel.mover(600f, 400f)
         pincel.levantar()
         assertNull(pagina.edicionEnlace)
         pagina.levantado()
-        assertEquals(Recuadro.entre(300f, 100f, 800f, 500f), pagina.edicionEnlace!!.marco)
+        assertNull(pagina.edicionEnlace)
+        assertEquals(Recuadro.entre(600f, 400f, 800f, 500f), pagina.propuestaEnlace!!.marco)
+        pincel.bajar(600f, 400f)
+        pincel.mover(650f, 420f)
+        pincel.levantar()
+        assertEquals(Recuadro.entre(650f, 420f, 800f, 500f), pagina.propuestaEnlace!!.marco)
+        assertNull(pagina.edicionEnlace)
         pincel.bajar(1f, 1f)
         pincel.levantar()
+        assertNull(pagina.edicionEnlace)
+        pagina.confirmarOrigen()
         assertEquals(Recuadro(18f, 18f, 36f, 36f), pagina.edicionEnlace!!.marco)
         assertTrue(pagina.trazos.isEmpty())
         assertTrue(pagina.objetos.isEmpty())
         assertNull(pagina.guardarEnlace(pagina.edicionEnlace!!, EnlaceInterno(primera, vuelta)))
         unir()
         pagina.edicionEnlace = null
+        pagina.propuestaEnlace = null
         pincel.bajar(zona.centroX, zona.centroY)
         pincel.levantar()
         assertEquals(otra, pagina.listaEnlaces!!.single().hasta.paginaId)
@@ -213,7 +226,7 @@ class EnlacesInternosTest {
         val ajustes = Ajustes(enlace = AjusteEnlace(false, 4f, 7f))
         assertEquals(ajustes, Ajustes.deTexto(ajustes.aTexto()))
         assertTrue(Ajustes.deTexto("{}").enlace.icono)
-        assertEquals(4f, Ajustes.deTexto("""{"enlace":{"lado":-1}}""").enlace.lado)
+        assertEquals(2f, Ajustes.deTexto("""{"enlace":{"lado":-1}}""").enlace.lado)
         val edicion = EdicionEnlace(primera, zona, ajuste = ajustes.enlace)
         val ida = pagina.guardarEnlace(edicion, edicion.enlace(otra, vuelta.copy(ancho = 4f, alto = 4f)))!!
         assertFalse(ida.icono)
@@ -226,6 +239,166 @@ class EnlacesInternosTest {
         val antes = Objeto(antiguo.toString()).referencia!!.enlace
         assertFalse(antes.icono || antes.iconoVuelta)
         assertEquals(2f, antes.grosor)
+    }
+
+    @Test fun corregirCadaBordeYMoverDesdeElCentroSinCambiarDeTamano() {
+        val z = pagina.hoja!!.zona
+        val ajuste = AjusteEnlace(icono = false)
+        val original = Recuadro.entre(100f, 200f, 400f, 360f)
+        fun editar(x: Float, y: Float, dx: Float, dy: Float): Recuadro {
+            val gesto = ZonaEnlace(z, x, y, 12f, ajuste, original)
+            gesto.incluir(x + dx, y + dy)
+            return gesto.marco()
+        }
+        assertEquals(Recuadro.entre(100f, 200f, 300f, 360f), editar(400f, 280f, -100f, 40f))
+        assertEquals(Recuadro.entre(125f, 200f, 400f, 360f), editar(100f, 280f, 25f, 0f))
+        assertEquals(Recuadro.entre(100f, 225f, 400f, 360f), editar(250f, 200f, 0f, 25f))
+        assertEquals(Recuadro.entre(100f, 200f, 400f, 320f), editar(250f, 360f, 30f, -40f))
+        assertEquals(original.copy(centroX = 260f, centroY = 300f), editar(250f, 280f, 10f, 20f))
+        assertEquals(6f, editar(100f, 280f, 500f, 0f).ancho)
+    }
+
+    @Test fun dosConfirmacionesConDesplazamientoHastaLaTerceraHojaYRegresoAlMismoDestino() {
+        val segundaB = almacen.crearPagina(b).id
+        val terceraB = almacen.crearPagina(b).id
+        val biblio = almacen.biblioteca
+        pagina.conexiones = Conexiones(biblio)
+        pagina.herramienta = Herramienta.ENLACE
+        pagina.ajustes = Ajustes(enlace = AjusteEnlace(lado = 2f))
+        pincelDe(pagina).apply { bajar(444f, 777f); levantar() }
+        assertEquals(2f, pagina.propuestaEnlace!!.marco.ancho)
+        assertNull(pagina.edicionEnlace)
+        pagina.confirmarOrigen()
+        val edicion = pagina.edicionEnlace!!
+        edicion.elegir(edicion.primeraHoja(biblio.paginasDe(b), null)!!)
+        val visor = Pagina().apply {
+            origenExcluido = primera
+            herramienta = Herramienta.ENLACE
+            ajustes = Ajustes(enlace = edicion.vuelta)
+            mostrar(hoja(otra), biblio.tiraDestino(otra, false))
+        }
+        assertEquals(listOf(otra, segundaB, terceraB), visor.tira.hojas.map { it.id })
+        visor.cargar(hoja(terceraB))
+        visor.activar(visor.cargadas.getValue(terceraB))
+        val pincel = pincelDe(visor)
+        pincel.bajar(444f, 888f)
+        pincel.levantar()
+        assertTrue(pagina.objetos.isEmpty() && visor.objetos.isEmpty())
+        assertTrue(pagina.conexiones.sugerencias(a).isEmpty())
+        assertNull(visor.edicionEnlace)
+        pincel.bajar(560f, 802f)
+        pincel.levantar()
+        val ida = pagina.confirmarDestino(edicion, visor.propuestaEnlace!!)!!
+        assertNull(pagina.confirmarDestino(edicion, visor.propuestaEnlace!!))
+        assertNull(pagina.propuestaEnlace)
+        assertNull(pagina.edicionEnlace)
+        assertEquals(terceraB, ida.hasta.paginaId)
+        assertEquals(Recuadro(560f, 802f, 2f, 2f), ida.enlace.vuelta)
+        assertEquals(1, pagina.objetos.size)
+        pagina.hoja!!.consolidar()
+        val reabierta = almacenDePrueba(carpeta.root).biblioteca
+        val ultimo = Conexiones(reabierta).sugerencias(a).single().ultima.enlace.destino
+        assertEquals(terceraB, EdicionEnlace(primera, zona).primeraHoja(reabierta.paginasDe(b), ultimo)?.id)
+        assertEquals(primera, Conexiones(reabierta).vueltas(terceraB).single().hasta.paginaId)
+        assertTrue(almacen.leerPagina(terceraB).objetos.isEmpty())
+    }
+
+    @Test fun cancelarOApuntarALaMismaHojaNoDejaRastros() {
+        pagina.herramienta = Herramienta.ENLACE
+        val pincel = pincelDe(pagina)
+        pincel.bajar(300f, 600f)
+        pincel.levantar()
+        val pendiente = pagina.propuestaEnlace!!
+        pincel.bajar(100f, 200f)
+        pincel.cancelar()
+        assertEquals(pendiente, pagina.propuestaEnlace)
+        pagina.herramienta = Herramienta.LAPIZ
+        assertNull(pagina.propuestaEnlace)
+        pagina.origenExcluido = primera
+        pagina.herramienta = Herramienta.ENLACE
+        pincel.bajar(200f, 200f)
+        pincel.levantar()
+        assertNull(pagina.propuestaEnlace)
+        assertTrue(pagina.objetos.isEmpty() && pagina.trazos.isEmpty())
+    }
+
+    @Test fun ajustesDeLaVersionAnteriorYCorreccionDelEstiloAntesDeConfirmar() {
+        val anterior = Ajustes.deTexto("""{"enlace":{"icono":false,"lado":4,"grosor":2}}""")
+        assertEquals(BordeEnlace.PUNTOS, anterior.enlace.borde)
+        assertEquals(0.75f, anterior.enlace.grosor)
+        assertEquals(4f, anterior.enlace.lado)
+        pagina.ajustes = anterior
+        pagina.herramienta = Herramienta.ENLACE
+        val pincel = pincelDe(pagina)
+        pincel.bajar(200f, 500f)
+        pincel.mover(450f, 760f)
+        pincel.levantar()
+        val ajustado = anterior.enlace.copy(borde = BordeEnlace.NINGUNO, ladoMarca = 2f)
+        pagina.actualizarPropuesta(ajustado)
+        assertEquals(Recuadro.entre(200f, 500f, 450f, 760f), pagina.propuestaEnlace!!.marco)
+        pagina.confirmarOrigen()
+        assertEquals(ajustado, pagina.edicionEnlace!!.ajuste)
+        assertTrue(pagina.objetos.isEmpty())
+    }
+
+    @Test fun elegirElUltimoDestinoPorParejaRespetaElOrdenDeLasHojas() {
+        val dos = almacen.crearPagina(b).id
+        val tres = almacen.crearPagina(b).id
+        val otras = almacen.crearCuaderno("Otro").id
+        val distinta = almacen.crearPagina(otras).id
+        val biblio = almacen.biblioteca
+        val referencias = listOf(dos, tres, distinta).mapIndexed { i, id ->
+            Objeto("enlace-$i", "2026-12-27T11:00:0${i}Z", zona, EnlaceInterno(id, vuelta)).referencia!!
+        }
+        val red = Conexiones(biblio).cambiar(primera, referencias)
+        val ultima = red.sugerencias(a).first { it.cuaderno.id == b }.ultima.enlace.destino
+        val nueva = EdicionEnlace(segunda, zona)
+        assertEquals(tres, nueva.primeraHoja(biblio.paginasDe(b), ultima)?.id)
+        assertEquals(segunda, EdicionEnlace(primera, zona).primeraHoja(biblio.paginasDe(a), primera)?.id)
+    }
+
+    @Test fun estilosPersistenEnAmbosExtremosYLaZonaInvisibleSoloExportaLaFlecha() {
+        for (borde in BordeEnlace.entries) {
+            val ajuste = AjusteEnlace(false, 2f, 0.25f, 0xFF9B4352.toInt(), borde, 2f)
+            val preferencias = Ajustes(enlace = ajuste, ladoLector = 2f)
+            assertEquals(preferencias, Ajustes.deTexto(preferencias.aTexto()))
+            val edicion = EdicionEnlace(primera, zona, ajuste = ajuste)
+            edicion.vuelta = ajuste
+            val enlace = edicion.enlace(otra, vuelta)
+            val objeto = Objeto("ejemplo", FECHA, zona, enlace)
+            assertEquals(enlace, objeto.referencia!!.enlace)
+            val red = pagina.conexiones.cambiar(primera, listOf(objeto.referencia))
+            assertEquals(ajuste.color, red.vueltas(otra).single().enlace.color)
+            val piezas = marcaEnlace(zona, enlace)
+            assertEquals(2, piezas.filterIsInstance<Pieza.Formas>().size)
+            assertEquals(borde == BordeEnlace.PUNTOS, piezas.any { it is Pieza.Puntos })
+            assertEquals(borde == BordeEnlace.LINEA, piezas.any { it is Pieza.Lineas })
+            if (borde == BordeEnlace.NINGUNO) assertEquals(2, piezas.size)
+        }
+    }
+
+    @Test fun miniDelLectorMantieneLaCitaElPasajeYLasMedidasAlDesplegar() {
+        val cita = Enlace("pasaje", "libro", "Texto de la cita", completa = true)
+        pagina.ajustes = Ajustes.deTexto(Ajustes(ladoLector = 1f).aTexto())
+        pagina.agregarObjeto(Objeto("lector", FECHA, zona, cita))
+        pagina.cambiarForma(pagina.objetos.single())
+        val mini = pagina.objetos.single()
+        assertEquals(1f, mini.marco!!.ancho)
+        assertEquals(1f, mini.marco.alto)
+        assertTrue((mini.contenido as Enlace).esCuadro)
+        assertEquals(mini, pagina.objetos.en(mini.marco.centroX + 10f, mini.marco.centroY, 1f))
+        pagina.hoja!!.consolidar()
+        assertEquals("pasaje", almacen.enlacesDe(a).single().enlaceId)
+        assertTrue(almacen.enlacesDe(a).single().cuadro)
+        val recargado = almacenDePrueba(carpeta.root).leerPagina(primera).objetos.single()
+        assertEquals(mini.marco, recargado.marco)
+        assertEquals(mini.contenido, recargado.contenido)
+        val reducida = recargado.enOtraHoja(2000f, hoja(segunda), Punto(420f, 310f))
+        assertEquals(1f, reducida.marco!!.ancho)
+        assertTrue((reducida.contenido as Enlace).esCuadro)
+        pagina.cambiarForma(mini)
+        assertEquals(cita, pagina.objetos.single().contenido)
+        assertEquals(zona, pagina.objetos.single().marco)
     }
 
     @Test fun seEmpiezaEnLaCarpetaDelCuadernoYDespuesEnElHistorial() {
